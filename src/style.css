@@ -41,6 +41,7 @@ nav .go{margin-left:auto}
 #tip b{display:block}
 #range{position:fixed;inset:0;color:#fff;pointer-events:none;text-shadow:0 1px 3px rgb(0 0 0/.7)}
 #range button{pointer-events:auto;text-shadow:none}
+#scope{position:absolute;inset:0;width:100%;height:100%}#scope[hidden]{display:none}
 #cross{position:absolute;left:50%;top:50%;--g:14px}
 #cross i{position:absolute;width:2px;height:9px;margin:-4.5px -1px;background:#fff;box-shadow:0 0 2px #000}
 #cross i:nth-child(1){transform:translateY(calc(-1*var(--g)))}#cross i:nth-child(2){transform:translateY(var(--g))}

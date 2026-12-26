@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AKM, GLOCK17, M4A1, MP5A3 } from '../src/data/weapons';
+import { AKM, GLOCK17, M4A1, MP5A3, DEAGLE, REM870, M249, M82A1 } from '../src/data/weapons';
 import { at, zeroAngle } from '../src/core/ballistics';
 import { Weapon } from '../src/core/weapon';
 import { RECOIL } from '../src/data/weapons';
@@ -64,4 +64,23 @@ test('MP5A3：打空不掛機，後座與上揚低於步槍', () => {
   const w = new Weapon(MP5A3); w.mode = 'auto'; w.trigger(true); expect(fires(run(w, 5))).toBe(31);
   expect(climb(MP5A3, 5)).toBeLessThan(climb(M4A1, 5)); expect(freeRecoil(MP5A3).energy).toBeLessThan(2.5);
   const v = at(100, MP5A3.muzzleVelocity, MP5A3.bcG7).speed; expect(v).toBeGreaterThan(300); expect(v).toBeLessThan(350);
+});
+test('Desert Eagle：7+1 發，打空掛機', () => {
+  const w = new Weapon(DEAGLE); let n = 0; const e: string[] = [];
+  for (let i = 0; i < 12; i++) { w.trigger(true); const x = run(w, .3); n += fires(x); e.push(...x); w.trigger(false); }
+  expect(n).toBe(8); expect(e).toContain('boltLock');
+});
+test('Remington 870：逐發裝填，可中途停止並射擊', () => {
+  const w = new Weapon(REM870); expect(w.rounds).toBe(7); w.mag = 2; w.startReload();
+  expect(run(w, 1.7).filter(e => e === 'shell').length).toBe(2); expect(w.mag).toBe(4);
+  w.trigger(true); w.trigger(false); expect(fires(run(w, .5))).toBe(0); expect(w.reload).toBeNull(); expect(w.mag).toBe(4); expect(w.reserve).toBe(28);
+  w.mag = 0; w.chambered = false; w.startReload(); run(w, 6); expect(w.rounds).toBe(6); expect(w.chambered).toBe(true);
+});
+test('M249：開膛待擊沒有 +1，只有全自動，200 發', () => {
+  const w = new Weapon(M249); expect(w.rounds).toBe(200); expect(w.mode).toBe('auto'); w.trigger(true);
+  expect(fires(run(w, 20))).toBe(200); w.trigger(false); w.startReload(); run(w, 8); expect(w.rounds).toBe(200); expect(w.reserve).toBe(200);
+});
+test('M82A1：10+1 發，1000 m 存速仍為超音速', () => {
+  expect(new Weapon(M82A1).rounds).toBe(11);
+  const v = at(1000, M82A1.muzzleVelocity, M82A1.bcG7).speed; expect(v).toBeGreaterThan(450); expect(v).toBeLessThan(620);
 });

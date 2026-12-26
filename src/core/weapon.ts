@@ -1,43 +1,53 @@
 import type { FireMode, WeaponSpec } from '../data/weapons';
-export type WeaponEvent = 'fire' | 'dry' | 'boltLock' | 'reloadStart' | 'reloadEnd' | 'mode';
-/** 封閉式槍機、彈匣供彈步槍的狀態機。時間由外部推進，結果只取決於輸入。 */
+export type WeaponEvent = 'fire' | 'dry' | 'boltLock' | 'reloadStart' | 'shell' | 'reloadEnd' | 'mode';
+/** 換彈進度。逐發裝填時 n 為預定發數、loaded 為已裝入發數。 */
+export interface Reload { t: number; dur: number; empty: boolean; n: number; loaded: number }
+/** 槍枝狀態機：閉膛、開膛、泵動與逐發裝填共用。時間由外部推進，結果只取決於輸入。 */
 export class Weapon {
-  mag: number; chambered = true; mode: FireMode = 'semi';
-  reserve: number; reload: { t: number; dur: number; empty: boolean } | null = null;
+  mag: number; chambered: boolean; mode: FireMode;
+  reserve: number; reload: Reload | null = null;
   private cool = 0; private held = false; private pulled = false;
-  constructor(readonly spec: WeaponSpec, reserve = spec.magSize * 5) { this.mag = spec.magSize; this.reserve = reserve; }
+  constructor(readonly spec: WeaponSpec, reserve = spec.reserve ?? spec.magSize * 5) { this.mag = spec.magSize; this.reserve = reserve; this.chambered = !spec.openBolt; this.mode = spec.modes[0]; }
   /** 彈匣加膛內 */
   get rounds() { return this.mag + (this.chambered ? 1 : 0); }
-  get boltLocked() { return !this.chambered && this.mag === 0; }
+  get boltLocked() { return this.rounds === 0; }
   trigger(down: boolean) { if (down && !this.held) this.pulled = true; this.held = down; }
   cycleMode(): WeaponEvent[] {
     const m = this.spec.modes; this.mode = m[(m.indexOf(this.mode) + 1) % m.length]; return ['mode'];
   }
   startReload(): WeaponEvent[] {
-    if (this.reload || this.reserve <= 0 || this.mag === this.spec.magSize) return [];
-    const empty = !this.chambered;
-    this.reload = { t: 0, dur: empty ? this.spec.reloadEmpty : this.spec.reloadTactical, empty };
+    const S = this.spec, q = S.shellReload; if (this.reload || this.reserve <= 0 || this.mag === S.magSize) return [];
+    const empty = this.rounds === 0, n = Math.min(S.magSize - this.mag, this.reserve);
+    this.reload = { t: 0, dur: q ? q.start + n * q.each + this.tail(empty) : empty ? S.reloadEmpty : S.reloadTactical, empty, n, loaded: 0 };
     return ['reloadStart'];
   }
+  /** 逐發裝填的收尾時間；空膛時要多推拉一次護木 */
+  private tail(empty: boolean) { return this.spec.shellReload!.end + (empty ? .4 : 0); }
   update(dt: number): WeaponEvent[] {
-    const ev: WeaponEvent[] = [];
-    if (this.reload) {
-      this.pulled = false; this.reload.t += dt;
-      if (this.reload.t < this.reload.dur) return ev;
-      const n = Math.min(this.spec.magSize - this.mag, this.reserve);
-      this.mag += n; this.reserve -= n; this.reload = null;
-      if (!this.chambered) { this.mag--; this.chambered = true; }
+    const ev: WeaponEvent[] = [], S = this.spec, r = this.reload;
+    if (r) {
+      const q = S.shellReload; r.t += dt;
+      if (q) {
+        while (r.loaded < r.n && r.t >= q.start + (r.loaded + 1) * q.each) { r.loaded++; this.mag++; this.reserve--; ev.push('shell'); }
+        if (this.pulled && r.loaded > 0 && r.loaded < r.n) { r.n = r.loaded; r.dur = r.t + this.tail(r.empty); } // 扣扳機中止裝填
+      }
+      this.pulled = false;
+      if (r.t < r.dur) return ev;
+      if (!q) { this.mag += r.n; this.reserve -= r.n; }
+      this.reload = null;
+      if (!this.chambered && !S.openBolt) { this.mag--; this.chambered = true; }
       this.cool = 0; ev.push('reloadEnd'); return ev;
     }
     this.cool -= dt;
-    const interval = 60 / this.spec.rpm;
+    const interval = 60 / S.rpm;
     while (this.cool <= 1e-9 && (this.pulled || (this.held && this.mode === 'auto'))) {
       const fresh = this.pulled; this.pulled = false;
       if (this.mode === 'safe') break;
-      if (!this.chambered) { if (fresh) ev.push('dry'); break; }
+      if (this.rounds === 0) { if (fresh) ev.push('dry'); break; }
       ev.push('fire');
       this.cool = Math.max(this.cool, -dt) + interval;
-      if (this.mag > 0) this.mag--; else { this.chambered = false; ev.push('boltLock'); }
+      if (this.mag > 0) this.mag--; else this.chambered = false;
+      if (this.rounds === 0) ev.push('boltLock');
     }
     if (this.cool < 0) this.cool = 0;
     return ev;

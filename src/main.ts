@@ -40,7 +40,7 @@ function start() {
   // ── 選槍 ──
   const built = new Map<string, { gun: Gun; demo: THREE.Group }>(); let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
   const radios = [...document.querySelectorAll<HTMLInputElement>('input[name=v]')], modes = [...document.querySelectorAll<HTMLInputElement>('input[name=mode]')], note = $<HTMLTextAreaElement>('note');
-  const mode = () => modes.find(m => m.checked)!.value as FireMode, showMode = () => { gun.pose.mode = mode() === 'auto' ? 2 : 1; };
+  const mode = () => modes.find(m => m.checked)!.value as FireMode, showMode = () => { gun.pose.mode = mode() === 'auto' || !gun.spec.modes.includes('semi') ? 2 : 1; };
   const press = (id: string, on: boolean) => $(id).setAttribute('aria-pressed', String(on));
   const seat = () => { const { scale, center } = gun.show; gun.root.rotation.set(0, 0, 0); gun.root.scale.setScalar(1); gun.root.position.set(-center[0] / 1000, -center[1] / 1000, 0); stage.add(gun.root); return scale; };
   const paintVerdict = () => { const id = gun.spec.id, v = verdictOf(id); radios.forEach(x => x.checked = x.value === v); $('fix').hidden = v !== '修改'; $('copy').hidden = !v; $(`state-${id}`).textContent = v || '待審'; };
@@ -49,7 +49,7 @@ function start() {
     ({ gun, demo } = built.get(id)!); stage.clear(); seat(); stage.add(demo); store.set('gun', id);
     const S = gun.spec; $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
     explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
-    $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode(); note.value = store.get(`note:${id}`); $('saved').textContent = ''; paintVerdict();
+    $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : S.pump ? '推拉護木' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode(); note.value = store.get(`note:${id}`); $('saved').textContent = ''; paintVerdict();
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', p.name); $('labels').append(s); return { id: pid, s }; });
   }
   $('guns').replaceChildren(...ARSENAL.map(({ spec }) => { const l = document.createElement('label'), i = document.createElement('input'), s = el('span', spec.name), st = el('small', verdictOf(spec.id) || '待審'); st.id = `state-${spec.id}`; i.type = 'radio'; i.name = 'gun'; i.value = spec.id; i.id = `gun-${spec.id}`; i.onchange = () => { unlock(); sfx.click(); select(spec.id); }; s.append(st); l.append(i, s); return l; }));
@@ -76,6 +76,10 @@ function start() {
   $('copy').onclick = async () => { const v = verdictOf(gun.spec.id), t = `${gun.spec.name}：${v}${v === '修改' && note.value.trim() ? `。${note.value.trim()}` : ''}`; try { await navigator.clipboard.writeText(t); $('saved').textContent = '已複製，貼到對話中即可'; } catch { $('saved').textContent = t; } };
 
   // ── 試射場 ──
+  { // 密位點瞄準鏡：座標單位為 mil，10 倍時畫面高 84.8 mil
+    const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
+    $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
+  }
   const lock = async () => { unlock(); try { await canvas.requestPointerLock(); } catch { $('resume').textContent = '無法鎖定滑鼠，請再點一次'; } };
   document.addEventListener('pointerlockchange', () => { range.locked = document.pointerLockElement === canvas; $('pause').hidden = range.locked; $('resume').textContent = '點一下繼續射擊'; });
   $('enter').onclick = () => { stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('pause').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); size(); lock(); };

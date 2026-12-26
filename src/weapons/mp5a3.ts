@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MP5A3 } from '../data/weapons';
 import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rod, rot, slot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { assemble, holed, mark, newPose, Part, round9, type Gun, type PartInfo } from './kit';
+import { assemble, holed, mark, newPose, Part, round9, sym, type Gun, type PartInfo } from './kit';
 
 /** MP5A3：原點在機匣前緣的槍管軸線。槍管 225 mm、全長 551–700 mm、瞄準基線 340 mm。 */
 const INFO: Record<string, PartInfo> = {
@@ -21,8 +21,6 @@ const INFO: Record<string, PartInfo> = {
   stock: { name: '伸縮槍托', note: '收合 551 mm，展開 700 mm', explode: [-110, 0, 0] },
 };
 const P = Math.PI, TRAVEL = 85, TUBE = 24;
-/** 對稱截面：只寫右半邊 (z, y)，由下往上 */
-const sym = (h: Pt[]) => poly([...h, ...[...h].reverse().map(([z, y, r]): Pt => [-z, y, r])]);
 /** 繞拉柄導管軸線旋轉；a=0 朝上，正值朝左 */
 const aroundTube = (g: Geo, a: number) => move(rot(g, 'x', -a), 0, TUBE, 0);
 
@@ -89,12 +87,12 @@ export function buildMP5A3(): Gun {
   const house = plate(poly([[-64, -18], [-64, -42, 3], [-78, -46, 4], [-150, -46], [-200, -42, 14], [-222, -29, 12], [-279, -25, 3], [-279, -18]]), 29, 2, 0, 3);
   const guard = plate(poly([[-72, -44], [-73, -56, 5], [-80, -76, 8], [-90, -80, 7], [-126, -80, 10], [-146, -66, 8], [-150, -54, 3], [-150, -44], [-144, -44], [-142, -62, 8], [-125, -77, 9], [-91, -77, 6], [-83, -73, 6], [-77, -56, 5], [-76, -44]]), 15, 1.1, 0, 3);
   // 上緣多延伸一段再切平：大倒角遇到小圓角會產生破面
-  const grip = cut(plate(poly([[-137, -18, 2], [-141, -42, 14], [-145, -60, 14], [-153, -86, 18], [-161, -122, 14], [-166, -146, 6], [-204, -141, 8], [-202, -118, 14], [-194, -88, 26], [-187, -66, 18], [-199, -47, 10], [-205, -40, 8], [-207, -18, 2]]), 31, 10, 0, 8, 5, 12), box(-230, -120, -39.5, 0, -30, 30, .1));
+  const grip = cut(plate(poly([[-137, -18, 2], [-141, -42, 14], [-145, -60, 14], [-153, -86, 18], [-161, -122, 14], [-166, -146, 6], [-204, -141, 8], [-202, -118, 14], [-194, -88, 26], [-187, -66, 18], [-199, -47, 10], [-205, -40, 8], [-207, -18, 2]]), 31, 10, 0, 8, 5, 12), box(-230, -120, -41, 0, -30, 30, .1));
   const pads = [1, -1].map(s => plate(poly([[-156, -78, 5], [-165, -122, 5], [-196, -118, 6], [-187, -80, 6]]), 1.6, .7, s * 15.3, 2));
   const dots: Geo[] = []; for (const s of [1, -1]) for (let i = 0; i < 9; i++) for (let j = 0; j < 6; j++) dots.push(box(-163.5 - i * 1.05 - j * 4.4, -161.3 - i * 1.05 - j * 4.4, -86 - i * 4, -83.8 - i * 4, s > 0 ? 15.6 : -16.8, s > 0 ? 16.8 : -15.6, .3));
   G.lower = part().add('steel', house, guard, pin(-80, -28, 3.4, -16, 16, .7), pin(-128, -33, 2.2, -15.2, 15.2, .4)).add('polymer', grip, ...pads, ...dots).done();
   for (const left of [true, false]) for (const [t, a] of [['S', .5], ['E', 0], ['F', -.5]] as const)
-    G.lower.add(mark([t], 4.6, 4.6, -170 + 25 * Math.cos(a), -33 + 15 * Math.sin(a), left ? -14.7 : 14.7, left, 430, t === 'S' ? '#e6e6e2' : '#d8402c'));
+    G.lower.add(mark([t], 4, 4, -170 + 25 * Math.cos(a), -32 + 12.5 * Math.sin(a), left ? -14.7 : 14.7, left, 430, t === 'S' ? '#e6e6e2' : '#d8402c'));
   G.selector = part().add('steel', pin(-170, -33, 5.4, -18.4, 15.6, .7, 28), plate(poly([[-175.5, -28, 4], [-175.5, -38, 4], [-166, -37.4, 3], [-151, -35, 2], [-151, -31, 2], [-166, -28.6, 3]]), 3.4, .9, -17.2, 3)).done(-170, -33, 0);
   G.trigger = part().add('steel', plate(poly([[-108, -40], [-109, -52, 6], [-114, -61, 6], [-109, -72, 1.8], [-112.5, -73.4, 1.8], [-120, -62, 6], [-118, -50, 5], [-120, -40]]), 9, 1.8, 0, 4)).done(-114, -38, 0);
 

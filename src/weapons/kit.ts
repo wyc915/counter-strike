@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { WeaponSpec } from '../data/weapons';
-import { lathe, merge, shade, type Geo } from '../render/geo';
+import { lathe, merge, poly, shade, type Geo, type Pt } from '../render/geo';
 import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
 /** 所有動畫由這幾個值決定，0–1 為主 */
-export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number }
-export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2 });
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number; lid: number }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2, lid: 0 });
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;
@@ -61,6 +61,25 @@ export function round762(mats: GunMats, live = true) {
   if (live) p.add('copper', lathe([[38, 3.96], [42, 3.96], [46, 3.55], [50, 2.75], [54, 1.6], [56, .7]], 24));
   return p.done();
 }
+/** .50 AE 彈藥，全長 40.9 mm，底緣比彈殼小一圈 */
+export function round50ae(mats: GunMats, live = true) {
+  const p = new Part(mats);
+  p.add('brass', lathe([[0, 6.1], [.4, 6.5], [1.5, 6.5], [1.8, 5.6], [3, 5.6], [3.8, 6.9], [32.6, 6.85]], 28));
+  if (live) p.add('copper', lathe([[32, 6.35], [34, 6.35], [38, 5.3], [40, 3.9], [40.4, 2.6], [39, 1.6]], 28));
+  return p.done();
+}
+/** 12 號 2¾ 吋霰彈 */
+export function round12(mats: GunMats, _live = true) {
+  return new Part(mats).add('brass', lathe([[0, 10.6], [.4, 11.2], [1.5, 11.2], [1.8, 10.3], [16, 10.3], [16.4, 10.1]], 32))
+    .add('hull', lathe([[16, 10.15], [57, 10.05], [58.5, 9.2], [57.6, 7], [57, 2]], 32)).done();
+}
+/** .50 BMG 彈藥，全長 138 mm */
+export function round50bmg(mats: GunMats, live = true) {
+  const p = new Part(mats);
+  p.add('brass', lathe([[0, 9.6], [.6, 10.2], [2, 10.2], [2.4, 8.9], [5, 8.9], [6.4, 10.1], [76, 9.1], [84, 7.1], [99, 7.05]], 32));
+  if (live) p.add('copper', lathe([[98, 6.5], [106, 6.5], [116, 5.5], [126, 3.7], [134, 1.7], [138, .5]], 28));
+  return p.done();
+}
 /** 雷雕文字，貼在槍身側面。 */
 export function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30, color = '#c9cac6') {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
@@ -70,4 +89,6 @@ export function mark(lines: string[], w: number, h: number, x: number, y: number
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: .75, roughness: .6, metalness: .4, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.position.set(x, y, z); if (left) m.rotation.y = Math.PI; return m;
 }
+/** 對稱截面：只寫右半邊 (z, y)，由下往上 */
+export const sym = (h: Pt[]) => poly([...h, ...[...h].reverse().map(([z, y, r]): Pt => [-z, y, r])]);
 export const holed = (s: THREE.Shape, ...h: THREE.Path[]) => { s.holes.push(...h); return s; };

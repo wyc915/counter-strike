@@ -18,6 +18,13 @@ export interface WeaponSpec extends RecoilInput {
   effectiveRange: number;      // m（點目標）
   holdOpen: boolean;           // 打空後槍機是否停在後方
   boltFirst?: boolean;         // 空倉換彈時先把拉柄鎖在後方，裝上彈匣再放開
+  openBolt?: boolean;          // 開膛待擊：膛內平時沒有子彈
+  pump?: boolean;              // 每發之後手動推拉護木
+  shellReload?: { start: number; each: number; end: number }; // 逐發裝填，可中途停下射擊
+  pellets?: { n: number; mass: number }; // 霰彈：彈丸數與單顆重量
+  scope?: number;              // 瞄準鏡倍率
+  reserve?: number;            // 備彈，預設五個彈匣
+  boom?: number;               // 槍聲大小，1 為步槍
   casing: number;              // mm，彈殼長
   length: [number, number];    // mm，托收／托伸；固定長度則兩值相同
   barrel: number;              // mm
@@ -64,21 +71,52 @@ export const MP5A3: WeaponSpec = {
   id: 'mp5a3', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，遊戲中由菁英怪掉落', cyclic: '約 800 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 400, bulletMass: .008, powderMass: .0004, bcG7: .11,
-  gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true,
+  gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true, boom: .65,
   effectiveRange: 200, weight: 3.46, casing: 19, length: [551, 700], barrel: 225,
   sightHeight: .05, zero: 25, moa: 5,
   reloadTactical: 2.2, reloadEmpty: 3,
 };
-const r = (bullet: number, powder: number, muzzleVelocity: number, weight: number, gasFactor: number, stocked = true, brake = 0, lift = stocked ? 1 : 1.6): RecoilInput =>
-  ({ bulletMass: bullet / 1000, powderMass: powder / 1000, muzzleVelocity, weight, gasFactor, stocked, brake, lift });
-/** 全部槍枝的後座參數（彈頭 g、裝藥 g、初速、滿彈重）。其餘規格在各槍建模時補上。 */
+/** .50 AE 300 gr。重量：含空彈匣 1.99 kg，加 7 發約 2.21 kg。有效射程沒有可靠來源，為遊戲用值。 */
+export const DEAGLE: WeaponSpec = {
+  id: 'deagle', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，遊戲中由菁英怪掉落', cyclic: '半自動',
+  magSize: 7, rpm: 300, modes: ['semi'], muzzleVelocity: 450, bulletMass: .01944, powderMass: .002, bcG7: .07,
+  gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true, boom: .95,
+  effectiveRange: 50, weight: 2.21, casing: 33, length: [273, 273], barrel: 152,
+  sightHeight: .0245, zero: 25, moa: 7, reloadTactical: 1.9, reloadEmpty: 2.4,
+};
+/** 12 號 00 鹿彈，9 顆、1325 ft/s。bulletMass 為彈丸加彈杯；重量為空槍 3.4 kg 加 6 發。BC 為球形彈丸的估計。 */
+export const REM870: WeaponSpec = {
+  id: 'rem870', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，遊戲中由菁英怪掉落', cyclic: '泵動',
+  magSize: 6, rpm: 75, modes: ['semi'], muzzleVelocity: 404, bulletMass: .0345, powderMass: .0022, bcG7: .028,
+  gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
+  pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
+  effectiveRange: 40, weight: 3.72, casing: 70, length: [978, 978], barrel: 457,
+  sightHeight: .027, zero: 25, moa: 70, reloadTactical: 1.35, reloadEmpty: 1.75,
+};
+/** 200 發彈箱，開膛待擊，只有全自動。滿彈重 10 kg 為公開值。 */
+export const M249: WeaponSpec = {
+  id: 'm249', name: 'M249', caliber: '5.56×45 mm M855', intro: '彈鏈供彈輕機槍，遊戲中由 Boss 掉落', cyclic: '約 850 發/分',
+  magSize: 200, rpm: 850, modes: ['auto'], muzzleVelocity: 915, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: false, openBolt: true, reserve: 400,
+  effectiveRange: 800, weight: 10, casing: 45, length: [1035, 1035], barrel: 465,
+  sightHeight: .068, zero: 300, moa: 6, reloadTactical: 6.5, reloadEmpty: 7.5,
+};
+/** .50 BMG。Barrett 稱制退器約減少 70% 後座；槍重 14.8 kg 加滿彈匣約 16 kg。 */
+export const M82A1: WeaponSpec = {
+  id: 'm82a1', name: 'M82A1', caliber: '.50 BMG（12.7×99 mm）', intro: '反器材狙擊步槍，遊戲中由 Boss 掉落', cyclic: '半自動',
+  magSize: 10, rpm: 100, modes: ['semi'], muzzleVelocity: 853, bulletMass: .0428, powderMass: .015, bcG7: .34,
+  gasFactor: 1.75, brake: .7, stocked: true, lift: 1, holdOpen: true, boom: 1.7, scope: 10, reserve: 30,
+  effectiveRange: 1800, weight: 16, casing: 99, length: [1448, 1448], barrel: 737,
+  sightHeight: .08, zero: 300, moa: 2, reloadTactical: 3.8, reloadEmpty: 4.8,
+};
+/** 全部槍枝的後座參數，供平衡比較 */
 export const RECOIL: Record<string, RecoilInput> = {
   'Glock 17': GLOCK17,
-  'Desert Eagle': r(19.4, 2, 470, 2.2, 1.5, false),
+  'Desert Eagle': DEAGLE,
   'MP5A3': MP5A3,
-  'Remington 870': r(35, 2, 400, 3.6, 1.25),
+  'Remington 870': REM870,
   'AKM': AKM,
   'M4A1': M4A1,
-  'M249': r(4.02, 1.7, 915, 10, 1.75),
-  'M82A1': r(42.8, 15, 853, 14, 1.75, true, .65),
+  'M249': M249,
+  'M82A1': M82A1,
 };

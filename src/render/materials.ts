@@ -63,6 +63,7 @@ export const gunMaterials = () => ({
   tip: make({ color: 0x2f5a34, rough: .5, metal: .1 }),
   wood: make({ color: 0x532a14, rough: .4, metal: 0, wear: .5, wearColor: 0x9a6438, grain: .1, wood: 1 }),
   bakelite: make({ color: 0x35140c, rough: .3, metal: 0, wear: .25, wearColor: 0x8a4a2c, bump: .01 }),
+  hull: make({ color: 0x6e1410, rough: .42, metal: 0, bump: .01 }),
   lacquer: make({ color: 0x5b5538, rough: .36, metal: .75, grain: .1 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: .95 }),
 });
