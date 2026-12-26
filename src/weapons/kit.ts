@@ -5,8 +5,8 @@ import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
 /** 所有動畫由這幾個值決定，0–1 為主 */
-export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number; lid: number }
-export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2, lid: 0 });
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2, lid: 0, fold: 0 });
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;

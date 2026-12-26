@@ -77,7 +77,7 @@ export class Arms {
         g.mag = H.pistol ? this.grip('L', V(.62, .38, .68), V(-.62, .35, .70), V(x0 + 56, y0 + 2, z0 - 12), 'palm', V(-.05, .85, .5), 'magazine') : this.grip('L', V(.66, .30, .68), V(-.62, .35, .70), V(id === 'akm' ? x1 - 14 : id === 'm249' ? -88 : (x0 + x1) / 2 + 26, y0 + 44, z0 - 13), 'palm', V(-.05, .85, .5), 'magazine'); }
       const [cx, cy, cz] = H.charge;
       if (cz > 0) g.rack = this.grip('R', V(.34, .46, -.82), V(-.72, .66, .10), V(cx + 20, cy - 22, cz - 30), 'hook', V(.2, .75, -.5), 'charge'); // 右手掌心朝上，四指勾住拉柄
-      if (id === 'm249') { g.lid = this.grip('L', V(.35, -.30, .88), V(.05, -.95, -.30), V(-222, 44, -14), 'palm', V(.5, -.5, -.5), 'lid'); g.belt = this.grip('L', V(.30, .25, .92), V(-.10, -.94, .28), V(-96, 38, -46), 'palm', V(.7, -.4, .4)); }
+      if (id === 'm249') { g.lid = this.grip('L', V(.35, -.30, .88), V(.05, -.95, -.30), V(-196, 44, -14), 'palm', V(.5, -.5, -.5), 'lid'); g.belt = this.grip('L', V(.30, .25, .92), V(-.10, -.94, .28), V(-96, 38, -46), 'palm', V(.7, -.4, .4)); }
       if (id === 'mp5a3') { g.slap = this.grip('L', V(.45, -.12, .88), V(0, -1, -.1), V(cx - 2, cy + 20, cz - 4), 'palm', V(.9, .1, -.3)); g.slapUp = this.grip('L', V(.40, .35, .84), V(.1, -.9, .4), V(cx - 20, cy + 92, cz - 40), 'palm', V(.9, .1, -.3)); }
       if (H.pump) { g.load = this.grip('L', V(.80, .42, .30), V(-.35, .85, .20), V(-122, -66, -8), 'palm', V(.9, .4, .1)); g.push = this.grip('L', V(.86, .42, .20), V(-.35, .85, .20), V(-78, -52, -6), 'palm', V(.9, .4, .1)); g.dip = this.grip('L', V(.70, .30, .50), V(-.5, .75, .40), V(-190, -250, -120), 'palm', V(.9, .4, .1)); }
       g.release = id === 'mp5a3' ? this.grip('L', V(.25, .15, .95), V(-.93, 0, .3), V(cx - 18, cy, cz - 22), 'palm', V(.1, .5, .8), 'charge') // 四指勾住拉柄
@@ -102,7 +102,7 @@ export class Arms {
     const away = (s: number) => toChar(V(0, -.05, .06 * s)), L = this.between(g, l, gun, away(-1)), D = this.between(g, r, gun, away(1));
     const pm = this.rest.L, inHand = pm.palm.clone().multiplyScalar(1.15).addScaledVector(pm.n, .030).applyQuaternion(L.q).add(L.p); this.held.set(inHand.z, inHand.y, -inHand.x).multiplyScalar(1000);
     R.setQ('chest', new THREE.Quaternion());
-    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar(V(-q * .19, -.27, .10).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); R.pin(`arm${s}`, sh);
+    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar((q > 0 ? V(-.21, -.31, .13) : V(.22, -.35, .16)).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); R.pin(`arm${s}`, sh);
       R.ik(`arm${s}`, `fore${s}`, `hand${s}`, h.p, V(q * (H.pistol ? .75 : .55), -1, -.1));
       // 前臂扭轉平均分給 twist 骨
       const fq = R.quat(R.id(`fore${s}`)).clone(), rel = fq.clone().invert().multiply(h.q), ax = this.A.at(`hand${s}`).sub(this.A.at(`fore${s}`)).normalize(), dot = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z, tw = new THREE.Quaternion(ax.x * dot, ax.y * dot, ax.z * dot, rel.w).normalize(); if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w);
