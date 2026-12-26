@@ -1,0 +1,16 @@
+import * as THREE from 'three';
+import { loadBodies } from '../src/actors/body';
+import * as M from '../src/actors/monsters';
+import { buildLook } from '../src/actors/skins';
+import { Rig, animate, newMotion } from '../src/actors/rig';
+import { studioEnv } from '../src/render/materials';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c') as HTMLCanvasElement, antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x73766c); s.environment = studioEnv(r); s.environmentIntensity = .5;
+const k = new THREE.DirectionalLight(0xfff0dc, 3); k.position.set(1.5, 3, 2.5); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); k.shadow.normalBias = .01; s.add(k); const b = new THREE.DirectionalLight(0xc8d8ff, 2); b.position.set(-2, 2, -2); s.add(b);
+const f = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshStandardMaterial({ color: 0x77756c })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); let cur = new THREE.Group(); s.add(cur);
+await loadBodies();
+const show = (name: string) => { cur.removeFromParent(); cur = new THREE.Group(); s.add(cur); const t = performance.now(), B = buildLook(r, M.LOOKS[name], +(new URLSearchParams(location.search).get('q') ?? 1024), M.EXTRA_UNIFORMS), rig = new Rig(B.A), sk = rig.sk; cur.add(rig.root); (window as any).rig = rig;
+  for (const q of [B.skin, B.cloth, B.hair, B.armor]) if (q) { const m = new THREE.SkinnedMesh(q.geo, q.mat); m.bind(sk, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; cur.add(m); } for (const [b, o] of B.attach) sk.getBoneByName(b)!.add(o); return performance.now() - t; };
+const shot = (p: number[], t: number[], fov = 30) => { cam.fov = fov; cam.position.set(p[0], p[1], p[2]); cam.lookAt(t[0], t[1], t[2]); cam.updateProjectionMatrix(); r.render(s, cam); };
+Object.assign(window, { V: { animate, newMotion, show, shot, THREE, s, r, get cur() { return cur; } } });
