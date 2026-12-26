@@ -6,6 +6,8 @@ import { Weapon, type Reload } from './core/weapon';
 import type { FireMode, WeaponSpec } from './data/weapons';
 import type { Gun } from './weapons/kit';
 import { sfx } from './audio';
+import { Arms } from './actors/arms';
+import { loadBodies } from './actors/body';
 
 const $ = (id: string) => document.getElementById(id)!;
 const D2R = Math.PI / 180, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, smooth = THREE.MathUtils.smoothstep;
@@ -24,10 +26,11 @@ export class Range {
   private boltT = 9; private ejectT = 0; private pumpT = 0; private flash: THREE.Mesh; private flashT = 0; private light = new THREE.PointLight(0xffb066, 0, 12); private wlight = new THREE.PointLight(0xffb066, 0, 25);
   private puffs: { m: THREE.Mesh; t: number; v: number }[] = []; private shells: { g: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = [];
   private marks: THREE.Mesh[] = []; private markI = 0; private puffI = 0; private shellI = 0; private time = 0; private look = new THREE.Vector2(); private wasOptic = true; private scoped = false;
+  private arms: Arms | null = null;
   active = false; locked = false;
 
   constructor(r: THREE.WebGLRenderer) {
-    this.cam.rotation.order = 'YXZ'; this.buildWorld(r);
+    this.cam.rotation.order = 'YXZ'; this.buildWorld(r); loadBodies().then(() => { this.arms = new Arms(r, import.meta.env.DEV && location.search.includes('low') ? 512 : 2048); if (this.active) this.arms.equip(this.gun); });
     this.viewScene.add(this.rig, new THREE.HemisphereLight(0xe6e4dc, 0x7a6c50, 1.9)); this.rig.add(this.sway);
     const sun = new THREE.DirectionalLight(0xffdcb0, 4.2); sun.position.set(-3, 4, 3.2); this.viewScene.add(sun);
     this.sway.add(this.light); this.world.add(this.wlight);
@@ -59,8 +62,8 @@ export class Range {
     for (const s of this.shells) { const c = gun.round(false); c.scale.setScalar(.001); c.position.x = -S.casing / 2000; s.g.clear(); s.g.add(c); s.g.visible = false; }
     this.bullets = []; this.ads = 0; $('log').hidden = true; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
     $('keys').textContent = ['左鍵射擊', '右鍵瞄準', 'R 換彈', ...(S.modes.length > 1 ? ['B 切換單發／全自動'] : []), ...(gun.options.optic ? ['T 切換瞄具'] : []), 'Shift 屏息', 'WASD 移動'].join('　');
-    this.active = true; this.weapon = new Weapon(S); this.weapon.mode = S.modes.includes(mode) ? mode : S.modes[0]; this.ejectT = this.pumpT = 0; this.boltT = 9; this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0 }); this.hud(); }
-  exit() { $('scope').toggleAttribute('hidden', true); this.active = false; this.locked = false; this.aim = false; this.weapon.trigger(false); this.gun.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, magVisible: true, rounds: 2, charge: 0, optic: this.wasOptic }); }
+    this.active = true; this.weapon = new Weapon(S); this.weapon.mode = S.modes.includes(mode) ? mode : S.modes[0]; this.ejectT = this.pumpT = 0; this.boltT = 9; this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0 }); this.hud(); }
+  exit() { $('scope').toggleAttribute('hidden', true); this.active = false; this.locked = false; this.aim = false; this.weapon.trigger(false); this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, magVisible: true, rounds: 2, charge: 0, optic: this.wasOptic }); }
 
   private buildWorld(r: THREE.WebGLRenderer) {
     const w = this.world, sunDir = new THREE.Vector3(-.55, .42, .5).normalize();
@@ -158,6 +161,7 @@ export class Range {
     if (r?.empty) pose.bolt = this.spec.boltFirst ? smooth(rt, .02, .12) * (1 - smooth(rt, .86, .875)) : this.spec.holdOpen ? .94 * (1 - smooth(rt, .855, .875)) : smooth(rt, .73, .82) * (1 - smooth(rt, .85, .875)); pose.charge = r?.empty && !this.spec.holdOpen ? pose.bolt : 0; pose.trigger = k && (w as unknown as { held: boolean }).held ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode];
     pose.mag = r ? smooth(rt, .15, .32) * (1 - smooth(rt, .45, .64)) : 0; pose.magVisible = !(r && rt > .34 && rt < .44); pose.rounds = r && rt > .4 ? 2 : Math.min(w.mag, 2);
     this.special(dt, r, rt, cyc); g.update();
+    if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), r ? rt : -1, !!r?.empty); }
     // 槍口焰
     this.flashT -= dt; const fa = this.flashT > 0 ? 1 : 0; this.viewScene.updateMatrixWorld(); g.muzzle.getWorldPosition(this.flash.position); this.flash.quaternion.copy(this.cam.quaternion); (this.flash.material as THREE.ShaderMaterial).uniforms.a.value = fa * (1 - a * .45); this.light.position.copy(this.sway.worldToLocal(this.flash.position.clone())); this.light.intensity = fa * .7; this.wlight.position.copy(this.flash.position); this.wlight.intensity = fa * 14;
     const n = Math.max(1, Math.ceil(dt / .002)); this.bullets = this.bullets.filter(b => { for (let i = 0; i < n; i++) if (!this.fly(b, dt / n)) return false; return true; });

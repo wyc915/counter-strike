@@ -10,10 +10,14 @@ export class Rig {
   private set = new Uint8Array(BONES.length); private t1 = Q(); private v1 = V(); private v2 = V();
   constructor(readonly A: Anatomy) { this.sk = skeleton(A); this.root.add(this.sk.bones[0]); this.p = A.rest.map(r => r.clone()); this.hips.copy(A.rest[0]); }
   id = boneId;
+  private pins = new Map<number, THREE.Vector3>();
+  /** 直接指定關節位置（第一人稱手臂的肩膀） */
+  pin(b: string, p: THREE.Vector3) { this.pins.set(boneId(b), p.clone()); }
+  setQ(b: string, q: THREE.Quaternion) { const i = boneId(b); this.g[i].copy(q); this.set[i] = 1; }
   reset() { this.set.fill(0); this.hips.copy(this.A.rest[0]); }
   /** 由父骨頭推得目前位置（需由上往下設定） */
   at(b: string) { const i = boneId(b); return this.solve(i); }
-  private solve(i: number): THREE.Vector3 { const P = PARENTS[i]; if (P < 0) return this.p[i].copy(this.hips); this.solve(P); this.quat(i); return this.p[i].copy(this.A.rest[i]).sub(this.A.rest[P]).applyQuaternion(this.g[P]).add(this.p[P]); }
+  private solve(i: number): THREE.Vector3 { const P = PARENTS[i], pin = this.pins.get(i); if (pin) { this.quat(i); return this.p[i].copy(pin); } if (P < 0) return this.p[i].copy(this.hips); this.solve(P); this.quat(i); return this.p[i].copy(this.A.rest[i]).sub(this.A.rest[P]).applyQuaternion(this.g[P]).add(this.p[P]); }
   quat(i: number): THREE.Quaternion { const P = PARENTS[i]; if (!this.set[i]) this.g[i].copy(P < 0 ? this.t1.identity() : this.quat(P)); return this.g[i]; }
   /** 整體旋轉（歐拉角，弧度） */
   rot(b: string, x: number, y = 0, z = 0) { const i = boneId(b); this.g[i].setFromEuler(new THREE.Euler(x, y, z, 'YXZ')); this.set[i] = 1; }
@@ -31,6 +35,7 @@ export class Rig {
   /** 套用到骨架；k 為與前一姿勢的混合比例 */
   apply(k = 1) {
     const B = this.sk.bones; for (let i = 0; i < B.length; i++) { const P = PARENTS[i]; this.quat(i); const q = this.t1.copy(this.g[i]); if (P >= 0) q.premultiply(this.g[P].clone().invert()); if (k >= 1) B[i].quaternion.copy(q); else B[i].quaternion.slerp(q, k); }
+    for (const [i, p] of this.pins) { const P = PARENTS[i]; B[i].position.copy(p).sub(this.solve(P)).applyQuaternion(this.g[P].clone().invert()); }
     if (k >= 1) B[0].position.copy(this.hips); else B[0].position.lerp(this.hips, k);
   }
 }
