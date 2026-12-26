@@ -107,7 +107,7 @@ function bakeMaps(r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: strin
   const raw = rt(false), out = rt(true);
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, uniforms,
     vertexShader: `in vec3 bind; in vec2 uv0; out vec2 T; in float part; out vec3 P; out vec3 N; out float vPart; void main(){P=bind;N=normal;T=uv0;vPart=part;gl_Position=vec4(uv*2.-1.,0.,1.);}`,
-    fragmentShader: `precision highp float; in vec3 P; in vec3 N; in vec2 T; in float vPart; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; ${nrm ? 'layout(location=3) out vec4 o3;' : ''} ${NOISE} ${Object.entries(uniforms).map(([k, u]) => `uniform ${u.value instanceof THREE.Texture ? 'sampler2D' : u.value instanceof THREE.Vector3 || u.value instanceof THREE.Color ? 'vec3' : Array.isArray(u.value) ? (u.value[0] instanceof THREE.Vector4 ? 'vec4' : 'vec3') : 'float'} ${k}${Array.isArray(u.value) ? `[${u.value.length}]` : ''};`).join('')}
+    fragmentShader: `precision highp float; in vec3 P; in vec3 N; in vec2 T; in float vPart; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; ${nrm ? 'layout(location=3) out vec4 o3;' : ''} ${NOISE} ${Object.entries(uniforms).map(([k, u]) => `uniform ${u.value instanceof THREE.Texture ? 'sampler2D' : u.value instanceof THREE.Vector4 ? 'vec4' : u.value instanceof THREE.Vector3 || u.value instanceof THREE.Color ? 'vec3' : Array.isArray(u.value) ? (u.value[0] instanceof THREE.Vector4 ? 'vec4' : 'vec3') : 'float'} ${k}${Array.isArray(u.value) ? `[${u.value.length}]` : ''};`).join('')}
       void main(){vec3 col=vec3(.5);float alpha=1.,rough=.6,height=0.;vec3 nm=vec3(0.,0.,1.);vec3 n=normalize(N);float part=vPart; ${main}
       o0=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),alpha);o1=vec4(clamp(rough,.04,1.),0.,0.,1.);o2=vec4(vec3(clamp(height/.012+.5,0.,1.)),1.);${nrm ? 'o3=vec4(nm*.5+.5,1.);' : ''}}` });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(geo, mat), cam = new THREE.Camera(), old = r.getRenderTarget(), ac = r.autoClear, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(); mesh.frustumCulled = false; scene.add(mesh);
@@ -122,12 +122,13 @@ function bakeMaps(r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: strin
   return out;
 }
 /** 底色以伽瑪 2.2 寫入 8 位元貼圖，取樣後還原；凹凸強度以公尺計。 */
-export function bakedMaterial(b: Baked, o: THREE.MeshStandardMaterialParameters & { bump?: number } = {}) {
-  const { bump = 1, ...rest } = o, m = new THREE.MeshStandardMaterial({ map: b.map, roughnessMap: b.rough, roughness: 1, metalness: 0, bumpMap: b.bump, normalMap: b.normal ?? null, ...rest });
+export function bakedMaterial(b: Baked, o: THREE.MeshStandardMaterialParameters & { bump?: number; /** 皮膚：明暗交界透出血色 */ skin?: boolean } = {}) {
+  const { bump = 1, skin = false, ...rest } = o, m = new THREE.MeshStandardMaterial({ map: b.map, roughnessMap: b.rough, roughness: 1, metalness: 0, bumpMap: b.bump, normalMap: b.normal ?? null, ...rest });
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 mt=texture2D(map,vMapUv); mt.rgb=pow(mt.rgb,vec3(2.2)); diffuseColor*=mt;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*texture2D(roughnessMap,vRoughnessMapUv).r;')
     // three 內建的 bump 會隨視角縮放，改用以公尺計的原始公式
     .replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace('normalize( dFdx( surf_pos.xyz ) )', 'dFdx( surf_pos.xyz )').replace('normalize( dFdy( surf_pos.xyz ) )', 'dFdy( surf_pos.xyz )').replace('return vec2( dBx, dBy );', 'return vec2( dBx, dBy )*step(max(length(dSTdx),length(dSTdy)),.05);'))
     // 法線貼圖與凹凸貼圖同時作用
     .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#elif defined( USE_BUMPMAP )', '#endif\n#if defined( USE_BUMPMAP )')); };
+  if (skin) { const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nif(!gl_FrontFacing)diffuseColor.rgb=vec3(.022,.003,.003);').replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'float wr=dot(geometryNormal,directLight.direction); vec3 irradiance=(vec3(dotNL)+vec3(.16,.035,.018)*smoothstep(-.35,.2,wr)*(1.-smoothstep(.1,.7,wr)))*directLight.color;')); }; m.customProgramCacheKey = () => 'skin'; }
   m.bumpScale = bump * (b.span ?? .012); return m;
 }

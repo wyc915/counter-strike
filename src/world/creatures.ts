@@ -27,7 +27,7 @@ export class Creatures {
   /** 先在背景下載，進場時就不必等 */
   prefetch() { for (const n of Creatures.names) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
-  exhibit(type: MonsterId) { const v = this.shown.get(type) ?? this.make(type, type); this.shown.set(type, v); v.m = newMotion(GAIT[type], .5); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; this.detail(v, 0); animate(v.rig, v.m, 1); return v; }
+  exhibit(type: MonsterId) { const v = this.shown.get(type) ?? this.make(type, type); this.shown.set(type, v); v.m = newMotion(GAIT[type], .82); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; this.detail(v, 0); animate(v.rig, v.m, 1); return v; }
   private shown = new Map<string, View>();
   private make(look: string, type: MonsterId): View {
     const pool = this.free.get(look); if (pool?.length) { const v = pool.pop()!; v.group.visible = true; if (v.pool) v.pool.visible = false; return v; }

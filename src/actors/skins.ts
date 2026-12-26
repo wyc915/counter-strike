@@ -18,34 +18,48 @@ export interface Look {
   /** 傷口：骨頭名、偏移、半徑（m） */ wounds: [string, V3, number][];
   /** 皮膚照片 */ skin: string;
   wear?: { /** 衣物照片與法線 */ tex: string; nrm: string; shoe?: string; /** 飽和度、亮度 */ sat: number; lum: number; /** 改染成單色（1）或迷彩（2） */ dye?: 0 | 1 | 2; color?: number; color2?: number; tear: number; tearPants?: number; /** 袖長 0–1、褲管底部高度（m） */ sleeve?: number; end?: number; /** 把素材上的圖案換成旁邊的布料：[x0,y0,x1,y1,位移x,位移y] */ patch?: number[]; rough?: number };
-  hairTex?: string; brow?: string; /** 禿塊數 */ bald?: number;
+  hairTex?: string; brow?: string; /** 掉髮程度 0–1 */ bald?: number;
   sculpt?: Sculpt; /** 額外皮膚著色 */ extra?: string;
-  /** 護甲顏色 */ plate?: number; /** 護甲範圍：離邊緣的距離（m），≤0 為沒有護甲 */ armor?: (p: THREE.Vector3, arm: number, A: Anatomy) => number; attach?: (A: Anatomy) => [string, THREE.Object3D][];
+  /** 消瘦程度 0–1：凹陷的臉頰、眼窩、肋骨與脊椎 */ gaunt?: number;
+  /** 撕開的臉頰：左右（1、-1，0 為無）與半徑（m） */ cheek?: [number, number];
+  /** 護甲顏色 */ plate?: number; /** 護甲範圍：離邊緣的距離（m），≤0 為沒有護甲 */ armor?: (p: THREE.Vector3, arm: number, A: Anatomy) => number; attach?: (A: Anatomy, surf: Surf) => [string, THREE.Object3D][];
 }
 type V3 = [number, number, number];
+/** 由某點朝某方向找到皮膚最外側的表面 */
+export type Surf = (from: THREE.Vector3, dir: THREE.Vector3) => { p: THREE.Vector3; n: THREE.Vector3 } | null;
 const SKIN = `
  vec3 ph=pow(texture(skinT,T).rgb,vec3(2.2)), av=pow(textureLod(skinT,vec2(.35,.78),7.).rgb,vec3(2.2)), loc=pow(textureLod(skinT,T,3.5).rgb,vec3(2.2)); float pl=dot(ph,vec3(.33)), ll=dot(loc,vec3(.33)), al=dot(av,vec3(.33));
  float big=fbm(P*6.+seed), mid=fbm(P*24.+seed*2.); vec3 tone=mix(pale,sallow,sm(.36,.64,big+(mid-.5)*.4)); tone=mix(tone,livor,sm(.46,.74,fbm(P*9.+seed+11.))*.6);
+ float hd=sm(.17,.10,distance(P,head+vec3(0.,.02,.02)));
  vec3 rel=ph/av; col=tone*mix(vec3(pl/al),rel,.8)*.62*pow(max(pl/ll,.2),.9)*(.85+.3*fbm(P*70.+seed)); height+=clamp((pl-ll)/al,-.5,.5)*.0022;
  float ends=max(1.-sm(.05,.42,P.y),1.-sm(.06,.24,min(distance(P,handL),distance(P,handR)))); col=mix(col,livor*.62,ends*.6);
  float vr=ridge(P*13.+vec3(fbm(P*7.+seed)*1.7)); float ve=sm(.84,.93,vr)*sm(.45,.62,fbm(P*3.6+seed*3.))*veins; col=mix(col,vein*.7,ve*.5); height+=ve*.0006;
  height+=(vn(P*900.)-.5)*.00022+(fbm(P*150.+seed)-.5)*.0004; rough=.62-.12*mid+.1*vn(P*400.);
- float de=min(distance(P,eyeL),distance(P,eyeR))+(mid-.5)*.012, so=1.-sm(.017,.036,de); col=mix(col,vec3(.075,.022,.028),so*.82*min(1.,veins+.1));
+ // 細血管與屍斑
+ float cap=sm(.80,.94,ridge(P*46.+fbm(P*30.)*2.))*sm(.42,.62,fbm(P*13.+seed*2.3)); col=mix(col,vec3(.16,.035,.05),cap*.35*min(1.,veins)); float mot=sm(.50,.68,fbm(P*30.+seed*6.)); col=mix(col,col*vec3(.62,.50,.58),mot*.55*min(1.,veins)); rough-=hd*.08;
+ // 消瘦：肋骨、脊椎、頸部肌腱
+ if(gaunt>0.){ float ax=abs(P.x), rb=(P.y+ax*.42-(P.z<spine.z?.02:0.))/.034; float rm=gaunt*sm(ribs.x,ribs.x+.05,P.y)*sm(ribs.y,ribs.y-.07,P.y)*sm(.02,.055,ax)*sm(ribs.z,ribs.z-.03,ax); float rw=.5+.5*cos(rb*6.2832); height+=rm*(rw-.5)*.0040; col*=1.-rm*.27*sm(.6,.0,rw);
+  float sp=gaunt*sm(.022,.008,ax)*step(P.z,spine.z)*sm(ribs.x-.12,ribs.x,P.y)*sm(ribs.y+.16,ribs.y+.08,P.y), sw=.5+.5*cos(P.y/.036*6.2832); height+=sp*sw*.005; col*=1.-sp*.35*(1.-sw);
+  float nk=gaunt*sm(ribs.y+.04,ribs.y+.07,P.y)*sm(head.y-.01,head.y-.04,P.y)*step(spine.z,P.z); float tn=sm(.010,.002,abs(ax-(.012+(P.y-ribs.y-.05)*.42))); height+=nk*tn*.004; col*=1.-nk*(1.-tn)*.25; }
+ float de=min(distance(P,eyeL),distance(P,eyeR))+(mid-.5)*.012, so=1.-sm(.017,.036,de); col=mix(col,vec3(.075,.022,.028),so*.82*min(1.,veins+.1)); col=mix(col,vec3(.16,.02,.022),sm(.0185,.0155,de)*min(1.,veins)*.8);
  // 頭髮
  vec3 hr=P-head; float hm=sm(-.006,.012,hr.y*.75-hr.z*.62-.028+(fbm(P*55.)-.5)*.05)*sm(-.005,.03,hr.y+.0)*hairy; hm*=sm(.32,.5,fbm(P*16.+seed*5.)+hairy*.28);
  float st=vn(vec3(atan(hr.x,hr.z)*70.,hr.y*50.,1.)); col=mix(col,hairCol*(.10+.22*st),hm*.95); height+=hm*(st-.3)*.0008; rough=mix(rough,.55,hm);
  // 傷口：外圈瘀血、內部撕裂的肌肉
- for(int i=0;i<WN;i++){ vec4 w=wounds[i]; if(w.w<=0.)continue; float d=distance(P,w.xyz)/w.w+(fbm(P*38.+seed)-.5)*1.1; float br=1.-sm(.9,1.9,d), inn=1.-sm(.72,.84,d);
-  col=mix(col,vec3(.13,.035,.055),br*.6); vec3 fl=mix(vec3(.075,.007,.005),vec3(.018,.002,.002),sm(.35,.7,fbm(P*vec3(60.,150.,60.)))); fl=mix(fl,vec3(.2,.12,.06),sm(.62,.75,fbm(P*90.+3.))*.6);
-  col=mix(col,fl,inn); height+=-inn*.004+inn*ridge(P*vec3(70.,170.,70.))*.004+sm(.98,.84,d)*sm(.7,.84,d)*.0022; rough=mix(rough,.24,inn); }
+ for(int i=0;i<WN;i++){ vec4 w=wounds[i]; if(w.w<=0.)continue; float jag=(fbm(P*38.+seed)-.5)*1.1+(fbm(P*140.+seed)-.5)*.35; float d=distance(P,w.xyz)/w.w+jag; float br=1.-sm(.85,2.3,d+(fbm(P*60.)-.5)*.6), inn=1.-sm(.74,.80,d), deep=1.-sm(.25,.6,d);
+  vec3 dv=(P-w.xyz)/w.w; float run=sm(.50,.60,vn(vec3(P.x*95.+seed,P.y*5.,P.z*95.)))*step(dv.y,.2)*sm(-5.5,-.4,dv.y+vn(P*40.)*1.5)*sm(1.05,.55,length(dv.xz)); col=mix(col,vec3(.040,.003,.003),run*.92); rough=mix(rough,.22,run); height+=run*.0005;
+  col=mix(col,vec3(.13,.035,.055),br*.6); vec3 fl=mix(vec3(.075,.007,.005),vec3(.018,.002,.002),sm(.35,.7,fbm(P*vec3(60.,150.,60.)))); float fib=sm(.35,.75,vn(vec3(dot(P,vec3(420.,60.,240.)),dot(P,vec3(30.,55.,20.)),1.))); fl=mix(vec3(.022,.002,.002),mix(vec3(.082,.008,.006),vec3(.15,.030,.020),fbm(P*70.)),fib); fl=mix(fl,vec3(.012,.001,.001),deep*.7); float crust=sm(.80,.86,d)*(1.-sm(.98,1.25,d));
+  col=mix(col,fl,inn); col=mix(col,mix(vec3(.035,.004,.004),vec3(.11,.035,.03),fbm(P*210.)),crust*.92); height+=-(1.-sm(.55,.92,d))*.0042-deep*.0012+inn*fib*.0022+crust*(.0008+.0014*fbm(P*180.)); rough=mix(rough,mix(.42,.20,fib),inn); rough=mix(rough,.62,max(crust,sm(.66,.78,d)*(1.-sm(1.,1.2,d)))); }
  // 口部血跡與滴流
- vec3 mr=P-mouth; float front=sm(-.05,.0,mr.z+.02+max(0.,-mr.y)*.25); float dm=length(mr*vec3(.85,1.,.7)); float bl=1.-sm(.018,.05+.035*blood,dm+(fbm(P*45.+seed)-.5)*.045);
- float dr=sm(.5,.62,vn(vec3(P.x*75.+seed,P.y*4.,seed))+.25*fbm(P*30.))*sm(.02,-.02,mr.y)*sm(-.12-.28*blood,-.03,mr.y)*(1.-sm(.03,.075,abs(mr.x)))*front; bl=max(bl*front,dr)*min(1.,blood*1.6);
+ vec3 mr=P-mouth; float front=sm(-.05,.0,mr.z+.02+max(0.,-mr.y)*.25); float dm=length(mr*vec3(.85,1.,.7)); float bn=(fbm(P*42.+seed)-.5)*.075+(fbm(P*170.+seed)-.5)*.02, bR=.021+.020*blood; float bl=1.-sm(bR-.0035,bR+.0035,dm+bn), stain=(1.-sm(bR,bR+.045,dm+bn*.6))*sm(.35,.6,vn(vec3(P.x*260.,P.y*26.,seed))+.25*bl)*step(.01,blood);
+ float dr=sm(.5,.62,vn(vec3(P.x*75.+seed,P.y*4.,seed))+.25*fbm(P*30.))*sm(.02,-.02,mr.y)*sm(-.12-.28*blood,-.03,mr.y)*(1.-sm(.03,.075,abs(mr.x)))*front; col=mix(col,vec3(.085,.018,.014),stain*front*.55); bl=max(bl*front,dr)*min(1.,blood*1.6);
  float splat=sm(.66,.7,fbm(P*17.+seed*7.))*sm(.45,.6,fbm(P*3.+seed))*blood; bl=max(bl,splat*.85);
- vec3 bc=mix(vec3(.085,.005,.004),vec3(.02,.002,.002),sm(.3,.7,fbm(P*26.+4.))); col=mix(col,bc,bl*.93); rough=mix(rough,.3+.3*fbm(P*50.),bl); height+=bl*.0005;
+ float th=sm(.34,.66,fbm(P*34.+4.)); vec3 bc=mix(vec3(.056,.003,.0025),vec3(.010,.001,.001),th); col=mix(col,bc,bl*.96); rough=mix(rough,mix(.24,.55,sm(.42,.66,fbm(P*60.+9.))),bl); height+=bl*(.0005+.0009*th);
  float grime=sm(.42,.72,fbm(P*11.+seed*4.))*.75; col=mix(col,vec3(.035,.027,.018),grime*.7);
  // 耳朵與耳後缺少遮蔽，手動壓暗
  float ear=sm(.064,.074,abs(P.x-head.x))*sm(.09,.05,distance(P.yz,vec2(eyeL.y-.012,head.z)))*step(head.y,P.y); col*=mix(vec3(1.),vec3(.52,.40,.38),ear);
+ // 撕開的臉頰：破洞、殘留的筋膜與外圍血肉
+ if(tear.w>0.){ float d=length((P-tear.xyz)*vec3(.8,1.15,.8))/tear.w+(fbm(P*75.+seed)-.5)*.75, str=sm(.60,.66,vn(vec3(P.y*40.,(P.z+P.x)*330.,seed))); float ring=1.-sm(1.,1.65,d); vec3 mt=mix(vec3(.030,.002,.002),vec3(.13,.016,.012),sm(.3,.7,vn(vec3(P.y*70.,(P.z+P.x)*420.,2.)))); col=mix(col,mt,ring); rough=mix(rough,.30+.3*sm(1.05,.88,d),ring); height+=ring*.0008*str-(1.-sm(.9,1.6,d))*.0014; if(d<.88&&str<.5)alpha=0.; }
  if(T.x>.759&&T.y<.145){col=vec3(.030,.004,.004)*(.6+.8*fbm(P*150.));rough=1.;height=0.;}
  EXTRA`;
 const MISC = `
@@ -70,25 +84,36 @@ const arms = (A: Anatomy) => { const arm = A.at('armL'), ad = A.at('handL').sub(
 /** 髮片與眉毛合成一張貼圖，只需一次繪製 */
 function hairOf(L: Look) {
   if (!L.hairTex && !L.brow) return null; const h = L.hairTex ? worn(L.kind, 'hair') : [], w = worn(L.kind, 'brow'), c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d')!, K = .84;
-  if (L.hairTex) x.drawImage(photo(L.hairTex).image as CanvasImageSource, 0, 1024 * (1 - K), 1024 * K, 1024 * K); for (let i = 0, q = L.seed; i < (L.bald ?? 0); i++) { const f = (k: number) => { const v = Math.sin((i + 1) * 91.7 * k + q * 13.1) * 43758.5; return v - Math.floor(v); }; x.globalCompositeOperation = 'destination-out'; const cx = f(1) * 1024 * K, cy = 1024 - f(2) * 1024 * K; for (let j = 0; j < 26; j++) { x.beginPath(); x.ellipse(cx + (f(3 + j) - .5) * 90, cy + (f(40 + j) - .5) * 90, 2 + f(80 + j) * 5, 12 + f(120 + j) * 40, (f(9) - .5) * .8, 0, 6.3); x.fill(); } } x.globalCompositeOperation = 'source-over'; x.globalAlpha = .8;
+  if (L.hairTex) { // 加強髮絲明暗並沿著髮絲挖出稀疏處，看得到頭皮
+    const n = Math.round(1024 * K), y0 = 1024 - n; x.drawImage(photo(L.hairTex).image as CanvasImageSource, 0, y0, n, n); const im = x.getImageData(0, y0, n, n), d = im.data, l = new Float32Array(n * n), m = new Float32Array(n * n), R = 9;
+    for (let i = 0; i < n * n; i++) l[i] = d[i * 4 + 3] > 40 ? d[i * 4] * .3 + d[i * 4 + 1] * .5 + d[i * 4 + 2] * .2 + 4 : 0;
+    const blur = (src: Float32Array, dst: Float32Array, st: number, ot: number) => { for (let q = 0; q < n; q++) { let sum = 0, c = 0; for (let k = -R; k < n; k++) { const e = k + R, o = k - R - 1; if (e < n && src[q * ot + e * st]) { sum += src[q * ot + e * st]; c++; } if (o >= 0 && src[q * ot + o * st]) { sum -= src[q * ot + o * st]; c--; } if (k >= 0) dst[q * ot + k * st] = c ? sum / c : 0; } } }; const t = new Float32Array(n * n); blur(l, t, 1, n); blur(t, m, n, 1);
+    for (let i = 0; i < n * n; i++) if (l[i]) { const u = i % n, v = (i / n) | 0, r = l[i] / (m[i] || 1), k = Math.min(1.9, Math.pow(r, 3.2)), thin = noise3(u / 90, v / 90, L.seed) * .75 + noise3(u / 26, v / 26, L.seed + 5) * .25; for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.min(255, 105 * k); d[i * 4 + 3] *= 1 - ss((thin - (1 - (L.bald ?? .3))) * 2.2 + (1.02 - r) * .9, .12, .3); }
+    x.putImageData(im, 0, y0); }
   if (L.brow) x.drawImage(photo(L.brow).image as CanvasImageSource, 1024 * (K + .01), 0, 1024 * (.99 - K), 1024 * (.99 - K));
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const geo = bodyGeometry(L.kind, [...h, ...w], (p, _n, part) => part.startsWith('hair') ? .003 + noise3(p.x * 40, p.y * 30, p.z * 40 + L.seed) * .009 : 0, undefined, (n, u, v) => n.startsWith('hair') ? [u * K, v * K] : [K + .01 + u * (.99 - K), K + .01 + v * (.99 - K)]);
-  const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .62, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
+  const geo = bodyGeometry(L.kind, [...h, ...w], (p, _n, part) => part.startsWith('hair') ? .002 + noise3(p.x * 46, p.y * 16, p.z * 46 + L.seed) * .013 + noise3(p.x * 120, p.y * 30, p.z * 120) * .004 : 0, undefined, (n, u, v) => n.startsWith('hair') ? [u * K, v * K] : [K + .01 + u * (.99 - K), K + .01 + v * (.99 - K)]);
+  const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .64, bumpMap: map, bumpScale: 1.4, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
   return { geo, mat };
 }
 export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}, name = '') {
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
   const eyeL = A.eye, jaw = A.at('jaw'), jt = A.end('jaw'), mouth = V(0, THREE.MathUtils.lerp(jaw.y, jt.y, .42) - .004, A.eye.z + .005);
+  const G = L.gaunt ?? 0, spineZ = A.at('chest').z + .01, ribs = V(A.at('spine2').y + .02, A.at('armL').y - .02, A.at('armL').x * .80), tear = new THREE.Vector4((L.cheek?.[0] ?? 0) * .034, mouth.y + .004, eyeL.z - .010, L.cheek?.[1] ?? 0);
+  /** 臉與軀幹的消瘦造形，以左半邊座標描述 */
+  const gauntAt = (p: THREE.Vector3) => { const q = V(Math.abs(p.x), p.y, p.z), g = (x: number, y: number, z: number, r: number) => Math.exp(-((q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2) / (r * r)), e = eyeL, my = mouth.y;
+    let d = -.0095 * g(.047, my + .014, e.z - .028, .023) + .0032 * g(.053, e.y - .030, e.z - .020, .015) - .0060 * g(.064, e.y + .028, e.z - .045, .024) + .0030 * g(e.x, e.y + .021, e.z + .006, .012) - .0042 * g(e.x + .004, e.y - .019, e.z - .001, .010) - .004 * g(.012, e.y - .004, e.z + .006, .009);
+    if (p.y < A.at('neck').y + .03 && Math.abs(p.x) < A.at('armL').x * 1.02) { const f = ss(p.z, spineZ - .04, spineZ + .06); d -= .030 * f * Math.exp(-(((p.y - A.at('spine2').y + .02) / .085) ** 2)) * (1 - ss(q.x, .08, .14)); d -= .010 * g(.075, A.at('clavL').y + .035, A.at('clavL').z + .01, .035); d += .004 * f * g(.09, A.at('clavL').y, A.at('clavL').z + .05, .05); }
+    if (p.y > A.at('neck').y - .02 && p.y < my - .02) d -= .006 * (1 - ss(p.y, my - .05, my - .02)); const t = armT(p); if (t > .1 && t < .92) d -= .007 * ss(t, .1, .2) * (1 - ss(t, .82, .92)) * (1 - .6 * Math.exp(-(((t - .5) / .07) ** 2))); return d * G; };
   const skinSculpt: Sculpt = (p, n, part, i) => {
-    if (part !== 'body') return; let d = 0;
-    if (L.wear && hide[i]) d -= .009; for (const w of W) if (w.w > 0) { const q = p.distanceTo(V(w.x, w.y, w.z)) / w.w; d -= (1 - ss(q, .4, 1)) * Math.min(.012, w.w * .22); }
+    if (part !== 'body') return; let d = G ? gauntAt(p) : 0;
+    if (L.wear && hide[i]) d -= .009; for (const w of W) if (w.w > 0) { const q = p.distanceTo(V(w.x, w.y, w.z)) / w.w; d -= (1 - ss(q, .4, 1)) * Math.min(.015, w.w * .26); }
     return d + (L.sculpt?.(p, n, part, i) || 0);
   };
-  const u: Record<string, THREE.IUniform> = { skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) },
+  const u: Record<string, THREE.IUniform> = { skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) }, gaunt: { value: G }, spine: { value: V(0, 0, spineZ) }, ribs: { value: ribs }, tear: { value: tear },
     wounds: { value: W }, mouth: { value: mouth }, head: { value: A.at('head') }, eyeL: { value: eyeL }, eyeR: { value: V(-eyeL.x, eyeL.y, eyeL.z) }, handL: { value: A.end('handL') }, handR: { value: A.end('handR') }, ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, { value: v }])) };
-  const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size);
-  const out = { A, armor: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, attach: [] as [string, THREE.Object3D][], hair: hairOf(L), skin: { geo: skin, mat: bakedMaterial(baked) }, cloth: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, mouth };
+  const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size * 2);
+  const out = { A, armor: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, attach: [] as [string, THREE.Object3D][], hair: hairOf(L), skin: { geo: skin, mat: bakedMaterial(baked, { ...(L.cheek ? { alphaTest: .5, side: THREE.DoubleSide } : {}), skin: true }) }, cloth: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, mouth };
   if (L.wear) {
     const w = L.wear, shoes = w.shoe ? worn(L.kind, 'shoes') : [], K = .8, stump = L.kind === 'crawler' ? A.at('shinL').y - .02 : -1;
     const geo = bodyGeometry(L.kind, [...worn(L.kind, 'cloth'), ...shoes], (p, n, part, i) => L.sculpt?.(p, n, part, i) || 0, stump > 0 ? p => p.y > stump : undefined, (n, x, y) => n.startsWith('shoes') ? [K + .004 + x * (.992 - K), .004 + y * (.992 - K)] : [x * K, y * K]);
@@ -98,12 +123,12 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Re
     out.cloth = { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
   }
   if (L.armor) { // 外推的模壓護甲：邊緣收回貼身，形成厚度
-    const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], p => .004 + .020 * ss(h(p), .001, .013) + .006 * ss(h(p), .02, .08), p => h(p) > 0), uv = geo.attributes.uv;
+    const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], (p, n, part, i) => { const q = h(p); return .004 + .020 * ss(q, .001, .013) + .006 * ss(q, .02, .08) + (L.sculpt?.(p, n, part, i) || 0); }, p => h(p) > 0), uv = geo.attributes.uv;
     const lo = [9, 9], hi = [-9, -9]; for (let i = 0; i < uv.count; i++) { lo[0] = Math.min(lo[0], uv.getX(i)); hi[0] = Math.max(hi[0], uv.getX(i)); lo[1] = Math.min(lo[1], uv.getY(i)); hi[1] = Math.max(hi[1], uv.getY(i)); }
     for (let i = 0; i < uv.count; i++) uv.setXY(i, .004 + (uv.getX(i) - lo[0]) / (hi[0] - lo[0]) * .992, .004 + (uv.getY(i) - lo[1]) / (hi[1] - lo[1]) * .992);
     out.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
   }
-  if (L.attach) out.attach = L.attach(A);
+  if (L.attach) out.attach = L.attach(A, surface(skin));
   return out;
 }
 const ARMOR = `
@@ -113,4 +138,9 @@ const ARMOR = `
  else { float rib=sm(.06,.03,abs(fract(P.y*11.)-.5)); height-=rib*.0032; col*=1.-.6*rib; rough-=.12; }
  float scr=sm(.82,.88,ridge(vec3(P.x*13.+P.y*40.,P.y*9.,P.z*21.)))*sm(.5,.62,fbm(P*7.+2.)); col=mix(col,vec3(.17,.165,.155),scr*.55); height-=scr*.0005;
  float bl=sm(.57,.66,fbm(P*vec3(14.,6.,14.)+seed*2.)+.06*blood)*step(.01,blood); col=mix(col,mix(vec3(.050,.005,.004),vec3(.014,.003,.002),fbm(P*30.)),bl*.85); rough=mix(rough,.4,bl); col=mix(col,vec3(.055,.044,.030),sm(.40,.72,fbm(P*8.+seed))*.6);`;
+/** 沿射線找皮膚表面：取最遠的交點 */
+function surface(g: THREE.BufferGeometry): Surf {
+  const P = g.attributes.position, I = g.index!, a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), h = V(0, 0, 0), body = g.attributes.part;
+  return (from, dir) => { const ray = new THREE.Ray(from, dir.clone().normalize()); let best = 0, out: { p: THREE.Vector3; n: THREE.Vector3 } | null = null; for (let i = 0; i < I.count; i += 3) { if (body.getX(I.getX(i)) > .5) continue; a.fromBufferAttribute(P, I.getX(i)); if (a.distanceToSquared(from) > .5) continue; b.fromBufferAttribute(P, I.getX(i + 1)); c.fromBufferAttribute(P, I.getX(i + 2)); if (!ray.intersectTriangle(a, b, c, false, h)) continue; const t = h.distanceTo(from); if (t > best && t < .45) { best = t; out = { p: h.clone(), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize() }; } } return out; };
+}
 export type Built = ReturnType<typeof buildLook>;

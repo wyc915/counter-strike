@@ -32,6 +32,8 @@ export class Rig {
     this.aim(a, b, m); this.aim(b, c, d.multiplyScalar(L).sub(m));
   }
   curl(s: 'L' | 'R', k: number) { for (let f = 2; f <= 5; f++) for (let j = 1; j <= 3; j++) { const n = `f${f}${j}${s}`, i = boneId(n), a = this.A.rest[i], b = this.A.rest[boneId(`f51${s}`)].clone().sub(this.A.rest[boneId(`f21${s}`)]).normalize(), P = PARENTS[i]; void a; this.g[i].copy(this.quat(P)).multiply(this.t1.setFromAxisAngle(b, (s === 'L' ? 1 : 1) * k * (.6 + .15 * j))); this.set[i] = 1; } }
+  /** 獸爪：掌指張開、指節內扣 */
+  claw(s: 'L' | 'R', k = 1, spread = .12) { for (let f = 2; f <= 5; f++) for (let j = 1; j <= 3; j++) { const i = boneId(`f${f}${j}${s}`), b = this.A.rest[boneId(`f51${s}`)].clone().sub(this.A.rest[boneId(`f21${s}`)]).normalize(), P = PARENTS[i], a = [-.22 + .10 * ((f * 7) % 3), .82 + .12 * ((f * 5) % 3), .62][j - 1] * k; this.g[i].copy(this.quat(P)).multiply(this.t1.setFromAxisAngle(b, a)); if (j === 1) this.g[i].multiply(this.t1.setFromAxisAngle(this.v1.set(0, 0, 1), (3.5 - f) * spread * (s === 'L' ? 1 : -1))); this.set[i] = 1; } }
   /** 套用到骨架；k 為與前一姿勢的混合比例 */
   apply(k = 1) {
     const B = this.sk.bones; for (let i = 0; i < B.length; i++) { const P = PARENTS[i]; this.quat(i); const q = this.t1.copy(this.g[i]); if (P >= 0) q.premultiply(this.g[P].clone().invert()); if (k >= 1) B[i].quaternion.copy(q); else B[i].quaternion.slerp(q, k); }
@@ -55,17 +57,18 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
   const lame = m.seed % 1 > .5 ? 'L' : 'R', a = m.attack, atk = a >= 0; r.reset();
   if (m.dead >= 0) return die(r, m, blend);
   if (G === 'crawl') return crawl(r, m, blend);
-  const hu = hands ? .3 : 1, lean = hu * { walk: .16, run: .5, waddle: -.02, stomp: .22, crawl: 0 }[G], stoop = hu * { walk: .2, run: .1, waddle: .12, stomp: .16, crawl: 0 }[G], drop = { walk: .035, run: .11, waddle: .02, stomp: .06, crawl: 0 }[G] * k + (hands ? hands.crouch * .42 * k : 0);
+  const hu = hands ? .3 : 1, lean = hu * { walk: .16, run: .5, waddle: -.02, stomp: .22, crawl: 0 }[G], stoop = hu * { walk: .2, run: .1, waddle: .12, stomp: .30, crawl: 0 }[G], drop = { walk: .035, run: .11, waddle: .02, stomp: .06, crawl: 0 }[G] * k + (hands ? hands.crouch * .42 * k : 0);
   const wind = atk ? bump(a / .42) * (a < .42 ? 1 : 0) : 0, blow = atk ? ss(a, .3, .5) * (1 - ss(a, .62, 1)) : 0, sway = { walk: .07, run: .05, waddle: .13, stomp: .06, crawl: 0 }[G];
   const bob = G === 'run' ? Math.abs(Math.sin(ph)) * .06 : Math.abs(Math.cos(ph)) * .022;
   r.hips.set(Math.sin(ph) * .035 * moving * (G === 'waddle' ? 1.8 : 1) * k, A.rest[0].y - drop + (bob - .02) * moving * k - blow * .06 * k, A.rest[0].z + (wind * -.05 + blow * .10) * k);
+  const slump = { walk: .17, run: .08, waddle: .05, stomp: .07, crawl: 0 }[G] * (m.seed % 1 > .5 ? 1 : -1) * (.6 + .4 * Math.abs(Math.sin(m.seed * 37)));
   const hx = m.hit * Math.cos(m.hitDir) * -.35, hy = m.hit * Math.sin(m.hitDir) * .5;
-  r.rot('hips', lean * .35 + blow * .12, Math.sin(ph) * .14 * moving, Math.sin(ph) * sway * .5 * moving);
+  r.rot('hips', lean * .35 + blow * .12, Math.sin(ph) * .14 * moving, (hands ? 0 : -slump * .5) + Math.sin(ph) * sway * .5 * moving);
   const twist = G === 'stomp' || G === 'run' ? (m.style ? 1 : -1) * (wind * .55 - blow * .75) : 0, back = G === 'waddle' ? wind * -.45 + blow * .5 : wind * -.14 + blow * .22;
   r.rot('spine1', lean * .7 + back * .5 + hx * .4, -Math.sin(ph) * .06 * moving + twist * .4 + hy * .4, nz * .03 - Math.sin(ph) * sway * moving);
   r.rot('spine2', lean + stoop * .5 + back * .8 + hx * .8, -Math.sin(ph) * .12 * moving + twist * .75 + hy * .8, nz * .05 - Math.sin(ph) * sway * moving);
-  r.rot('chest', lean + stoop + back + hx + idle * .012, -Math.sin(ph) * .17 * moving + twist + hy, nz * .05 + (m.seed - .5) * .1 - Math.sin(ph) * sway * .6 * moving);
-  if (hands) { r.rot('chest', lean + hands.pitch * .5, -.35); } const tilt = hands ? 0 : (m.seed - .5) * (G === 'stomp' ? .1 : .55); r.rot('neck', (hands ? hands.pitch * .5 : 0) + lean * .7 + stoop * .8 + back * .3 + hx * 1.2, m.look * .5 + hy, tilt * .5 + nz * .05); r.rot('head', (hands ? hands.pitch : 0) + lean * .1 + stoop * .25 - .06 + back * .2 - blow * .12 + hx * 1.5, m.look + nz * .06 + hy, tilt + nz * .08);
+  r.rot('chest', lean + stoop + back + hx + idle * .012, -Math.sin(ph) * .17 * moving + twist + hy, nz * .05 + (hands ? 0 : slump) - Math.sin(ph) * sway * .6 * moving);
+  if (hands) { r.rot('chest', lean + hands.pitch * .5, -.35); } const tilt = hands ? 0 : -slump * 1.4 + (m.seed - .5) * (G === 'stomp' ? .1 : .5), jut = hands ? 0 : { walk: .24, run: .30, waddle: .12, stomp: .26, crawl: 0 }[G]; r.rot('neck', (hands ? hands.pitch * .5 : 0) + lean * .7 + stoop * .8 + jut + back * .3 + hx * 1.2, m.look * .5 + hy, tilt * .5 + nz * .05); r.rot('head', (hands ? hands.pitch : 0) + lean * .1 + stoop * .25 - .06 + back * .2 - blow * .12 + hx * 1.5, m.look + nz * .06 + hy, tilt + nz * .08);
   r.bend('jaw', hands ? 0 : (G === 'walk' ? .08 : .05) + idle * .03 + blow * (G === 'waddle' ? .45 : .28));
   // 腿：支撐期腳掌固定於地面，擺動期離地前移
   const S = STRIDE[G] * H * DUTY[G], D = DUTY[G];
@@ -78,12 +81,12 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
   }
   // 手臂
   for (const s of ['L', 'R'] as const) {
-    const q = s === 'L' ? 1 : -1; if (hands) { r.ik(`arm${s}`, `fore${s}`, `hand${s}`, hands[s].clone().add(r.at('chest')), V(q * .6, -1, -.1)); r.bend(`hand${s}`, 0, 0, 0); r.curl(s, .9); continue; } const sh = r.at(`arm${s}`).clone(), len = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), sw = Math.sin(ph + (s === 'L' ? Math.PI : 0)) * moving, one = !m.style === (s === 'R'), t = V();
+    const q = s === 'L' ? 1 : -1; if (hands) { r.ik(`arm${s}`, `fore${s}`, `hand${s}`, hands[s].clone().add(r.at('chest')), V(q * .6, -1, -.1)); r.bend(`hand${s}`, 0, 0, 0); r.curl(s, .9); continue; } const sh = r.at(`arm${s}`).clone(), len = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), sw = Math.sin(ph + (s === 'L' ? Math.PI : 0)) * moving, one = !m.style === (s === 'R'), t = V(); let reach = 1;
     if (G === 'run') t.set(q * (.16 + .1 * Math.abs(sw)), -.42 + sw * .22, .28 + sw * .5); else if (G === 'waddle') t.set(q * .5, -.72, .16 + sw * .16); else if (G === 'stomp') t.set(q * .42, -.74, .2 + sw * .3);
-    else { const reach = .5 + .5 * Math.sin(m.seed * 40 + (s === 'L' ? 0 : 2.2)); t.set(q * (.14 + .1 * reach) + nz * .05, lerp(-.72, -.18, reach) + sw * .06 + idle * .02, lerp(.35, .72, reach) + sw * .12); }
+    else { reach = s === lame ? .10 + .12 * Math.sin(m.seed * 40) : .62 + .3 * Math.sin(m.seed * 40 + 1); t.set(q * (.16 - .08 * reach) + nz * .05, lerp(-.93, -.20, reach) + sw * .05 + idle * .02, lerp(.10, .78, reach) + sw * .14); }
     if (atk && G !== 'waddle') { const w = V(q * .45, .42, -.12), b = V(-q * .22, -.32, .82), both = G === 'walk'; if (both) { w.set(q * .3, .3, .35); b.set(q * .02, -.12, .95); } if (both || one || (G === 'stomp' && m.style > 1)) { t.lerp(w, wind); t.lerp(b, blow); } }
     if (atk && G === 'waddle') { t.lerp(V(q * .62, -.35, -.35), wind); t.lerp(V(q * .5, -.45, .45), blow); }
-    t.multiplyScalar(len).applyAxisAngle(Y, G === 'walk' ? 0 : twist * .5).add(sh); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q * .8, -.6, G === 'run' ? -.6 : -.35)); r.bend(`hand${s}`, .25 + nz * .1 + (G === 'walk' ? .2 : 0)); r.curl(s, .45 + .15 * nz + (G === 'stomp' ? .25 : 0) - wind * .3);
+    t.multiplyScalar(len).applyAxisAngle(Y, G === 'walk' ? 0 : twist * .5).add(sh); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q * (G === 'walk' ? .35 : .8), G === 'walk' ? -1 : -.6, G === 'run' ? -.6 : -.45)); r.bend(`hand${s}`, G === 'walk' ? lerp(.15, .75, reach) + nz * .1 - blow * .6 : .25 + nz * .1); if (G === 'walk' && reach < .4 && !atk) r.curl(s, .42 + .1 * nz); else r.claw(s, .85 + .12 * nz + blow * .25, .12 + wind * .1);
   }
   r.apply(blend);
 }
