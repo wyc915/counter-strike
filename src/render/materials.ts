@@ -34,7 +34,7 @@ function make(f: Finish) {
         if (uWood > .5) { // 樺木層板：沿 z 疊合的薄板，加上順著 x 的木紋
           float warp = fbm(vec3(vO.x*.012, vO.y*.05, vO.z*.05))*5., ply = sin(vO.z*2.0 + warp), line = smoothstep(.72, 1., ply);
           float fib = vn(vec3(vO.x*.05, vO.y*1.3, vO.z*1.3))*.6 + vn(vec3(vO.x*.16, vO.y*4., vO.z*4.))*.4;
-          diffuseColor.rgb *= (.62 + fib*.85) * (1. - line*.42*(1.-smoothstep(.25,.9,px))); diffuseColor.r *= 1. + (blot-.5)*.25; }
+          diffuseColor.rgb *= (.62 + fib*.85) * (1. - line*.42*step(uWood,1.5)*(1.-smoothstep(.25,.9,px))); diffuseColor.r *= 1. + (blot-.5)*.25; }
         diffuseColor.rgb *= 1. + (blot-.5)*.16 + grain*uGrain;
         diffuseColor.rgb = mix(diffuseColor.rgb, uWearColor, wear);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13,.125,.11), smoothstep(.55,.9,fbm(vO*.03+40.))*.12);`)
@@ -62,7 +62,9 @@ export const gunMaterials = () => ({
   copper: make({ color: 0xb06a42, rough: .3, metal: 1, brushed: .6 }),
   tip: make({ color: 0x2f5a34, rough: .5, metal: .1 }),
   wood: make({ color: 0x532a14, rough: .4, metal: 0, wear: .5, wearColor: 0x9a6438, grain: .1, wood: 1 }),
+  walnut: make({ color: 0x4a2817, rough: .38, metal: 0, wear: .35, wearColor: 0x8a5a38, grain: .1, wood: 2 }),
   bakelite: make({ color: 0x35140c, rough: .3, metal: 0, wear: .25, wearColor: 0x8a4a2c, bump: .01 }),
+  olive: make({ color: 0x2f3a28, rough: .6, metal: 0, wear: .25, wearColor: 0x5a6350, bump: .02, stipple: .06 }),
   hull: make({ color: 0x6e1410, rough: .42, metal: 0, bump: .01 }),
   lacquer: make({ color: 0x5b5538, rough: .36, metal: .75, grain: .1 }),
   dark: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: .95 }),

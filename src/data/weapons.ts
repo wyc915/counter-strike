@@ -63,7 +63,7 @@ export const AKM: WeaponSpec = {
   muzzleVelocity: 715, bulletMass: .0079, powderMass: .0016, bcG7: .14,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1.35, holdOpen: false,
   effectiveRange: 350, weight: 3.6, casing: 39, length: [880, 880], barrel: 415,
-  sightHeight: .047, zero: 200, moa: 4,
+  sightHeight: .0455, zero: 200, moa: 4,
   reloadTactical: 2.5, reloadEmpty: 3.4,
 };
 /** 重量：不含彈匣 2.93 kg，加空彈匣 0.17 kg 與 30 發（每發約 12 g）。打空後不掛機。 */
@@ -73,7 +73,7 @@ export const MP5A3: WeaponSpec = {
   muzzleVelocity: 400, bulletMass: .008, powderMass: .0004, bcG7: .11,
   gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true, boom: .65,
   effectiveRange: 200, weight: 3.46, casing: 19, length: [551, 700], barrel: 225,
-  sightHeight: .05, zero: 25, moa: 5,
+  sightHeight: .0555, zero: 25, moa: 5,
   reloadTactical: 2.2, reloadEmpty: 3,
 };
 /** .50 AE 300 gr。重量：含空彈匣 1.99 kg，加 7 發約 2.21 kg。有效射程沒有可靠來源，為遊戲用值。 */
@@ -82,7 +82,7 @@ export const DEAGLE: WeaponSpec = {
   magSize: 7, rpm: 300, modes: ['semi'], muzzleVelocity: 450, bulletMass: .01944, powderMass: .002, bcG7: .07,
   gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true, boom: .95,
   effectiveRange: 50, weight: 2.21, casing: 33, length: [273, 273], barrel: 152,
-  sightHeight: .0245, zero: 25, moa: 7, reloadTactical: 1.9, reloadEmpty: 2.4,
+  sightHeight: .02, zero: 25, moa: 7, reloadTactical: 1.9, reloadEmpty: 2.4,
 };
 /** 12 號 00 鹿彈，9 顆、1325 ft/s。bulletMass 為彈丸加彈杯；重量為空槍 3.4 kg 加 6 發。BC 為球形彈丸的估計。 */
 export const REM870: WeaponSpec = {
@@ -91,7 +91,7 @@ export const REM870: WeaponSpec = {
   gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
   pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
   effectiveRange: 40, weight: 3.72, casing: 70, length: [978, 978], barrel: 457,
-  sightHeight: .027, zero: 25, moa: 70, reloadTactical: 1.35, reloadEmpty: 1.75,
+  sightHeight: .0155, zero: 25, moa: 70, reloadTactical: 1.35, reloadEmpty: 1.75,
 };
 /** 200 發彈箱，開膛待擊，只有全自動。滿彈重 10 kg 為公開值。 */
 export const M249: WeaponSpec = {
@@ -99,7 +99,7 @@ export const M249: WeaponSpec = {
   magSize: 200, rpm: 850, modes: ['auto'], muzzleVelocity: 915, bulletMass: .00402, powderMass: .0017, bcG7: .151,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: false, openBolt: true, reserve: 400,
   effectiveRange: 800, weight: 10, casing: 45, length: [1035, 1035], barrel: 465,
-  sightHeight: .068, zero: 300, moa: 6, reloadTactical: 6.5, reloadEmpty: 7.5,
+  sightHeight: .050, zero: 300, moa: 6, reloadTactical: 6.5, reloadEmpty: 7.5,
 };
 /** .50 BMG。Barrett 稱制退器約減少 70% 後座；槍重 14.8 kg 加滿彈匣約 16 kg。 */
 export const M82A1: WeaponSpec = {
@@ -107,7 +107,7 @@ export const M82A1: WeaponSpec = {
   magSize: 10, rpm: 100, modes: ['semi'], muzzleVelocity: 853, bulletMass: .0428, powderMass: .015, bcG7: .34,
   gasFactor: 1.75, brake: .7, stocked: true, lift: 1, holdOpen: true, boom: 1.7, scope: 10, reserve: 30,
   effectiveRange: 1800, weight: 16, casing: 99, length: [1448, 1448], barrel: 737,
-  sightHeight: .08, zero: 300, moa: 2, reloadTactical: 3.8, reloadEmpty: 4.8,
+  sightHeight: .082, zero: 300, moa: 2, reloadTactical: 3.8, reloadEmpty: 4.8,
 };
 /** 全部槍枝的後座參數，供平衡比較 */
 export const RECOIL: Record<string, RecoilInput> = {

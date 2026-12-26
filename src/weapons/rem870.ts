@@ -1,79 +1,83 @@
 import * as THREE from 'three';
 import { REM870 } from '../data/weapons';
-import { alongX, box, cut, lathe, move, pin, plate, poly, rod, rot, type Geo } from '../render/geo';
+import { alongX, band, box, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, type Geo, type Sec } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { assemble, mark, newPose, Part, round12, sym, type Gun, type PartInfo } from './kit';
 
-/** Remington 870 警用型：原點在機匣前緣的槍管軸線。槍管 457 mm、全長 978 mm。 */
+/** Remington 870：依正側面照描出輪廓（木製槍托、加長彈倉）。原點為槍管軸線；槍管 457 mm、全長 978 mm。 */
 const INFO: Record<string, PartInfo> = {
-  barrel: { name: '槍管', note: '457 mm，12 號，附步槍式瞄具', explode: [170, 40, 0] },
+  barrel: { name: '槍管', note: '457 mm，12 號，珠型準星', explode: [170, 40, 0] },
   tube: { name: '管狀彈倉', note: '含延長管，共 6 發', explode: [170, -30, 0] },
   forend: { name: '護木與推桿', note: '每發之後拉到底再推回', explode: [110, -96, 0] },
   bolt: { name: '槍機', note: '單凸筍閉鎖於槍管延伸套', explode: [-20, 84, 0] },
   receiver: { name: '機匣', note: '整塊鋼材銑製', explode: [0, 0, 0] },
-  lower: { name: '擊發組與護弓', note: '前緣附保險橫銷', explode: [-10, -70, 0] },
+  lower: { name: '擊發組與護弓', note: '後緣附保險橫銷', explode: [-10, -70, 0] },
   trigger: { name: '扳機', note: '單發', explode: [10, -120, 0] },
   shell: { name: '霰彈', note: '2¾ 吋，由機匣下方逐發裝填', explode: [10, -84, 0] },
-  stock: { name: '聚合物槍托', note: '半手槍式握把', explode: [-130, 0, 0] },
+  stock: { name: '胡桃木槍托', note: '半手槍式握把，橡膠托底', explode: [-130, 0, 0] },
 };
-const P = Math.PI, TY = -27, TRAVEL = 96;
+const P = Math.PI, TY = -30, TRAVEL = 84;
 
 export function buildRem870(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.steel.color.set(0x232326); mats.steel.roughness = .4;
+  mats.steel.color.set(0x232326); mats.steel.roughness = .44; mats.bolt.color.set(0x2c2c2e);
 
   // ── 槍管 ──
-  const brl = cut(lathe([[-30, 12.4], [30, 12.4], [60, 11.6], [180, 10.9], [426, 10.7], [427, 10.2]], 48), rod(200, 440, 9.25, .1, 36));
-  const sight = [plate(poly([[388, 9], [398, 18.4, 2], [412, 27, .8], [416, 27, .5], [418, 9]]), 5, .6, 0, 2), cut(box(82, 122, 9, 17, -5, 5, 1), box(94, 110, 15.4, 20, -8, 8, .2)), cut(box(84, 87, 15, 28, -8, 8, .6), box(80, 90, 24.6, 32, -1.6, 1.6, .1)), box(84, 118, 15.6, 17.4, -4, 4, .5)];
-  const lug = cut(plate(poly([[318, -9], [318, TY, 2], [334, TY, 2], [334, -9]]), 12, 1), move(rod(300, 350, 12.8, .1, 32), 0, TY, 0));
-  G.barrel = part().add('steel', brl, ...sight, lug, cut(move(rod(317, 335, 15.2, 1, 40), 0, TY, 0), move(rod(300, 350, 12.8, .1, 36), 0, TY, 0))).add('bolt', move(rot(rod(0, 1.2, 1.7, .3, 16), 'y', P), 412.4, 25.2, 0)).add('dark', rod(198, 424, 9.2, .1, 24)).done();
+  const brl = cut(lathe([[-54, 13], [-30, 13], [20, 11.6], [90, 10.6], [413, 10], [414, 9.6]], 48), rod(200, 440, 8.9, .1, 36));
+  G.barrel = part().add('steel', brl, box(391, 397, 8, 12, -1.6, 1.6, .6)).add('brass', move(new THREE.SphereGeometry(1.9, 18, 14), 394, 12.6, 0)).add('dark', rod(198, 409, 8.85, .1, 24)).done();
 
   // ── 管狀彈倉 ──
-  const knurl: Geo[] = []; for (let i = 0; i < 24; i++) knurl.push(rot(box(302, 316, 13.4, 14.9, -.9, .9, .3), 'x', i / 24 * P * 2)); for (const k of knurl) k.translate(0, TY, 0);
-  const clamp = plate(poly([[372, 2, 2], [372, TY - 6, 2], [390, TY - 6, 2], [390, 2, 2]]), 7, 1, 14, 2), clamp2 = plate(poly([[372, 2, 2], [372, TY - 6, 2], [390, TY - 6, 2], [390, 2, 2]]), 7, 1, -14, 2);
-  G.tube = part().add('steel', move(rod(-4, 302, 12.4, .5, 44), 0, TY, 0), move(lathe([[300, 14], [317, 14], [318, 12.8], [404, 12.8], [408, 11.6], [412, 8]], 44), 0, TY, 0), ...knurl, clamp, clamp2, pin(381, -13, 3, -19, 19, .6)).done();
+  const knurl: Geo[] = []; for (let i = 0; i < 28; i++) knurl.push(rot(box(214.5, 233.5, 12.6, 14.2, -.8, .8, .3), 'x', i / 28 * P * 2)); for (const k of knurl) k.translate(0, TY, 0);
+  const clamp = [1, -1].map(s => plate(poly([[352, 9, 3], [352, -9, 2], [349, -12, 2], [349, TY - 13.6, 3], [377, TY - 13.6, 3], [377, 9, 3]]), 4.4, 1.2, s * 11.4, 3));
+  G.tube = part().add('steel', move(lathe([[-60, 11.6], [212, 11.6], [213, 13.3], [235, 13.3], [236, 11.8], [406, 11.8], [407, 12.6], [417, 12.6], [420, 11], [423, 7.5], [424, 4]], 44), 0, TY, 0), ...knurl, ...clamp, pin(363, -16, 3.6, -16, 16, .8), box(361.8, 364.2, -16.5, -15.5, 15.6, 16.4, .2)).done();
 
-  // ── 護木 ──
-  let fe = alongX(sym([[8, -47, 6], [18.4, -40, 9], [21, -26, 8], [17.6, -11, 5], [13, -7.4, 2]]), 112, 248, 3, 4, 10);
-  fe = cut(fe, move(rod(90, 270, 13.4, .1, 36), 0, TY, 0)); fe = cut(fe, rod(90, 270, 13, .1, 36));
-  for (let i = 0; i < 13; i++) fe = cut(fe, move(rot(new THREE.TorusGeometry(25.4, 1.7, 8, 44), 'y', P / 2), 126 + i * 9, -26, 0));
-  G.forend = part().add('polymer', fe).add('bolt', ...[1, -1].map(s => box(-70, 128, -31, -21, s > 0 ? 12.6 : -14.6, s > 0 ? 14.6 : -12.6, .5))).done();
+  // ── 護木 ── 環狀溝槽，胡桃木
+  const F: Sec[] = [[34, -7, 34, -47, 18.4, 2.8], [40, -5.4, 40, -50, 20.4, 2.8], [57, -5, 57, -51, 21, 2.8]];
+  for (let x = 60; x < 186; x += 4.7) F.push([x, -5, x, -51, 21, 2.8], [x + 2.2, -5, x + 2.2, -51, 21, 2.8], [x + 2.9, -5, x + 2.9, -49, 19.4, 2.8], [x + 4, -5, x + 4, -49, 19.4, 2.8]);
+  F.push([190, -5, 190, -51, 21, 2.8], [205, -5.4, 205, -50, 20.4, 2.8], [213, -7, 213, -46.5, 18, 2.8]);
+  let fe = loft(F, 1.4, 1, 56); fe = cut(fe, move(rod(20, 230, 12, .1, 36), 0, TY, 0)); fe = cut(fe, rod(20, 230, 12.3, .1, 36));
+  G.forend = part().add('walnut', fe).add('bolt', ...[1, -1].map(s => box(-120, 60, -24.5, -14.5, s > 0 ? 11.2 : -13, s > 0 ? 13 : -11.2, .4))).done();
 
-  // ── 機匣 ──
-  let rec = plate(poly([[0, 18, 3], [0, -41, 5], [-24, -46, 6], [-196, -46, 6], [-216, -30, 10], [-222, 0, 10], [-206, 18, 12]]), 32, 5, 0, 6, 5, 10);
-  rec = cut(rec, box(-206, 6, -14, 13.4, -12.6, 12.6, 2)); rec = cut(rec, box(-160, 6, -60, -13, -12, 12, 1));
-  rec = cut(rec, plate(poly([[-112, -10, 4], [-112, 9.6, 4], [-32, 9.6, 3], [-32, -10, 3]]), 20, 0, 18)); // 拋殼口
-  G.receiver = part().add('steel', rec, ...[-150, -204].map(x => pin(x, -33, 2.8, -16.6, 16.6, .5))).add('dark', box(-204, -161, -44, -14, -11, 11, .5)).done();
-  G.receiver.add(mark(['MODEL 870', '12 GA   2¾″ / 3″'], 56, 12, -96, -4, -16.1, true, 52));
+  // ── 機匣 ── 頂面圓弧，後段弧線下降
+  let rec = alongX(sym([[13.4, -42.6, 2.4], [14.2, -30, 6], [14.2, 1, 10], [8, 13, 7]]), -240, -51, 1, 3, 12);
+  rec = cut(rec, plate(poly([[-191, 40], [-191, 13.2], [-205, 11.6, 20], [-222, 6.4, 16], [-237.6, -1, 3], [-228, -42.6, 1], [-228, -60], [-260, -60], [-260, 40]]), 60, 0));
+  rec = cut(rec, alongX(sym([[11, -41, 1], [11.6, -30, 3], [11.6, 0, 6], [7, 10.6, 4]]), -196, -56, .4, 2, 10)); rec = cut(rec, alongX(sym([[11, -41, 1], [11.3, -5, 4], [10.4, 3, 4], [5.2, 8.5, 3]]), -210, -190, .3, 2, 8)); // 後段頂面下降，內腔不可挖穿 rec = cut(rec, rod(-70, -40, 13.02, .1, 48));
+  rec = cut(rec, move(rod(-70, -40, 11.62, .1, 44), 0, TY, 0)); rec = cut(rec, box(-214, -40, -25.2, -13.8, -13.4, 13.4, .2)); rec = cut(rec, box(-146, -60, -60, -36, -10.6, 10.6, 1));
+  rec = cut(rec, plate(poly([[-137, -15, 4], [-137, 8.4, 9], [-65, 8.4, 5], [-65, -15, 4]]), 20, 0, 16)); // 拋殼口：右側
+  rec = cut(rec, box(-221, -200, -60, -30, -4.4, 4.4, .3)); // 扳機穿過底板的槽
+  G.receiver = part().add('steel', rec, pin(-220, -30, 3, -14.8, 14.8, .5), pin(-171, -30, 2.2, -14.8, 14.8, .4)).done();
+  G.receiver.add(mark(['Remington', 'MODEL 870 MAGNUM'], 52, 11, -100, -8, -14.4, true, 46));
 
   // ── 槍機 ──
-  G.bolt = part().add('bolt', cut(rod(-118, -31, 11.4, 1, 40), box(-40, -20, -3, 3, 8, 16, .3)), box(-112, -44, -18, -8, -9, 9, 1.5), box(-60, -32, 1.2, 4, 9.6, 12.2, .5)).done();
+  const body = alongX(sym([[10, -14, 2], [10.8, -4, 4], [10, 2, 4], [5, 7.6, 3]]), -132, -64, 1.2, 3, 10);
+  G.bolt = part().add('bolt', cut(body, box(-92, -60, -4, 5, 8.6, 14, .4)), box(-91, -66, -2.4, 3.4, 8, 10.6, .6), box(-140, -88, -26, -14, -9.4, 9.4, 1.4)).done();
 
-  // ── 擊發組 ──
-  const house = box(-212, -128, -52, -30, -9.4, 9.4, 1.6);
-  const guard = plate(poly([[-126, -46], [-124, -54, 3], [-132, -70, 8], [-144, -78, 8], [-182, -79, 10], [-206, -66, 10], [-216, -52, 4], [-216, -46], [-206, -46], [-200, -62, 8], [-181, -73, 9], [-146, -73, 7], [-137, -67, 6], [-132, -54, 4], [-132, -46]]), 13, 1.6, 0, 3);
-  const carrier = plate(poly([[-140, -44, 1], [-140, -39, 1], [-30, -39, 2], [-26, -42, 1]]), 19, 1, 0, 2);
-  G.lower = part().add('steel', house, guard, carrier, pin(-204, -56, 3.6, -8.4, 8.4, .6)).done();
-  G.trigger = part().add('steel', plate(poly([[-182, -48], [-183, -56, 5], [-187, -63, 5], [-182, -72, 1.6], [-185.4, -73.2, 1.6], [-193, -62, 6], [-191, -48]]), 8, 1.6, 0, 4)).done(-187, -48, 0);
-  G.shell = new THREE.Group(); { const s = round12(mats); s.position.set(-108, TY, 0); G.shell.add(s); }
+  // ── 擊發組與護弓 ──
+  const house = merge([box(-228, -148, -45, -34, -9.6, 9.6, 1.6), plate(poly([[-226.6, -40], [-226.4, -56, 4], [-222, -56, 3], [-219, -46, 4], [-212, -44.4], [-212, -40]]), 12.4, 1), plate(poly([[-186, -40], [-181, -47, 4], [-180, -57, 5], [-168, -50, 5], [-158, -43]]), 12.4, 1)].map(g => cut(g, box(-221, -200, -60, -30, -4.4, 4.4, .3))));
+  const guard = band([[-224.4, -43], [-223, -57, 9], [-211, -66.4, 7], [-200, -67.4, 8], [-184, -62.6, 12], [-167, -51, 10], [-150, -44.6]], 12.4, 4.6);
+  G.lower = part().add('steel', house, guard, pin(-223, -47.5, 3.8, -8.6, 8.6, .7)).done();
+  const lifter = part().add('bolt', plate(poly([[-158, -42, 1], [-158, -39, 1], [-66, -39, 1], [-62, -41.6, .6], [-66, -42, .6]]), 19, .8, 0, 2)).done(-156, -40, 0); G.lower.add(lifter);
+  G.trigger = part().add('steel', plate(poly([[-204, -41], [-207.6, -50, 5], [-210, -56, 6], [-207.8, -61.4, 1], [-210, -62, 1], [-215, -55, 6], [-216, -48, 5], [-215, -41]]), 7, 1.4, 0, 3)).done(-210, -42, 0);
 
-  // ── 槍托 ──
-  const st = cut(plate(poly([[-200, 17, 3], [-200, -48, 3], [-226, -53, 10], [-250, -76, 16], [-276, -80, 12], [-292, -68, 16], [-330, -64, 40], [-538, -122, 5], [-538, 0, 6], [-300, 4, 60], [-262, -2, 24], [-226, 13, 14]]), 37, 12, 0, 10, 8, 12), box(-215.5, -180, -80, 40, -30, 30, .1));
-  const neck = alongX(sym([[11, -49, 6], [17.4, -36, 9], [17.4, 2, 9], [9, 16.6, 7]]), -236, -211, 2.4, 4, 10);
-  const pad = plate(poly([[-538, 1, 5], [-538, -122, 5], [-551, -121, 6], [-549, -60, 40], [-551, -4, 6]]), 38, 4, 0, 5);
-  const rib: Geo[] = []; for (let i = 0; i < 5; i++) rib.push(box(-546, -541, -22 - i * 18, -13 - i * 18, -19.6, 19.6, .8));
-  const check: Geo[] = []; for (const s of [1, -1]) for (let i = 0; i < 9; i++) check.push(box(-272 - i * .4, -248 - i * .4, -62 + i * 4, -60.6 + i * 4, s > 0 ? 17.8 : -19, s > 0 ? 19 : -17.8, .3));
-  G.stock = part().add('polymer', st, neck, ...check).add('rubber', cut(pad, ...rib)).add('steel', move(rot(new THREE.TorusGeometry(8, 1.6, 10, 26), 'x', .1), -480, -113, 0)).done();
+  // ── 霰彈 ── 原點在底緣，裝填完成前停在彈倉口後方
+  G.shell = round12(mats); G.shell.position.set(-124, TY, 0);
 
-  const pose = newPose(), a = assemble(INFO, G, 432, [-70, 2, 20]);
+  // ── 槍托 ── 上下緣取自照片
+  const st = loft([[-236.6, -1, -227, -43, 13.6, 3], [-251, -6, -246, -46.4, 14, 2.6], [-270, -15, -268, -54, 15.4, 2.3], [-284, -21, -283, -66, 16.4, 2.2], [-295, -25.6, -292, -85, 16.6, 2.2], [-305, -27, -301, -94.4, 16.4, 2.2], [-322, -26.4, -320, -90, 16.6, 2.2], [-342, -25, -342, -85.4, 17.6, 2.2], [-362, -27, -362, -90.6, 18.8, 2.2], [-400, -30, -400, -107, 20.4, 2.3], [-450, -35, -450, -127, 21.6, 2.3], [-522, -42.4, -512, -152, 22.2, 2.4]], 1, 6, 52);
+  const pad = cut(plate(poly([[-505, -40], [-538, -44, 5], [-546, -56, 14], [-550.6, -78, 30], [-546, -112, 30], [-540, -148, 12], [-533, -161, 4], [-505, -151]]), 43, 6, 0, 5, 5, 12), plate(poly([[-490, -20], [-524, -30], [-522.6, -42], [-512, -153], [-509, -180], [-490, -180]]), 70, 0));
+  const vents: Geo[] = []; for (let i = 0; i < 8; i++) { const y = -58 - i * 11.6, x = -536.5 + Math.abs(i - 2.6) * 1.1; vents.push(plate(poly([[x - 3.6, y - 4, .8], [x + 3.6, y - 4, .8], [x, y + 3.4, .8]]), 60, 0)); }
+  G.stock = part().add('walnut', st).add('rubber', cut(pad, ...vents)).done();
+
+  const pose = newPose(), a = assemble(INFO, G, 415, [-100, -3, 17]);
   const update = () => {
     a.place(pose.explode); const k = 1 - pose.explode, b = pose.bolt * k;
-    G.forend.position.x -= b * TRAVEL; G.bolt.position.x -= b * 82; G.trigger.rotation.z = -pose.trigger * .2;
+    G.forend.position.x -= b * TRAVEL; G.bolt.position.x -= b * 74; G.trigger.rotation.z = -pose.trigger * .2;
     // 裝填：霰彈由下方送入，再往前推進彈倉
     const load = pose.magVisible && pose.mag > 0 && k > .99, m = pose.mag, up = Math.min(1, m / .55), fwd = Math.max(0, (m - .55) / .45);
-    G.shell.visible = pose.explode > .02 || load; if (load) { G.shell.position.y -= (1 - up) * 90; G.shell.position.x += -30 * (1 - up) + fwd * 100; G.shell.rotation.z = (1 - up) * .5; } else G.shell.rotation.z = 0;
+    G.shell.visible = pose.explode > .02 || load; if (load) { G.shell.position.y -= (1 - up) * 90; G.shell.position.x += -30 * (1 - up) + fwd * 72; G.shell.rotation.z = (1 - up) * .5; } else G.shell.rotation.z = 0;
+    lifter.rotation.z = load ? .27 : 0;
   };
   update();
   return { spec: REM870, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: () => round12(mats), options: {},
-    show: { scale: .88, center: [-62, -50], round: [40, -150] }, view: { eye: () => -.28, hip: [.08, .07, .05], flip: 0, flash: 1.4 } };
+    show: { scale: .88, center: [-68, -65], round: [40, -170] }, view: { eye: () => -.28, hip: [.08, .07, .05], flip: 0, flash: 1.4 } };
 }
