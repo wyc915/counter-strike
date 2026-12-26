@@ -1,7 +1,7 @@
 :root{--paper:#a9ae9c;--deep:#6d7462;--ink:#171a14;--soft:#3a4033;--flag:#c8321e;--chalk:#eef0e6;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-nav [data-for]:empty{display:none}
+nav [data-for]:empty,nav>span:not(:has(>button:not([hidden]))),nav>div:not(:has(>div:not([hidden]))){display:none}
 body{margin:0;height:100dvh;overflow:hidden;color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
  background:radial-gradient(90% 75% at 46% 40%,#c5c9b8 0,var(--paper) 45%,var(--deep) 100%)}
 body.firing{background:#000}

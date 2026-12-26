@@ -19,7 +19,7 @@ function start() {
 
   // ── 畫面大小與動態解析度 ──
   const top = Math.min(devicePixelRatio, high ? 1.5 : 1); let ratio = top, slow = 0, fast = 0;
-  function size() { const full = mode !== 'gallery' || !!gallery?.range.active; canvas.style.height = full ? '100%' : ''; r.setPixelRatio(mode === 'game' ? ratio : Math.min(devicePixelRatio, mode === 'home' ? 1.5 : 2)); const w = canvas.clientWidth, h = canvas.clientHeight; r.setSize(w, h, false); game.resize(w / h); gallery?.size(w, h); }
+  function size() { const full = mode !== 'gallery' || !!gallery?.firing; canvas.style.height = full ? '100%' : ''; r.setPixelRatio(mode === 'game' ? ratio : Math.min(devicePixelRatio, mode === 'home' ? 1.5 : 2)); const w = canvas.clientWidth, h = canvas.clientHeight; r.setSize(w, h, false); game.resize(w / h); gallery?.size(w, h); }
   addEventListener('resize', size);
 
   // ── 滑鼠鎖定 ──

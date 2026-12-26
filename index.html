@@ -77,18 +77,26 @@
   <div id="guns" class="seg" role="radiogroup" aria-label="選擇項目"></div>
   <nav>
     <label class="slide" for="explode" data-for="gun">拆解<input id="explode" type="range" min="0" max="100" value="0"></label>
-    <span data-for="gun"><button id="optic" type="button" aria-pressed="true">紅點瞄準鏡</button></span>
-    <div data-for="gun"><div id="modes" class="seg" role="radiogroup" aria-label="射擊模式">
+    <span data-for="gun hold"><button id="optic" type="button" aria-pressed="true">紅點瞄準鏡</button></span>
+    <div data-for="gun hold"><div id="modes" class="seg" role="radiogroup" aria-label="射擊模式">
       <label><input type="radio" name="mode" value="semi" checked><span>單發</span></label>
       <label><input type="radio" name="mode" value="auto"><span>全自動</span></label>
     </div></div>
+    <button id="grip" type="button" data-for="gun hold" aria-pressed="false">握持與動作</button>
+    <button id="do-fire" type="button" data-for="hold">射擊</button>
+    <button id="do-reload" type="button" data-for="hold">換彈</button>
+    <button id="do-empty" type="button" data-for="hold">空倉換彈</button>
+    <label class="slide" for="scrub" data-for="hold">換彈進度<input id="scrub" type="range" min="0" max="100" value="0"></label>
+    <button id="do-aim" type="button" data-for="hold" aria-pressed="false">瞄準</button>
+    <button id="fp" type="button" data-for="hold" aria-pressed="false">第一人稱</button>
     <span data-for="gun"><button id="stock" type="button" aria-pressed="false">收合槍托</button></span>
     <button id="cycle" type="button" data-for="gun">拉動槍機</button>
     <button id="do-walk" type="button" data-for="beast">走動</button>
     <button id="do-attack" type="button" data-for="beast">攻擊</button>
     <button id="do-die" type="button" data-for="beast">倒地</button>
+    <button id="slowmo" type="button" data-for="hold beast" aria-pressed="false">慢動作</button>
     <button id="to-home" type="button">回主選單</button>
-    <button id="enter" type="button" class="go" data-for="gun">進入試射場</button>
+    <button id="enter" type="button" class="go" data-for="gun hold">進入試射場</button>
   </nav>
 </main>
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { step, zeroAngle } from './core/ballistics';
 import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
 import type { Reload, Weapon } from './core/weapon';
-import type { WeaponSpec } from './data/weapons';
+import type { FireMode, WeaponSpec } from './data/weapons';
 import type { Gun } from './weapons/kit';
 import { sfx } from './audio';
 import { Arms } from './actors/arms';
@@ -12,6 +12,15 @@ const $ = (id: string) => document.getElementById(id)!;
 export const D2R = Math.PI / 180, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, smooth = THREE.MathUtils.smoothstep;
 export interface Bullet { p: THREE.Vector3; v: THREE.Vector3; t: number; o: THREE.Vector3; /** 開槍當時的彈頭資料 */ bc: number; mass: number; pellet: boolean; first?: boolean; hits?: Set<number> }
 
+const ZERO = [0, 0, 0, 0, 0, 0];
+/** 換彈時槍身的關鍵影格：[時間, x, y, z（m）, 俯仰, 偏航, 側傾]。抬槍露出彈匣井 → 抽匣下沉 → 插匣上頂 → 上膛 → 回位 */
+function reloadPose(t: number, chamber: boolean, S: WeaponSpec) {
+  const p = !S.stocked, right = S.id === 'akm' || S.id === 'm249' || S.id === 'm82a1', heavy = S.id === 'm249' || S.id === 'm82a1' ? .55 : 1;
+  const up = p ? [-.055, .080, -.07, .40, .30, -.52] : [-.075, .125, -.15, .26, .30, -.62], d = (x: number, y: number, z: number, a: number, b: number, c: number) => [up[0] + x, up[1] + y, up[2] + z, up[3] + a, up[4] + b, up[5] + c].map((v, i) => i > 2 ? v * heavy : v);
+  const K: [number, number[]][] = [[0, ZERO], [.13, d(0, 0, 0, 0, 0, 0)], [.19, d(.002, .006, 0, .03, 0, -.05)], [.25, d(0, -.012, .004, -.05, .02, .03)], [.42, d(.004, -.004, 0, -.02, 0, .02)], [.58, d(0, -.006, 0, -.03, 0, -.03)], [.635, d(0, .014, 0, .07, -.02, .02)], [.69, d(0, .002, 0, .01, 0, 0)]];
+  if (chamber) { const c = p ? [-.03, .055, -.04, .16, .18, -.14] : right ? [-.05, .07, -.09, .10, .16, .36] : [-.05, .08, -.10, .12, .20, -.24]; K.push([.75, c], [.82, [c[0], c[1] - .004, c[2] + .014, c[3] + .04, c[4], c[5]]], [.875, [c[0], c[1] + .004, c[2] - .012, c[3] - .05, c[4], c[5]]], [.91, c]); }
+  K.push([1, ZERO]); let i = 1; while (i < K.length - 1 && t > K[i][0]) i++; const [t0, a] = K[i - 1], [t1, b] = K[i], k = smooth(t, t0, t1); return a.map((v, n) => v + (b[n] - v) * k);
+}
 /** 試射場與正式遊戲共用同一雙手臂，不重複烘焙 */
 let hands: Promise<Arms> | null = null;
 /** 第一人稱射擊層：槍身、手臂、後座、彈道與特效。場景、移動與命中由子類別決定。 */
@@ -44,9 +53,9 @@ export abstract class Shooter {
     this.viewScene.add(this.rig, new THREE.HemisphereLight(0xe6e4dc, 0x7a6c50, 1.9)); this.rig.add(this.sway);
     this.viewSun.position.set(-3, 4, 3.2); this.viewScene.add(this.viewSun);
     this.sway.add(this.light); this.world.add(this.wlight);
-    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { a: { value: 0 }, s: { value: 0 } },
+    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { a: { value: 0 }, s: { value: 0 } },
       vertexShader: 'varying vec2 u; void main(){u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec2 u; uniform float a,s; void main(){ float r=length(u), t=atan(u.y,u.x)+s; float k=.32+.22*pow(abs(cos(t*2.5)),6.)+.1*sin(t*9.+s*7.); float c=smoothstep(k,0.,r); gl_FragColor=vec4(mix(vec3(1.,.42,.12),vec3(1.,.93,.75),c)*c*3.5*a+vec3(1.,.4,.1)*exp(-r*5.)*.5*a,1.); }' }));
+      fragmentShader: 'varying vec2 u; uniform float a,s; void main(){ float r=length(u), t=atan(u.y,u.x)+s; float k=.32+.22*pow(abs(cos(t*2.5)),6.)+.1*sin(t*9.+s*7.); float c=smoothstep(k,0.,r); vec3 q=mix(vec3(1.,.42,.12),vec3(1.,.93,.75),c)*c*3.5*a+vec3(1.,.4,.1)*exp(-r*5.)*.5*a*smoothstep(1.,.6,r); gl_FragColor=vec4(q,min(1.,max(q.r,q.b))); }' }));
     this.viewScene.add(this.flash);
     for (let i = 0; i < 24; i++) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { a: { value: 0 }, c: { value: new THREE.Color(0xa08f6c) }, s: { value: Math.random() * 9 } },
@@ -67,6 +76,7 @@ export abstract class Shooter {
   }
   /** 展示間與試射場共用的射擊模式 */
   get mode() { return this.weapon.mode; }
+  setMode(m: FireMode) { if (this.spec.modes.includes(m)) this.weapon.mode = m; }
   protected equip(gun: Gun, weapon: Weapon) {
     if (this.active && this.gun) this.stow();
     const S = gun.spec; this.gun = gun; this.spec = S; this.zero = zeroAngle(S.zero, S.sightHeight, S.muzzleVelocity, S.bcG7); this.recoil = freeRecoil(S).velocity;
@@ -114,17 +124,18 @@ export abstract class Shooter {
     const eyeX = g.view.eye(pose), hip = g.view.hip, inv = 1 - a; this.look.multiplyScalar(Math.exp(-12 * dt)); const lx = clamp(this.look.x * .0004, -.03, .03), ly = clamp(this.look.y * .0004, -.03, .03);
     if (this.ejectT > 0 && (this.ejectT -= dt) <= 0) this.eject();
     const r = w.reload, rt = r ? r.t / r.dur : 0, rl = r ? smooth(rt, 0, .14) * (1 - smooth(rt, .86, 1)) : 0;
-    this.sway.position.set(inv * (hip[0] + Math.cos(this.time * 4.5) * .004 * mv) - rl * .02, -this.spec.sightHeight - inv * (hip[1] + Math.sin(this.time * 9) * .003 * mv) + rl * .03, eyeX - inv * hip[2] + this.back * (1 - a * .45) - rl * .02);
+    const m = r && !this.spec.shellReload ? reloadPose(rt, r.empty || !!this.spec.openBolt, this.spec) : r ? [-.05 * rl, .08 * rl, -.08 * rl, .24 * rl, .22 * rl, -.55 * rl] : ZERO;
+    this.sway.position.set(inv * (hip[0] + Math.cos(this.time * 4.5) * .004 * mv) + m[0], -this.spec.sightHeight - inv * (hip[1] + Math.sin(this.time * 9) * .003 * mv) + m[1], eyeX - inv * hip[2] + this.back * (1 - a * .45) + m[2]);
     this.sway.position.y -= this.lower * .16; this.sway.position.x += this.lower * .05;
-    this.sway.rotation.set(this.back * (inv * 1.1 + g.view.flip * 1.6) + rl * .28 - ly * inv - this.lower * .45, inv * .03 - lx * inv + rl * .18 + this.lower * .5, this.roll * inv - rl * .42 - inv * .02);
+    this.sway.rotation.set(this.back * (inv * 1.1 + g.view.flip * 1.6) + m[3] - ly * inv - this.lower * .45, inv * .03 - lx * inv + m[4] + this.lower * .5, this.roll * inv + m[5] - inv * .02);
     // 零件動作
     this.boltT += dt; const cyc = this.boltT / .062; pose.bolt = w.boltLocked && this.spec.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下一行處理
     if (r?.empty) pose.bolt = this.spec.boltFirst ? smooth(rt, .02, .12) * (1 - smooth(rt, .86, .875)) : this.spec.holdOpen ? .94 * (1 - smooth(rt, .855, .875)) : smooth(rt, .73, .82) * (1 - smooth(rt, .85, .875)); pose.charge = r?.empty && !this.spec.holdOpen ? pose.bolt : 0; pose.trigger = k && (w as unknown as { held: boolean }).held ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode];
     pose.mag = r ? smooth(rt, .15, .32) * (1 - smooth(rt, .45, .64)) : 0; pose.magVisible = !(r && rt > .34 && rt < .44); pose.rounds = r && rt > .4 ? 2 : Math.min(w.mag, 2);
     this.special(dt, r, rt, cyc); g.update();
-    if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), r ? rt : -1, !!r?.empty); }
+    if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), g.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.viewCam.quaternion), r ? rt : -1, !!r?.empty); }
     // 槍口焰
-    this.flashT -= dt; const fa = this.flashT > 0 ? 1 : 0; this.viewScene.updateMatrixWorld(); g.muzzle.getWorldPosition(this.flash.position); this.flash.quaternion.copy(this.cam.quaternion); (this.flash.material as THREE.ShaderMaterial).uniforms.a.value = fa * (1 - a * .45); this.light.position.copy(this.sway.worldToLocal(this.flash.position.clone())); this.light.intensity = fa * .7; this.wlight.position.copy(this.flash.position); this.wlight.intensity = fa * 14;
+    this.flashT -= dt; const fa = this.flashT > 0 ? 1 : 0; this.flash.visible = fa > 0; this.viewScene.updateMatrixWorld(); g.muzzle.getWorldPosition(this.flash.position); this.flash.quaternion.copy(this.cam.quaternion); (this.flash.material as THREE.ShaderMaterial).uniforms.a.value = fa * (1 - a * .45); this.light.position.copy(this.sway.worldToLocal(this.flash.position.clone())); this.light.intensity = fa * .7; this.wlight.position.copy(this.flash.position); this.wlight.intensity = fa * 14;
     const n = Math.max(1, Math.ceil(dt / .002)); this.bullets = this.bullets.filter(b => { for (let i = 0; i < n; i++) { const p0 = b.p.clone(); step(b.p, b.v, b.bc, dt / n); b.t += dt / n; if (this.collide(b, p0) || b.t > 5) return false; } return true; });
     for (const p of this.puffs) { p.t += dt; if (p.t > .9) { p.m.visible = false; continue; } p.m.quaternion.copy(this.cam.quaternion); p.m.position.y += p.v * dt * (1 - p.t); p.m.scale.setScalar(p.m.userData.s * (1 + p.t * 2.2)); (p.m.material as THREE.ShaderMaterial).uniforms.a.value = .7 * (1 - p.t / .9); }
     for (const c of this.shells) { if (!c.g.visible) continue; c.t += dt; if (c.t > 20) { c.g.visible = false; continue; } if (c.v.lengthSq() < .001) continue; c.v.y -= 9.81 * dt; c.g.position.addScaledVector(c.v, dt); const ang = c.w.length() * dt; c.g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(c.w.clone().normalize(), ang));
@@ -148,5 +159,13 @@ export abstract class Shooter {
     }
   }
   render(r: THREE.WebGLRenderer) { r.autoClear = false; r.clear(); const e = r.toneMappingExposure; r.toneMappingExposure = e * this.exposure; r.render(this.world, this.cam); r.toneMappingExposure = e; if (!this.scoped) { r.clearDepth(); r.render(this.viewScene, this.viewCam); } r.autoClear = true; }
+  /** 展示間的握持檢視：沿用遊戲中的動作邏輯，由外部相機觀看 */
+  demo(dt: number, act: { fire: boolean; aim: boolean }) { this.keys.clear(); this.locked = true; this.aim = act.aim; this.weapon.trigger(act.fire); this.update(dt); this.locked = false; $('scope').toggleAttribute('hidden', true); }
+  demoReload(empty: boolean) { const w = this.weapon, S = this.spec; w.trigger(false); w.reload = null; w.reserve = 999; w.mag = empty ? 0 : Math.floor(S.magSize / 2); w.chambered = !empty && !S.openBolt; this.on(w.startReload()); }
+  demoRefill() { const w = this.weapon; w.reload = null; w.mag = this.spec.magSize; w.chambered = !this.spec.openBolt; w.reserve = 999; }
+  get reloading() { return this.weapon.reload; }
+  /** 腰射時槍身的世界矩陣（不含晃動），供展示間相機環繞 */
+  hipMatrix() { const h = this.gun.view.hip, m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(h[0], -this.spec.sightHeight - h[1], this.gun.view.eye(this.gun.pose) - h[2]); return m.premultiply(this.rig.matrixWorld); }
+  renderView(r: THREE.WebGLRenderer, c: THREE.Camera) { r.render(this.viewScene, c); }
   resize(a: number) { this.cam.aspect = this.viewCam.aspect = a; this.cam.updateProjectionMatrix(); this.viewCam.updateProjectionMatrix(); }
 }

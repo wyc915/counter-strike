@@ -91,7 +91,7 @@ export const REM870: WeaponSpec = {
   gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
   pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
   effectiveRange: 40, weight: 3.72, casing: 70, length: [978, 978], barrel: 457,
-  sightHeight: .0155, zero: 25, moa: 70, reloadTactical: 1.35, reloadEmpty: 1.75,
+  sightHeight: .0185, zero: 25, moa: 70, reloadTactical: 1.35, reloadEmpty: 1.75,
 };
 /** 200 發彈箱，開膛待擊，只有全自動。滿彈重 10 kg 為公開值。 */
 export const M249: WeaponSpec = {

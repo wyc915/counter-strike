@@ -79,5 +79,5 @@ export function buildRem870(): Gun {
   };
   update();
   return { spec: REM870, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: () => round12(mats), options: {},
-    show: { scale: .88, center: [-68, -65], round: [40, -170] }, view: { eye: () => -.28, hip: [.08, .07, .05], flip: 0, flash: 1.4 } };
+    show: { scale: .88, center: [-68, -65], round: [40, -170] }, view: { eye: () => -.47, hip: [.08, .07, .05], flip: 0, flash: 1.4 } };
 }

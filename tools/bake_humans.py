@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """由 MakeHuman 的 CC0 人體資料（base.obj、targets、骨架權重）烘出遊戲用的角色網格。
 
-用法：python3 tools/bake_humans.py <makehuman/makehuman/data>
-輸出：src/assets/humans.bin、src/assets/humans.json
-只讀取 CC0 資產，不使用 MakeHuman 的 AGPL 程式碼與動畫。
+用法：python3 tools/bake_humans.py <makehuman/makehuman/data> <ara3d-data/assets>
+輸出：src/assets/humans.bin、src/assets/humans.json、src/assets/tex/*.webp
+第二個參數是 npm 套件 ara3d-data（CC0-1.0）的 assets 目錄，內含 MakeHuman 官方的皮膚、衣物、鞋、髮片與牙齒。
+只讀取 CC0 資產，不使用 MakeHuman 的 AGPL 程式碼，也不使用該套件內的動作捕捉資料。
 """
-import json, os, re, sys
+import gzip, json, os, re, struct, sys
 import numpy as np
+from PIL import Image
 
-D = sys.argv[1]
+D, X = sys.argv[1], sys.argv[2]
 OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
 
 # ── 讀取 ──
@@ -67,6 +69,47 @@ SPEC = {
   'tyrant': [(M('male', 'young', 'max', 'average'), 1.15), ('macrodetails/caucasian-male-old', .5), ('macrodetails/caucasian-male-young', .5), ('torso/torso-vshape-incr', 1), ('torso/torso-muscle-dorsi-incr', 1), ('torso/torso-muscle-pectoral-incr', 1), *both('armslegs/%s-upperarm-shoulder-muscle-incr', 1), *both('armslegs/%s-lowerarm-scale-vert-incr', 1), *both('armslegs/%s-hand-scale-incr', 1), *both('cheek/%s-cheek-volume-decr', 1.4), ('expression/units/caucasian/mouth-open', .9), ('expression/units/caucasian/mouth-retraction', .9), ('nose/nose-compression-compress', 1), ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', 1), ('head/head-scale-horiz-decr', .5)],
 }
 
+# ── 穿戴：(素材檔, 取用範圍)；top 為上半身的連通塊、bot 為下半身 ──
+WEAR = {
+  'soldier': {'cloth': [('outfit_male_casualsuit03', 'all')], 'shoes': 'shoes_shoes04', 'brow': 'eyebrows_eyebrow001'},
+  'walker': {'cloth': [('outfit_male_casualsuit03', 'all')], 'shoes': 'shoes_shoes01', 'hair': 'hair_short02', 'brow': 'eyebrows_eyebrow001'},
+  'walkerf': {'cloth': [('outfit_female_casualsuit01', 'all')], 'shoes': 'shoes_shoes02', 'hair': 'hair_bob02', 'brow': 'eyebrows_eyebrow002'},
+  'runner': {'cloth': [('outfit_male_casualsuit06', 'bot')], 'hair': 'hair_short04', 'brow': 'eyebrows_eyebrow004'},
+  'crawler': {'cloth': [('outfit_male_casualsuit05', 'all')], 'hair': 'hair_short04', 'brow': 'eyebrows_eyebrow003'},
+  'spitter': {'cloth': [('outfit_male_worksuit01', 'all')], 'shoes': 'shoes_shoes02', 'brow': 'eyebrows_eyebrow003'},
+  'brute': {'cloth': [('outfit_male_casualsuit03', 'all')], 'shoes': 'shoes_shoes04', 'brow': 'eyebrows_eyebrow001'},
+  'tyrant': {'cloth': [('outfit_male_casualsuit02', 'bot')]},
+}
+def pack(name):
+    b = gzip.open(f'{X}/proxies/{name}.pack').read(); n = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + n]); o = (8 + n + 3) // 4 * 4
+    T = {'Uint32Array': '<u4', 'Float32Array': '<f4', 'Uint8Array': 'u1', 'Uint16Array': '<u2'}
+    return h['meta'], {a['name']: np.frombuffer(b, T[a['type']], a['length'], o + a['offset']) for a in h['arrays']}
+class Proxy:
+    def __init__(self, name, which='all'):
+        m, a = pack(name); self.ref = a['refs'].reshape(-1, 3).astype(int); self.w = a['weights'].reshape(-1, 3); self.off = a['offsets'].reshape(-1, 3); self.scale = m['scale']; self.hide = a['deleteVerts'].astype(int)
+        sz = a['faceSizes'].astype(int); fv = a['faceVerts'].astype(int); ft = a['faceUVs'].astype(int); uv = a['uvs'].reshape(-1, 2); o = 0; F = []
+        for n in sz: F.append((fv[o:o + n], ft[o:o + n])); o += n
+        if which != 'all':
+            par = list(range(len(self.ref)))
+            def fd(x):
+                while par[x] != x: par[x] = par[par[x]]; x = par[x]
+                return x
+            for v, _ in F:
+                for k in v[1:]: par[fd(int(k))] = fd(int(v[0]))
+            P = self.fit(V); r = np.array([fd(i) for i in range(len(P))]); y = {q: P[r == q, 1].mean() for q in set(r)}; F = [f for f in F if (y[r[f[0][0]]] > 1.5) == (which == 'top')]
+            lim = P[np.unique(np.concatenate([f[0] for f in F])), 1]; self.hide = np.array([h for h in self.hide if (V[h, 1] < lim.max() - .3 if which == 'bot' else V[h, 1] > lim.min() + .3)], int)
+        key, self.src, UV, tri = {}, [], [], []
+        for v, t in F:
+            c = []
+            for a_, b_ in zip(v, t):
+                k = (int(a_), int(b_))
+                if k not in key: key[k] = len(self.src); self.src.append(int(a_)); UV.append(uv[b_])
+                c.append(key[k])
+            for i in range(1, len(c) - 1): tri.append([c[0], c[i], c[i + 1]])
+        self.uv, self.tri = np.array(UV), np.array(tri)
+    def fit(self, P): return (P[self.ref] * self.w[..., None]).sum(1) + self.off * np.array([abs(P[p][i] - P[q][i]) / d for i, (p, q, d) in enumerate(self.scale)])
+    def weights(self): return (weights[self.ref] * np.maximum(self.w, 0)[..., None]).sum(1)[self.src]
+
 # ── 網格：身體、衣物層（貼身衣細分一次）、牙齒、舌頭、眼球 ──
 def grid(name):
     f = [q for k in groups for q in groups[k] if re.fullmatch(name, k)] if isinstance(name, str) else name
@@ -89,20 +132,28 @@ def build(faces, sub):
     return src, np.array(uv), np.array(tri)
 PARTS = {'body': ('body', False), 'cloth': ('helper-tights', True), 'teeth': (r'helper-(upper|lower)-teeth', False), 'tongue': ('helper-tongue', False), 'eyes': (r'helper-[lr]-eye', False), 'lash': (r'helper-[lr]-eyelashes-[12]', False)}
 meta, blob = {'bones': names, 'parents': parents, 'parts': {}, 'kinds': {}}, bytearray()
+def skin4(w):
+    top = np.argsort(-w, axis=1)[:, :4]; tw = np.take_along_axis(w, top, 1); tw = np.round(tw / np.maximum(tw.sum(1, keepdims=True), 1e-9) * 255).astype(int); tw[:, 0] += 255 - tw.sum(1); return top, tw
 def put(a):
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return [o, int(a.size)]
 mesh = {}
 for p, (name, sub) in PARTS.items():
     src, uv, tri = build(grid(name), sub); n = len(src)
-    w = np.stack([weights[list(s)].mean(axis=0) for s in src]); top = np.argsort(-w, axis=1)[:, :4]; tw = np.take_along_axis(w, top, 1); tw /= np.maximum(tw.sum(1, keepdims=True), 1e-9)
-    tw = np.round(tw * 255).astype(int); tw[:, 0] += 255 - tw.sum(1)
+    w = np.stack([weights[list(s)].mean(axis=0) for s in src]); top, tw = skin4(w)
     # 同位置的頂點共用法線（UV 接縫處不會出現裂痕）
     weld, wid = {}, []
     for s in src: wid.append(weld.setdefault(s, len(weld)))
     mesh[p] = (src, tri)
     meta['parts'][p] = {'n': n, 'index': put(tri.astype(np.uint16)), 'uv': put(np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16)), 'bone': put(top.astype(np.uint8)), 'weight': put(tw.astype(np.uint8)), 'weld': put(np.array(wid).astype(np.uint16))}
     print(p, n, len(tri))
+prox = {}
+def proxy(name, which='all'):
+    k = name if which == 'all' else f'{name}.{which}'
+    if k not in prox:
+        q = prox[k] = Proxy(name, which); top, tw = skin4(q.weights()); wid = {}
+        meta['parts'][k] = {'n': len(q.src), 'index': put(q.tri.astype(np.uint16)), 'uv': put(np.round(np.clip(q.uv, 0, 1) * 65535).astype(np.uint16)), 'bone': put(top.astype(np.uint8)), 'weight': put(tw.astype(np.uint8)), 'weld': put(np.array([wid.setdefault(v, len(wid)) for v in q.src]).astype(np.uint16))}; print(k, len(q.src), len(q.tri))
+    return k, prox[k]
 # 衣物平滑：布料不會貼出肌肉線條；腳（鞋）保持原形
 def smoother():
     src, tri = mesh['cloth']; weld = {}; wid = np.array([weld.setdefault(s, len(weld)) for s in src]); n = len(weld); e = np.unique(np.sort(np.concatenate([wid[tri[:, [0, 1]]], wid[tri[:, [1, 2]]], wid[tri[:, [2, 0]]]]), axis=1), axis=0); deg = np.bincount(e.ravel(), minlength=n)[:, None]
@@ -120,9 +171,25 @@ for k, spec in SPEC.items():
     for t, a in spec: P += target(t) * a
     P /= 10; J = lambda n: P[rig['joints'][n]].mean(axis=0)
     body = np.unique([v for f in groups['body'] for v, _ in f]); lo = P[body, 1].min(); P[:, 1] -= lo
-    rest, tip = np.array([J(h) for h in heads]), np.array([J(t) for t in tails]); lo, hi = P.min(0) - .01, P.max(0) + .01
+    worn = {}; hide = set()
+    for slot, it in {**WEAR[k], 'teeth': 'teeth_teeth_base'}.items():
+        if k == 'soldier' and slot == 'teeth': continue
+        worn[slot] = []
+        for name, which in (it if isinstance(it, list) else [(it, 'all')]): n, q = proxy(name, which); worn[slot].append(n); hide |= set(q.hide.tolist())
+    rest, tip = np.array([J(h) for h in heads]), np.array([J(t) for t in tails]); fits = {n: prox[n].fit(P)[prox[n].src] for l in worn.values() for n in l}; lo, hi = np.minimum(P.min(0), np.min([f.min(0) for f in fits.values()], 0)) - .01, np.maximum(P.max(0), np.max([f.max(0) for f in fits.values()], 0)) + .01
     info = {'lo': lo.tolist(), 'hi': hi.tolist(), 'height': float(P[body, 1].max()), 'eyeC': np.round(P[np.unique([v for f in groups['helper-l-eye'] for v, _ in f])].mean(0), 5).tolist(), 'rest': np.round(rest, 5).tolist(), 'tip': np.round(tip, 5).tolist(), 'pos': {}}
     for p, (src, tri) in mesh.items():
         q = np.stack([P[list(s)].mean(axis=0) for s in src]); q = smooth(q, rest[order.index('foot.L')][1] + .03) if p == 'cloth' else q; info['pos'][p] = put(np.round((q - lo) / (hi - lo) * 65535).astype(np.uint16))
+    for n, q in fits.items(): info['pos'][n] = put(np.round((q - lo) / (hi - lo) * 65535).astype(np.uint16))
+    info['wear'] = worn; info['hide'] = put(np.array([v[0] in hide for v in mesh['body'][0]]).astype(np.uint8))
     meta['kinds'][k] = info; print(k, round(info['height'], 3))
 os.makedirs(OUT, exist_ok=True); open(f'{OUT}/humans.bin', 'wb').write(blob); json.dump(meta, open(f'{OUT}/humans.json', 'w'), separators=(',', ':')); print(len(blob))
+
+# ── 貼圖 ──
+TEX = {'skin_walker': ('skin_old_caucasian_male_bare', 2048), 'skin_walkerf': ('skin_young_caucasian_female2_bare', 1536), 'skin_runner': ('skin_young_caucasian_male_bare', 1536), 'skin_crawler': ('skin_old_asian_male_bare', 1536), 'skin_spitter': ('skin_middleage_caucasian_male_bare', 1536),
+  'stripe': ('outfit_male_casualsuit03', 1536), 'stripe_n': ('outfit_male_casualsuit03_normal', 1024), 'fem': ('outfit_female_casualsuit01', 1536), 'fem_n': ('outfit_female_casualsuit01_normal', 1024), 'tee': ('outfit_male_casualsuit06', 1536), 'tee_n': ('outfit_male_casualsuit06_normal', 1024), 'vest': ('outfit_male_casualsuit05', 1536), 'vest_n': ('outfit_male_casualsuit05_normal', 1024), 'work': ('outfit_male_worksuit01', 1536), 'work_n': ('outfit_male_worksuit01_normal', 1024), 'jean': ('outfit_male_casualsuit02', 1024), 'jean_n': ('outfit_male_casualsuit02_normal', 1024),
+  'shoe1': ('outfit_shoes01', 768), 'shoe2': ('outfit_shoes02', 768), 'shoe4': ('outfit_shoes04', 768), 'hair2': ('hair_short02', 1024), 'hair4': ('hair_short04', 1024), 'bob2': ('hair_bob02', 1024), 'teeth': ('teeth_teeth_base', 512), **{f'brow{i}': (f'eyebrows_eyebrow00{i}', 256) for i in (1, 2, 3, 4)}}
+os.makedirs(f'{OUT}/tex', exist_ok=True); total = 0
+for k, (f, n) in TEX.items():
+    src = next(q for q in (f'{X}/textures/{f}.png', f'{X}/textures/{f}.jpg') if os.path.exists(q)); im = Image.open(src); im = im.convert('RGBA' if 'transparency' in im.info or im.mode == 'RGBA' else 'RGB').resize((n, n), Image.LANCZOS); im.save(f'{OUT}/tex/{k}.webp', quality=82 if k.endswith('_n') else 78, method=6); total += os.path.getsize(f'{OUT}/tex/{k}.webp')
+print('textures', total)

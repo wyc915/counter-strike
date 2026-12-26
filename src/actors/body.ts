@@ -3,12 +3,24 @@ import meta from '../assets/humans.json';
 import url from '../assets/humans.bin?url';
 
 export type Kind = keyof typeof meta.kinds;
-export type PartName = keyof typeof meta.parts;
+/** 身體部位或穿戴件的名稱 */
+export type PartName = string;
+interface PartMeta { n: number; index: number[]; uv: number[]; bone: number[]; weight: number[]; weld: number[] }
+interface KindMeta { lo: number[]; hi: number[]; pos: Record<string, number[]>; wear: Record<string, string[]>; hide: number[] }
+const PARTS = meta.parts as unknown as Record<string, PartMeta>, KINDS = meta.kinds as unknown as Record<Kind, KindMeta>;
+export const worn = (k: Kind, slot: string) => KINDS[k].wear[slot] ?? [];
+/** 被衣物遮住的身體頂點 */
+export const hidden = (k: Kind) => u8(KINDS[k].hide);
+const TEX_URLS = import.meta.glob('../assets/tex/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, TEX = new Map<string, THREE.Texture>();
+export const photo = (n: string) => TEX.get(n)!;
 export const BONES = meta.bones as string[];
 export const PARENTS = meta.parents as number[];
 export const boneId = (n: string) => BONES.indexOf(n);
 let data: ArrayBuffer | null = null;
-export const loadBodies = async () => { if (data) return; if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); data = u.buffer; } else data = await (await fetch(url)).arrayBuffer(); };
+const loadMesh = async () => { if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); data = u.buffer; } else data = await (await fetch(url)).arrayBuffer(); };
+let loading: Promise<void> | null = null;
+/** 載入網格與照片貼圖；重複呼叫只會載一次 */
+export const loadBodies = () => loading ??= Promise.all([loadMesh(), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });
 
 const u16 = ([o, n]: number[]) => new Uint16Array(data!, o, n), u8 = ([o, n]: number[]) => new Uint8Array(data!, o, n);
 type V3 = [number, number, number];
@@ -18,26 +30,26 @@ export function anatomy(kind: Kind): Anatomy {
   return { height: k.height, eye: new THREE.Vector3(...k.eyeC as V3), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() };
 }
 /** 位移函式：回傳沿法線的位移（m），或直接改寫頂點 */
-export type Sculpt = (p: THREE.Vector3, n: THREE.Vector3, part: PartName) => number | void;
+export type Sculpt = (p: THREE.Vector3, n: THREE.Vector3, part: PartName, i: number) => number | void;
 
 /** 合併數個部位成一個蒙皮網格。`bind` 保留雕塑前的位置，供貼圖烘焙使用。 */
-export function bodyGeometry(kind: Kind, parts: PartName[], sculpt?: Sculpt, keep?: (p: THREE.Vector3, part: PartName) => boolean) {
-  const K = meta.kinds[kind], P: number[] = [], Q: number[] = [], N: number[] = [], U: number[] = [], S: number[] = [], W: number[] = [], I: number[] = [], T: number[] = [];
+export function bodyGeometry(kind: Kind, parts: PartName[], sculpt?: Sculpt, keep?: (p: THREE.Vector3, part: PartName) => boolean, place?: (part: PartName, u: number, v: number) => [number, number]) {
+  const K = KINDS[kind], U0: number[] = [], P: number[] = [], Q: number[] = [], N: number[] = [], U: number[] = [], S: number[] = [], W: number[] = [], I: number[] = [], T: number[] = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3();
   parts.forEach((name, pi) => {
-    const m = meta.parts[name], q = u16(K.pos[name]), uv = u16(m.uv), idx = u16(m.index), weld = u16(m.weld), sk = u8(m.bone), sw = u8(m.weight), base = P.length / 3;
+    const m = PARTS[name], q = u16(K.pos[name]), uv = u16(m.uv), idx = u16(m.index), weld = u16(m.weld), sk = u8(m.bone), sw = u8(m.weight), base = P.length / 3;
     const pos = new Float32Array(m.n * 3); for (let i = 0; i < pos.length; i++) pos[i] = K.lo[i % 3] + q[i] / 65535 * (K.hi[i % 3] - K.lo[i % 3]);
     const normals = () => { const acc = new Float32Array(m.n * 3);
       for (let i = 0; i < idx.length; i += 3) { a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3); b.sub(a); c.sub(a); b.cross(c); for (let j = 0; j < 3; j++) { const w = weld[idx[i + j]] * 3; acc[w] += b.x; acc[w + 1] += b.y; acc[w + 2] += b.z; } }
       return acc; };
     const bind = pos.slice();
-    if (sculpt) { const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); v.fromArray(pos, i * 3); const d = sculpt(v, n, name); if (d) v.addScaledVector(n, d); v.toArray(pos, i * 3); } }
-    const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); N.push(n.x, n.y, n.z); { let x = uv[i * 2] / 65535, y = uv[i * 2 + 1] / 65535; if (name === 'eyes') { x = .735 + (x - .752) * 3.9; y = .855 + (y - .925) * 3.4; } U.push(x, y); } T.push(pi); }
+    if (sculpt) { const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); v.fromArray(pos, i * 3); const d = sculpt(v, n, name, i); if (d) v.addScaledVector(n, d); v.toArray(pos, i * 3); } }
+    const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); N.push(n.x, n.y, n.z); { let x = uv[i * 2] / 65535, y = uv[i * 2 + 1] / 65535; if (name === 'eyes') { x = .735 + (x - .752) * 3.9; y = .855 + (y - .925) * 3.4; } U0.push(x, y); if (place) [x, y] = place(name, x, y); U.push(x, y); } T.push(pi); }
     P.push(...pos); Q.push(...bind); S.push(...sk); W.push(...sw);
     for (let i = 0; i < idx.length; i += 3) { if (keep && ![0, 1, 2].some(j => keep(v.fromArray(bind, idx[i + j] * 3), name))) continue; I.push(idx[i] + base, idx[i + 1] + base, idx[i + 2] + base); }
   });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('bind', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(T, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('uv0', new THREE.Float32BufferAttribute(U0, 2)); g.setAttribute('bind', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(T, 1));
   g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(S, 4)); g.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(W, 4, true)); g.setIndex(I); g.computeBoundingSphere(); return g;
 }
 /** 靜止姿勢下所有骨頭的朝向都與世界軸一致，動作只需設定旋轉。 */
@@ -57,32 +69,34 @@ float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.1;a
 float ridge(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*(1.-abs(2.*vn(p)-1.));p=p*2.1+3.7;a*=.5;}return s;}
 float sm(float a,float b,float x){return smoothstep(a,b,x);}
 vec3 camo(vec3 p,vec3 a,vec3 b){ float u=fbm(p*vec3(11.,14.,11.)),v=fbm(p*vec3(15.,19.,15.)+7.); vec3 c=mix(a,b,sm(.50,.53,u)); c=mix(c,vec3(.075,.05,.028),sm(.57,.60,v)); return mix(c,vec3(.016,.015,.012),sm(.63,.66,fbm(p*vec3(18.,12.,18.)+19.))); }`;
-export interface Baked { map: THREE.Texture; rough: THREE.Texture; bump: THREE.Texture }
-/** `main` 需設定 vec3 col、float alpha、float rough、float height（m）。可用 P（綁定位置）、N（法線）、part。 */
-export function bakeMaps(r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: string, uniforms: Record<string, THREE.IUniform>, size = 2048, uvBox?: THREE.Vector4): Baked {
-  const rt = (mip: boolean) => { const t = new THREE.WebGLRenderTarget(size, size, { count: 3, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter, magFilter: mip ? THREE.LinearFilter : THREE.NearestFilter, anisotropy: mip ? 4 : 1, depthBuffer: false }); t.textures[2].type = THREE.HalfFloatType; return t; };
+export interface Baked { map: THREE.Texture; rough: THREE.Texture; bump: THREE.Texture; normal?: THREE.Texture }
+/** `main` 需設定 vec3 col、float alpha、float rough、float height（m）。可用 P（綁定位置）、N（法線）、T（素材原始 UV）、part；`nrm` 為真時另輸出切線空間法線 vec3 nm。 */
+export function bakeMaps(r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: string, uniforms: Record<string, THREE.IUniform>, size = 2048, uvBox?: THREE.Vector4, nrm = false): Baked {
+  const rt = (mip: boolean) => { const t = new THREE.WebGLRenderTarget(size, size, { count: nrm ? 4 : 3, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter, magFilter: mip ? THREE.LinearFilter : THREE.NearestFilter, anisotropy: mip ? 4 : 1, depthBuffer: false }); t.textures[2].type = THREE.HalfFloatType; return t; };
   const raw = rt(false), out = rt(true), box = uvBox ?? new THREE.Vector4(0, 0, 1, 1);
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, uniforms: { ...uniforms, box: { value: box } },
-    vertexShader: `in vec3 bind; in float part; uniform vec4 box; out vec3 P; out vec3 N; out float vPart; void main(){P=bind;N=normal;vPart=part;gl_Position=vec4(((uv-box.xy)/(box.zw-box.xy))*2.-1.,0.,1.);}`,
-    fragmentShader: `precision highp float; in vec3 P; in vec3 N; in float vPart; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; ${NOISE} ${Object.entries(uniforms).map(([k, u]) => `uniform ${u.value instanceof THREE.Vector3 || u.value instanceof THREE.Color ? 'vec3' : Array.isArray(u.value) ? (u.value[0] instanceof THREE.Vector4 ? 'vec4' : 'vec3') : 'float'} ${k}${Array.isArray(u.value) ? `[${u.value.length}]` : ''};`).join('')}
-      void main(){vec3 col=vec3(.5);float alpha=1.,rough=.6,height=0.;vec3 n=normalize(N);float part=vPart; ${main}
-      o0=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),alpha);o1=vec4(0.,clamp(rough,.04,1.),0.,1.);o2=vec4(vec3(clamp(height/.012+.5,0.,1.)),1.);}` });
+    vertexShader: `in vec3 bind; in vec2 uv0; out vec2 T; in float part; uniform vec4 box; out vec3 P; out vec3 N; out float vPart; void main(){P=bind;N=normal;T=uv0;vPart=part;gl_Position=vec4(((uv-box.xy)/(box.zw-box.xy))*2.-1.,0.,1.);}`,
+    fragmentShader: `precision highp float; in vec3 P; in vec3 N; in vec2 T; in float vPart; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; ${nrm ? 'layout(location=3) out vec4 o3;' : ''} ${NOISE} ${Object.entries(uniforms).map(([k, u]) => `uniform ${u.value instanceof THREE.Texture ? 'sampler2D' : u.value instanceof THREE.Vector3 || u.value instanceof THREE.Color ? 'vec3' : Array.isArray(u.value) ? (u.value[0] instanceof THREE.Vector4 ? 'vec4' : 'vec3') : 'float'} ${k}${Array.isArray(u.value) ? `[${u.value.length}]` : ''};`).join('')}
+      void main(){vec3 col=vec3(.5);float alpha=1.,rough=.6,height=0.;vec3 nm=vec3(0.,0.,1.);vec3 n=normalize(N);float part=vPart; ${main}
+      o0=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),alpha);o1=vec4(0.,clamp(rough,.04,1.),0.,1.);o2=vec4(vec3(clamp(height/.012+.5,0.,1.)),1.);${nrm ? 'o3=vec4(nm*.5+.5,1.);' : ''}}` });
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(geo, mat), cam = new THREE.Camera(), old = r.getRenderTarget(), ac = r.autoClear, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(); mesh.frustumCulled = false; scene.add(mesh);
   r.setClearColor(0x000000, 0); r.setRenderTarget(raw); r.clear(); r.autoClear = false; r.render(scene, cam);
   // UV 島外緣向外填色，避免 mipmap 混入背景（o1.a 為覆蓋旗標）
-  const dil = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { a: { value: raw.textures[0] }, b: { value: raw.textures[1] }, c: { value: raw.textures[2] } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `precision highp float; uniform sampler2D a,b,c; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+  const dil = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { a: { value: raw.textures[0] }, b: { value: raw.textures[1] }, c: { value: raw.textures[2] }, ...(nrm ? { e: { value: raw.textures[3] } } : {}) }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `precision highp float; uniform sampler2D a,b,c${nrm ? ',e' : ''}; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; ${nrm ? 'layout(location=3) out vec4 o3;' : ''}
       void main(){ ivec2 p=ivec2(gl_FragCoord.xy),q=p,m=textureSize(b,0)-1; if(texelFetch(b,p,0).a<.5){ for(int k=1;k<9;k++){ bool hit=false; for(int i=0;i<8;i++){ ivec2 d=ivec2(i<3?-1:i<5?0:1, i==0||i==3||i==5?-1:i==1||i==6?0:1), t=clamp(p+d*k,ivec2(0),m); if(texelFetch(b,t,0).a>.5){q=t;hit=true;break;} } if(hit)break; } }
-      o0=texelFetch(a,q,0); o1=vec4(texelFetch(b,q,0).rgb,1.); o2=texelFetch(c,q,0); }` });
+      o0=texelFetch(a,q,0); o1=vec4(texelFetch(b,q,0).rgb,1.); o2=texelFetch(c,q,0); ${nrm ? 'o3=texelFetch(e,q,0);' : ''} }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dil), s2 = new THREE.Scene(); quad.frustumCulled = false; s2.add(quad); r.setRenderTarget(out); r.render(s2, cam);
   r.setRenderTarget(old); r.autoClear = ac; r.setClearColor(cc, ca); mat.dispose(); dil.dispose(); raw.dispose();
-  const [map, rough, bump] = out.textures; return { map, rough, bump };
+  const [map, rough, bump, normal] = out.textures; return { map, rough, bump, normal };
 }
 /** 底色以伽瑪 2.2 寫入 8 位元貼圖，取樣後還原；凹凸強度以公尺計。 */
 export function bakedMaterial(b: Baked, o: THREE.MeshStandardMaterialParameters & { bump?: number } = {}) {
-  const { bump = 1, ...rest } = o, m = new THREE.MeshStandardMaterial({ map: b.map, roughnessMap: b.rough, roughness: 1, metalness: 0, bumpMap: b.bump, ...rest });
+  const { bump = 1, ...rest } = o, m = new THREE.MeshStandardMaterial({ map: b.map, roughnessMap: b.rough, roughness: 1, metalness: 0, bumpMap: b.bump, normalMap: b.normal ?? null, ...rest });
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 mt=texture2D(map,vMapUv); mt.rgb=pow(mt.rgb,vec3(2.2)); diffuseColor*=mt;')
     // three 內建的 bump 會隨視角縮放，改用以公尺計的原始公式
-    .replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace('normalize( dFdx( surf_pos.xyz ) )', 'dFdx( surf_pos.xyz )').replace('normalize( dFdy( surf_pos.xyz ) )', 'dFdy( surf_pos.xyz )')); };
+    .replace('#include <bumpmap_pars_fragment>', THREE.ShaderChunk.bumpmap_pars_fragment.replace('normalize( dFdx( surf_pos.xyz ) )', 'dFdx( surf_pos.xyz )').replace('normalize( dFdy( surf_pos.xyz ) )', 'dFdy( surf_pos.xyz )').replace('return vec2( dBx, dBy );', 'return vec2( dBx, dBy )*step(max(length(dSTdx),length(dSTdy)),.05);'))
+    // 法線貼圖與凹凸貼圖同時作用
+    .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('#elif defined( USE_BUMPMAP )', '#endif\n#if defined( USE_BUMPMAP )')); };
   m.bumpScale = bump * .012; return m;
 }
