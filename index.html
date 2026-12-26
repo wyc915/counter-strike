@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>槍械展示間</title>
+<meta name="claude:search" content="第一人稱射擊遊戲的槍械展示間。可旋轉與拆解寫實的 M4A1 步槍 3D 模型、查看規格、進入第一人稱試射場射擊鋼靶，並決定要不要把它加進遊戲。FPS weapon viewer and shooting range.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+</head>
+<body>
+<canvas id="gl" aria-label="M4A1 3D 模型，拖曳旋轉，滾輪縮放"></canvas>
+<p id="loading">正在建模…</p>
+<div id="labels" aria-hidden="true"></div>
+<div id="tip" hidden></div>
+
+<main id="show">
+  <header>
+    <h1>M4A1</h1>
+    <p>美軍制式卡賓槍，遊戲中由菁英怪掉落</p>
+  </header>
+  <aside>
+    <dl id="spec"></dl>
+    <fieldset>
+      <legend>要加進遊戲嗎？</legend>
+      <div class="verdict">
+        <label><input type="radio" name="v" value="加入"><span>加入</span></label>
+        <label><input type="radio" name="v" value="修改"><span>修改</span></label>
+        <label><input type="radio" name="v" value="不要"><span>不要</span></label>
+      </div>
+      <div id="fix" hidden>
+        <label for="note">要改哪裡？</label>
+        <textarea id="note" rows="3" placeholder="例如：槍身再舊一點、換長彈匣"></textarea>
+      </div>
+      <button id="copy" type="button" hidden>複製審核結果</button>
+      <p id="saved" role="status"></p>
+    </fieldset>
+  </aside>
+  <nav>
+    <label class="slide" for="explode">拆解<input id="explode" type="range" min="0" max="100" value="0"></label>
+    <button id="optic" type="button" aria-pressed="true">紅點瞄準鏡</button>
+    <button id="stock" type="button" aria-pressed="false">收合槍托</button>
+    <button id="cycle" type="button">拉動槍機</button>
+    <button id="enter" type="button" class="go">進入試射場</button>
+  </nav>
+</main>
+
+<section id="range" hidden>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="hit"></div>
+  <dl id="log" hidden></dl>
+  <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="mode"></span></div>
+  <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換射擊模式　T 切換瞄具　Shift 屏息　WASD 移動</p>
+  <button id="back" type="button">回展示間</button>
+  <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><p>按 Esc 放開滑鼠</p></div>
+</section>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
