@@ -6,31 +6,39 @@ import { type Built, buildLook } from '../actors/skins';
 import { ground } from '../core/city';
 import type { Monster, Player } from '../core/sim';
 import { MONSTERS, type MonsterId, type Part } from '../data/monsters';
+/** 遠距模型：把鄰近頂點併到同一格的代表點，骨架權重與 UV 沿用原頂點 */
+function coarse(g: THREE.BufferGeometry, cell: number) {
+  const p = g.attributes.position, rep = new Map<number, number>(), to = new Uint32Array(p.count), I: number[] = [], src = g.index!.array; for (let i = 0; i < p.count; i++) { const k = (Math.round(p.getX(i) / cell) + 512) * 1048576 + (Math.round(p.getY(i) / cell) + 512) * 1024 + Math.round(p.getZ(i) / cell) + 512; const q = rep.get(k); if (q === undefined) { rep.set(k, i); to[i] = i; } else to[i] = q; }
+  for (let i = 0; i < src.length; i += 3) { const a = to[src[i]], b = to[src[i + 1]], c = to[src[i + 2]]; if (a !== b && b !== c && a !== c) I.push(a, b, c); } const o = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(g.attributes)) o.setAttribute(k, v); o.setIndex(I); return o;
+}
 const GAIT: Record<MonsterId, Gait> = { walker: 'walk', runner: 'run', crawler: 'crawl', spitter: 'waddle', brute: 'stomp', tyrant: 'stomp' }, V = () => new THREE.Vector3(), damp = THREE.MathUtils.damp;
 export interface Strike { id: number; part: Part; p: THREE.Vector3; t: number }
 interface Bone { a: THREE.Object3D; b: THREE.Object3D; r: number; part: Part; ext: number }
-export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; hair?: THREE.Object3D; pool?: THREE.Mesh; r: number }
+export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number }
 /** 怪物與隊友的畫面表現，並提供命中部位查詢 */
 export class Creatures {
-  readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; tag: THREE.Sprite }>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
+  readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; tag: THREE.Sprite }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
   onStep: (x: number, z: number, heavy: number) => void = () => { /* 由遊戲設定 */ };
   constructor(private r: THREE.WebGLRenderer, private size: number, private guns: (id: string) => THREE.Object3D | undefined) {}
   static readonly names = [...Object.keys(LOOKS), 'soldier'];
   load(name: string) { if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], this.size, EXTRA_UNIFORMS)); }
   has(name: string) { return this.built.has(name); }
   /** 展示間用的單獨一隻 */
-  exhibit(type: MonsterId) { const v = this.shown.get(type) ?? this.make(type, type); this.shown.set(type, v); v.m = newMotion(GAIT[type], .5); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; if (v.hair) v.hair.visible = true; animate(v.rig, v.m, 1); return v; }
+  exhibit(type: MonsterId) { const v = this.shown.get(type) ?? this.make(type, type); this.shown.set(type, v); v.m = newMotion(GAIT[type], .5); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; this.detail(v, 0); animate(v.rig, v.m, 1); return v; }
   private shown = new Map<string, View>();
   private make(look: string, type: MonsterId): View {
     const pool = this.free.get(look); if (pool?.length) { const v = pool.pop()!; v.group.visible = true; if (v.pool) v.pool.visible = false; return v; }
-    this.load(look); const B = this.built.get(look)!, rig = new Rig(B.A), group = new THREE.Group(), H = B.A.height, k = H / 1.75, sph = new THREE.Sphere(new THREE.Vector3(0, H * .45, 0), H * .95); group.add(rig.root); let hair: THREE.Object3D | undefined;
-    for (const q of [B.skin, B.cloth, B.hair, B.armor]) if (q) { const s = new THREE.SkinnedMesh(q.geo, q.mat); s.bind(rig.sk, new THREE.Matrix4()); s.castShadow = q !== B.hair; s.receiveShadow = true; s.boundingSphere = sph; group.add(s); if (q === B.hair) hair = s; }
+    this.load(look); const B = this.built.get(look)!, rig = new Rig(B.A), group = new THREE.Group(), H = B.A.height, k = H / 1.75, sph = new THREE.Sphere(new THREE.Vector3(0, H * .45, 0), H * .95); group.add(rig.root); let hair: THREE.Object3D | undefined; const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [];
+    let L = this.lods.get(look); if (!L) this.lods.set(look, L = [B.skin, B.cloth, B.armor].map(q => q && coarse(q.geo, .024 * k)));
+    const skin = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => { const s = new THREE.SkinnedMesh(g, m); s.bind(rig.sk, new THREE.Matrix4()); s.castShadow = cast; s.receiveShadow = true; s.boundingSphere = sph; group.add(s); return s; };
+    [B.skin, B.cloth, B.armor].forEach((q, i) => { if (!q) return; near.push(skin(q.geo, q.mat, true)); const f = skin(L[i]!, q.mat, true); f.visible = false; far.push(f); }); if (B.hair) hair = skin(B.hair.geo, B.hair.mat, false);
     let heart: THREE.Object3D | undefined; const bone = (n: string) => rig.sk.getBoneByName(n)!; for (const [b, o] of B.attach) { const c = o.clone(); c.traverse(x => { x.castShadow = true; }); bone(b).add(c); if (c.name === 'heart') heart = c; }
     const thick = { spitter: 1.75, brute: 1.35, tyrant: 1.25 }[type as string] ?? 1, bones: Bone[] = [{ a: bone('hips'), b: bone('neck'), r: .165 * k * thick, part: 'torso', ext: 0 }, { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' ? 1.1 : 1), part: 'head', ext: .085 * k }];
     for (const s of ['L', 'R']) { const big = type === 'tyrant' && s === 'R' ? 1.9 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0 }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0 }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k, part: 'limb', ext: 0 }); if (type !== 'crawler') bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k, part: 'limb', ext: 0 }); }
-    group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, r: H * .75 };
+    group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75 };
   }
   private drop(v: View) { v.group.visible = false; v.group.removeFromParent(); const k = v.group.userData.look as string; const l = this.free.get(k); if (l) l.push(v); else this.free.set(k, [v]); }
+  private detail(v: View, d: number) { const n = d < 12; if (v.hair) v.hair.visible = n; for (const o of v.near) o.visible = n; for (const o of v.far) o.visible = !n; }
   clear() { for (const v of this.views.values()) this.drop(v); this.views.clear(); for (const v of this.mates.values()) v.group.removeFromParent(); this.mates.clear(); }
   update(dt: number, list: Monster[], cam: THREE.PerspectiveCamera) {
     this.frame++; this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const seen = new Set<number>(), sp = new THREE.Sphere();
@@ -38,7 +46,7 @@ export class Creatures {
       seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(q.type === 'walker' && q.id % 2 ? 'walker2' : q.type, q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.hitT = 9; v.group.scale.setScalar(S.tier === 'Boss' ? 1 : .95 + q.seed * .1); }
       v.x = damp(v.x, q.x, 14, dt); v.z = damp(v.z, q.z, 14, dt); let a = q.yaw - v.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); v.yaw += a * (1 - Math.exp(-10 * dt)); const m = v.m, H = v.rig.A.height, d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z);
       m.time += dt; m.speed = damp(m.speed, q.speed, 8, dt); const before = m.phase; m.phase += m.speed * dt / (STRIDE[m.gait] * H); if (Math.floor(before * 2) !== Math.floor(m.phase * 2) && d < 40 && q.state !== 'dead') this.onStep(v.x, v.z, S.tier === 'Boss' ? 1 : S.tier === '菁英' ? .35 : 0); m.attack = q.state === 'attack' ? Math.min(1, q.t / S.attack) : -1; m.style = q.style; m.dead = q.state === 'dead' ? q.t : -1; m.hit = q.hitT < .5 ? Math.exp(-q.hitT * 7) * (S.tier === '一般' ? 1 : .35) : 0; m.hitDir = q.hitDir; m.look = damp(m.look, q.look, 6, dt);
-      v.group.position.set(v.x, ground(v.x, v.z) - (q.state === 'dead' ? Math.max(0, q.t - 26) * .12 : 0), v.z); v.group.rotation.y = v.yaw; sp.center.set(v.x, H / 2, v.z); sp.radius = H; const vis = this.frustum.intersectsSphere(sp) || d < 7; if (v.hair) v.hair.visible = d < 16;
+      v.group.position.set(v.x, ground(v.x, v.z) - (q.state === 'dead' ? Math.max(0, q.t - 26) * .12 : 0), v.z); v.group.rotation.y = v.yaw; sp.center.set(v.x, H / 2, v.z); sp.radius = H; const vis = this.frustum.intersectsSphere(sp) || d < 7; this.detail(v, d);
       if (fresh || vis && (d < 28 || (this.frame + q.id) % (d < 55 ? 2 : 3) === 0) && !(q.state === 'dead' && q.t > 4)) animate(v.rig, m, fresh ? 1 : 1 - Math.exp(-(q.state === 'dead' ? 26 : 18) * dt * (d < 28 ? 1 : 2.5)));
       if (q.state === 'dead' && q.t > .8) { if (!v.pool) { v.pool = new THREE.Mesh(POOL, POOLM); this.root.add(v.pool); } v.pool.visible = true; const g = Math.min(1, (q.t - .8) / 5); v.pool.position.set(v.x, v.group.position.y + .012, v.z); if (q.t > 26) v.pool.position.y = -.1; v.pool.scale.setScalar(.25 + g * (S.tier === '一般' ? .75 : 1.3)); v.pool.rotation.y = q.id; }
     }

@@ -25,9 +25,9 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, quality ? 1024 : 512, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root); this.exposure = 1.45; this.cam.far = 1000;
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, quality ? 1024 : 512, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root); this.exposure = 1.45; this.cam.far = 1000; if (!quality) this.shadowStep = 3;
     this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
-    addEventListener('wheel', e => { if (this.playing) this.cycle(Math.sign(e.deltaY)); }, { passive: true });
+    addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
   private get playing() { return this.active && this.locked && !!this.me && !this.me.down && !this.me.gone && !this.over; }
@@ -43,6 +43,9 @@ export class Game extends Shooter {
     this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = [{ id: 'glock17', w: new Weapon(this.guns.get('glock17').spec) }]; this.slot = 0; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     this.show(0); this.hudx.begin(this.sim, difficulty, link.code); this.creatures.update(.016, this.sim.monsters, this.cam); sfx.wind(true);
   }
+  /** 陰影隔幀更新，省下近一半的陰影繪製 */
+  render(r: THREE.WebGLRenderer) { r.shadowMap.autoUpdate = false; if (++this.frameN % this.shadowStep === 0) r.shadowMap.needsUpdate = true; super.render(r); r.shadowMap.autoUpdate = true; }
+  private wheelT = -1e9; private frameN = -1; private shadowStep = 2;
   exit() { sfx.wind(false); super.exit(); this.hudx.end(); }
   /** 房主處理成員訊息、成員處理房主訊息 */
   receive(from: string, m: Msg) {
@@ -89,7 +92,7 @@ export class Game extends Shooter {
     Object.assign(me, { y: this.feet, yaw: this.yaw, pitch: this.pitch, crouch: this.crouch, moving: real, use: live && k.has('KeyE') }); this.use = me.use; return mv;
   }
   /** 不能穿過怪物 */
-  private shove(q: { x: number; z: number }) { for (const m of this.sim.monsters) { if (m.state === 'dead') continue; const r = MONSTERS[m.type].radius + .32, dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4 && this.feet < MONSTERS[m.type].height * .8) { q.x += dx / d * (r - d); q.z += dz / d * (r - d); } } }
+  private shove(q: { x: number; z: number }) { for (const m of this.sim.monsters) { if (m.state === 'dead') continue; const r = MONSTERS[m.type].reach * .8, dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4 && this.feet < MONSTERS[m.type].height * .8) { q.x += dx / d * (r - d); q.z += dz / d * (r - d); } } }
 
   // ── 射擊 ──
   protected onFire() { this.shotN++; const boom = this.spec.boom ?? (this.spec.stocked ? 1 : .55), r = 26 + 34 * boom; if (this.link.host) { this.sim.noise(this.me.x, this.me.z, r, this.me.id); this.send({ t: 'shot', id: this.me.id, boom }, true); } else this.send({ t: 'shot', r, boom }, true); }

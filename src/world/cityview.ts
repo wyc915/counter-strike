@@ -10,7 +10,7 @@ export const SUN = new THREE.Vector3(-.50, .62, .46).normalize();
 
 export class CityView {
   readonly root = new THREE.Group(); readonly sun = new THREE.DirectionalLight(0xffd3a0, 4.6); private tex: ReturnType<typeof makeTiles>; private mats: Record<Mat, THREE.Material>; private flare = new THREE.Group(); private time = { value: 0 };
-  constructor(private r: THREE.WebGLRenderer, readonly city: City, scene: THREE.Scene, view: THREE.Scene, quality = 1) {
+  constructor(private r: THREE.WebGLRenderer, readonly city: City, scene: THREE.Scene, view: THREE.Scene, private quality = 1) {
     const t = this.tex = makeTiles(r, quality ? 1024 : 512), v = { vertexColors: true }, ds = { side: THREE.DoubleSide };
     this.mats = {
       brick: surface(t.brick, { ...v, streak: .55 }), plaster: surface(t.plaster, { ...v, streak: .8, normalScale: new THREE.Vector2(1, 1) }), concrete: surface(t.concrete, { ...v, streak: .6 }), panel: surface(t.concrete, { ...v, streak: .8, color: 0xd8d4c8 }), windows: surface(t.windows, { ...v, moss: 0, wear: .5, envMapIntensity: 2.2 }), dark: new THREE.MeshStandardMaterial({ color: 0x0b0a09, roughness: 1, ...ds }),
@@ -28,7 +28,7 @@ export class CityView {
       #include <colorspace_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -1; sky.onBeforeRender = (_r, _s, c) => { sky.position.setFromMatrixPosition(c.matrixWorld); sky.updateMatrixWorld(); };
     const es = new THREE.Scene(), em = sky.clone(); em.material = sky.material.clone(); (em.material as THREE.ShaderMaterial).uniforms.env.value = 1; es.add(em); const pm = new THREE.PMREMGenerator(this.r), env = pm.fromScene(es, 0, 1, 2000).texture; pm.dispose(); w.add(sky); w.environment = env; w.environmentIntensity = 1.15; view.environment = env; view.environmentIntensity = .4; w.fog = new THREE.FogExp2(0xc9b698, .0085);
-    const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(3072, 3072); Object.assign(s.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 190 }); s.shadow.bias = -.0004; s.shadow.normalBias = .09; w.add(s, s.target);
+    const s = this.sun; s.castShadow = true; s.shadow.mapSize.setScalar(this.quality ? 3072 : 1536); Object.assign(s.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 190 }); s.shadow.bias = -.0004; s.shadow.normalBias = .09; w.add(s, s.target);
   }
   private put(m: Mesher, mat: Mat, cast = true) { if (!m.i.length) return; const o = new THREE.Mesh(m.geo(), this.mats[mat]); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; this.root.add(o); }
   private ground() {

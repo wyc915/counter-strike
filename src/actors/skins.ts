@@ -16,10 +16,10 @@ export interface Look {
   /** 0 光頭，1 全髮 */ hair: number; hairColor: number;
   blood: number; iris: number; eyeGlow?: number;
   /** 傷口：骨頭名、偏移、半徑（m） */ wounds: [string, V3, number][];
-  shirt?: { color: number; color2: number; pattern: 0 | 1 | 2; sleeve: number; tear: number; bottom?: number };
+  shirt?: { color: number; color2: number; pattern: 0 | 1 | 2 | 3; sleeve: number; tear: number; bottom?: number };
   pants?: { color: number; end: number; tear: number }; shoes?: number;
   sculpt?: Sculpt; /** 額外皮膚著色 */ extra?: string;
-  /** 護甲範圍：離邊緣的距離（m），≤0 為沒有護甲 */ armor?: (p: THREE.Vector3, arm: number, A: Anatomy) => number; attach?: (A: Anatomy) => [string, THREE.Object3D][];
+  /** 護甲顏色 */ plate?: number; /** 護甲範圍：離邊緣的距離（m），≤0 為沒有護甲 */ armor?: (p: THREE.Vector3, arm: number, A: Anatomy) => number; attach?: (A: Anatomy) => [string, THREE.Object3D][];
 }
 type V3 = [number, number, number];
 const SKIN = `
@@ -28,7 +28,7 @@ const SKIN = `
  float ends=max(1.-sm(.05,.42,P.y),1.-sm(.06,.24,min(distance(P,handL),distance(P,handR)))); col=mix(col,livor*.62,ends*.6);
  float vr=ridge(P*13.+vec3(fbm(P*7.+seed)*1.7)); float ve=sm(.79,.9,vr)*sm(.42,.6,fbm(P*3.6+seed*3.))*veins; col=mix(col,vein,ve*.6); height+=ve*.0007;
  height+=(vn(P*1100.)-.5)*.00016+(fbm(P*150.+seed)-.5)*.0008+(ridge(P*vec3(60.,190.,60.))-.5)*.0004; rough=.62-.12*mid+.1*vn(P*400.);
- float de=min(distance(P,eyeL),distance(P,eyeR))+(mid-.5)*.012, so=1.-sm(.017,.036,de); col=mix(col,vec3(.075,.022,.028),so*.82);
+ float de=min(distance(P,eyeL),distance(P,eyeR))+(mid-.5)*.012, so=1.-sm(.017,.036,de); col=mix(col,vec3(.075,.022,.028),so*.82*min(1.,veins+.1));
  // 頭髮
  vec3 hr=P-head; float hm=sm(-.006,.012,hr.y*.75-hr.z*.62-.028+(fbm(P*55.)-.5)*.05)*sm(-.005,.03,hr.y+.0)*hairy; hm*=sm(.32,.5,fbm(P*16.+seed*5.)+hairy*.28);
  float st=vn(vec3(atan(hr.x,hr.z)*70.,hr.y*50.,1.)); col=mix(col,hairCol*(.25+.5*st),hm*.95); height+=hm*(st-.3)*.002; rough=mix(rough,.55,hm);
@@ -53,11 +53,11 @@ const CLOTH = `
  float arm=max(dot(P-armL,normalize(handL-armL)),dot(P-armR,normalize(handR-armR)))/distance(armL,handL); bool shoe=P.y<shoeY; float rag=(fbm(P*42.+seed)-.5), rag2=(fbm(P*9.+seed*3.)-.5);
  bool up=P.y>waist+.012*(vn(P*14.)-.5)+rag*.02; float wv=vn(P*vec3(900.,900.,900.));
  if(shoe){ col=shoeCol*(.6+.8*fbm(P*40.)); rough=.55; height=(fbm(P*120.)-.5)*.0008; if(P.y<.024){col=vec3(.018);rough=.9;} float la=sm(.4,.6,sin(P.y*420.+P.z*300.)*.5+.5)*(1.-sm(.012,.02,abs(abs(P.x)-footX))); col=mix(col,vec3(.12,.11,.09),la*.6*step(.05,P.y)); height+=la*.001; if(shoeOn<.5)alpha=0.; }
- else if(up){ col=shirtA; if(pat>1.5){ float s=sm(.45,.55,fract(P.y*9.)); col=mix(shirtA,shirtB,s); } else if(pat>.5){ float u=(abs(n.z)>.6?P.x:P.z)*16., v=P.y*16.; float gx=sm(.42,.5,abs(fract(u)-.5)+.12),gy=sm(.42,.5,abs(fract(v)-.5)+.12); col=mix(shirtA,shirtB,(gx+gy)*.5); col*=.85+.3*step(.5,fract(u*4.+v*4.)); }
+ else if(up){ col=shirtA; if(pat>2.5)col=camo(P,shirtA,shirtB); else if(pat>1.5){ float s=sm(.45,.55,fract(P.y*9.)); col=mix(shirtA,shirtB,s); } else if(pat>.5){ float u=(abs(n.z)>.6?P.x:P.z)*16., v=P.y*16.; float gx=sm(.42,.5,abs(fract(u)-.5)+.12),gy=sm(.42,.5,abs(fract(v)-.5)+.12); col=mix(shirtA,shirtB,(gx+gy)*.5); col*=.85+.3*step(.5,fract(u*4.+v*4.)); }
    height=(wv-.5)*.0005; rough=.88; float pl=1.-sm(.004,.0055,abs(P.x)); if(pat<1.5&&pat>.5&&P.z>0.){height+=pl*.001; col*=1.-.25*pl;}
    alpha=step(arm+rag*.10,sleeve)*step(rag*.05+bottom,P.y)*step(P.y,neckY-.02-.55*max(0.,.085-abs(P.x))*sm(-.02,.06,P.z-neckC.z)+rag*.008); if(sleeve<=0.)alpha=0.;
    float t=fbm(P*6.5+seed*9.)+rag*.55; alpha*=step(t,1.-tearS); col*=1.-.6*sm(1.-tearS-.06,1.-tearS,t); }
- else { col=pantC*(.8+.4*fbm(P*60.)); float tw=.5+.5*sin((P.x+P.y+P.z)*2600.); height=(tw-.5)*.0003+(wv-.5)*.0003; rough=.9; float seam=1.-sm(.002,.0035,abs(P.z-hipZ)); height+=seam*.001; col=mix(col,col*1.7,sm(.5,.75,fbm(P*5.+2.))*sm(.0,.1,P.z)*.5);
+ else { col=(pat>2.5?camo(P,pantC,shirtB):pantC)*(.8+.4*fbm(P*60.)); float tw=.5+.5*sin((P.x+P.y+P.z)*2600.); height=(tw-.5)*.0003+(wv-.5)*.0003; rough=.9; float seam=1.-sm(.002,.0035,abs(P.z-hipZ)); height+=seam*.001; col=mix(col,col*1.7,sm(.5,.75,fbm(P*5.+2.))*sm(.0,.1,P.z)*.5);
    float belt=step(waist-.045,P.y); col=mix(col,vec3(.03,.02,.014),belt); rough=mix(rough,.5,belt); height+=belt*.002;
    alpha=step(pantEnd,P.y+rag*.06); float t=fbm(P*7.+seed*5.)+rag*.6; alpha*=max(belt,step(t,1.-tearP)); col*=1.-.55*sm(1.-tearP-.06,1.-tearP,t); if(pantOn<.5)alpha=0.; }
  float grime=sm(.35,.75,fbm(P*8.+seed)); col=mix(col,vec3(.05,.038,.024),grime*.62+.35*(1.-sm(.05,.5,P.y))); vec3 mr=P-mouth; float bb=sm(.52,.64,fbm(P*vec3(13.,6.,13.)+seed*2.)+.35*blood*sm(.45,.05,-mr.y)*(1.-sm(.05,.16,abs(mr.x)))*step(0.,P.z)-.05); col=mix(col,vec3(.04,.004,.0035),bb*min(1.,blood*1.4)*.92); rough=mix(rough,.6,bb*.7);
@@ -101,16 +101,16 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Re
     const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], p => .002 + .052 * ss(h(p), 0, .09), p => h(p) > 0), uv = geo.attributes.uv;
     const lo = [9, 9], hi = [-9, -9]; for (let i = 0; i < uv.count; i++) { lo[0] = Math.min(lo[0], uv.getX(i)); hi[0] = Math.max(hi[0], uv.getX(i)); lo[1] = Math.min(lo[1], uv.getY(i)); hi[1] = Math.max(hi[1], uv.getY(i)); }
     for (let i = 0; i < uv.count; i++) uv.setXY(i, .004 + (uv.getX(i) - lo[0]) / (hi[0] - lo[0]) * .992, .004 + (uv.getY(i) - lo[1]) / (hi[1] - lo[1]) * .992);
-    out.armor = { geo, mat: bakedMaterial(bakeMaps(r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood } }, size), { metalness: .25, side: THREE.DoubleSide }) };
+    out.armor = { geo, mat: bakedMaterial(bakeMaps(r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .25, side: THREE.DoubleSide }) };
   }
   if (L.attach) out.attach = L.attach(A);
   return out;
 }
 const ARMOR = `
- float sc=fbm(P*vec3(30.,9.,30.)+seed); col=vec3(.030,.033,.038)*(.7+.7*fbm(P*50.)); rough=.42+.25*sc; height=(fbm(P*90.)-.5)*.0006;
+ float sc=fbm(P*vec3(30.,9.,30.)+seed); col=plateC*(.7+.7*fbm(P*50.)); rough=.42+.25*sc; height=(fbm(P*90.)-.5)*.0006;
  float scr=sm(.80,.86,ridge(vec3(P.x*13.+P.y*40.,P.y*9.,P.z*21.)))*sm(.45,.6,fbm(P*7.+2.)); col=mix(col,vec3(.20,.19,.18),scr*.7); height-=scr*.0006;
  float rib=sm(.10,.05,abs(fract(P.y*8.)-.5)); height-=rib*.004; col*=1.-.6*rib; float mid=1.-sm(.003,.006,abs(P.x)); height-=mid*.003; col*=1.-.5*mid;
- float bl=sm(.56,.66,fbm(P*vec3(12.,5.,12.)+seed*2.)+.1*blood); col=mix(col,vec3(.05,.005,.004),bl*.9); rough=mix(rough,.35,bl); col=mix(col,vec3(.06,.046,.03),sm(.45,.75,fbm(P*8.+seed))*.6);`;
+ float bl=sm(.56,.66,fbm(P*vec3(12.,5.,12.)+seed*2.)+.1*blood)*step(.01,blood); col=mix(col,vec3(.05,.005,.004),bl*.9); rough=mix(rough,.35,bl); col=mix(col,vec3(.06,.046,.03),sm(.45,.75,fbm(P*8.+seed))*.6);`;
 export type Built = ReturnType<typeof buildLook>;
 
 /** 短髮：沿頭皮外推多層薄殼，以髮絲圖樣做透空 */

@@ -55,7 +55,8 @@ float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 float ridge(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*(1.-abs(2.*vn(p)-1.));p=p*2.1+3.7;a*=.5;}return s;}
-float sm(float a,float b,float x){return smoothstep(a,b,x);}`;
+float sm(float a,float b,float x){return smoothstep(a,b,x);}
+vec3 camo(vec3 p,vec3 a,vec3 b){ float u=fbm(p*vec3(11.,14.,11.)),v=fbm(p*vec3(15.,19.,15.)+7.); vec3 c=mix(a,b,sm(.50,.53,u)); c=mix(c,vec3(.075,.05,.028),sm(.57,.60,v)); return mix(c,vec3(.016,.015,.012),sm(.63,.66,fbm(p*vec3(18.,12.,18.)+19.))); }`;
 export interface Baked { map: THREE.Texture; rough: THREE.Texture; bump: THREE.Texture }
 /** `main` 需設定 vec3 col、float alpha、float rough、float height（m）。可用 P（綁定位置）、N（法線）、part。 */
 export function bakeMaps(r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: string, uniforms: Record<string, THREE.IUniform>, size = 2048, uvBox?: THREE.Vector4): Baked {
