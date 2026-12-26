@@ -2,7 +2,7 @@
 """由 MakeHuman 的 CC0 人體資料（base.obj、targets、骨架權重）烘出遊戲用的角色網格。
 
 用法：python3 tools/bake_humans.py <makehuman/makehuman/data> <ara3d-data/assets>
-輸出：src/assets/humans.bin、src/assets/humans.json、src/assets/tex/*.webp
+輸出：src/assets/humans.bin、src/assets/humans.json、src/assets/tex/*.webp（頭髮、眉毛）、tools/tex/*.webp（烘焙貼圖用；之後再執行 node tools/bake_maps.mjs）
 第二個參數是 npm 套件 ara3d-data（CC0-1.0）的 assets 目錄，內含 MakeHuman 官方的皮膚、衣物、鞋、髮片與牙齒。
 只讀取 CC0 資產，不使用 MakeHuman 的 AGPL 程式碼，也不使用該套件內的動作捕捉資料。
 """
@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 D, X = sys.argv[1], sys.argv[2]
+HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
 
 # ── 讀取 ──
@@ -191,5 +192,5 @@ TEX = {'skin_walker': ('skin_old_caucasian_male_bare', 2048), 'skin_walkerf': ('
   'shoe1': ('outfit_shoes01', 768), 'shoe2': ('outfit_shoes02', 768), 'shoe4': ('outfit_shoes04', 768), 'hair2': ('hair_short02', 1024), 'hair4': ('hair_short04', 1024), 'bob2': ('hair_bob02', 1024), 'teeth': ('teeth_teeth_base', 512), **{f'brow{i}': (f'eyebrows_eyebrow00{i}', 256) for i in (1, 2, 3, 4)}}
 os.makedirs(f'{OUT}/tex', exist_ok=True); total = 0
 for k, (f, n) in TEX.items():
-    src = next(q for q in (f'{X}/textures/{f}.png', f'{X}/textures/{f}.jpg') if os.path.exists(q)); im = Image.open(src); im = im.convert('RGBA' if 'transparency' in im.info or im.mode == 'RGBA' else 'RGB').resize((n, n), Image.LANCZOS); im.save(f'{OUT}/tex/{k}.webp', quality=82 if k.endswith('_n') else 78, method=6); total += os.path.getsize(f'{OUT}/tex/{k}.webp')
+    src = next(q for q in (f'{X}/textures/{f}.png', f'{X}/textures/{f}.jpg') if os.path.exists(q)); im = Image.open(src); im = im.convert('RGBA' if 'transparency' in im.info or im.mode == 'RGBA' else 'RGB').resize((n, n), Image.LANCZOS); p = f'{OUT}/tex/{k}.webp' if k.startswith(('hair', 'bob', 'brow')) else f'{HERE}/tex/{k}.webp'; im.save(p, quality=82 if k.endswith('_n') else 78, method=6); total += os.path.getsize(p)
 print('textures', total)

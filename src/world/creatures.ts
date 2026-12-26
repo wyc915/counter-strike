@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HOLD } from '../actors/arms';
+import { loadBodies, loadMaps } from '../actors/body';
 import { EXTRA_UNIFORMS, LOOKS, SOLDIER } from '../actors/monsters';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
 import { type Built, buildLook } from '../actors/skins';
@@ -19,16 +20,18 @@ export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: n
 export class Creatures {
   readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; tag: THREE.Sprite }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
   onStep: (x: number, z: number, heavy: number) => void = () => { /* 由遊戲設定 */ };
-  constructor(private r: THREE.WebGLRenderer, private size: number, private guns: (id: string) => THREE.Object3D | undefined) {}
+  constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string) => THREE.Object3D | undefined) {}
   static readonly names = [...Object.keys(LOOKS), 'soldier'];
-  load(name: string) { if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], this.size, EXTRA_UNIFORMS)); }
-  has(name: string) { return this.built.has(name); }
+  /** 下載貼圖並建好外觀 */
+  async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, EXTRA_UNIFORMS, name)); }
+  /** 先在背景下載，進場時就不必等 */
+  prefetch() { for (const n of Creatures.names) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
   exhibit(type: MonsterId) { const v = this.shown.get(type) ?? this.make(type, type); this.shown.set(type, v); v.m = newMotion(GAIT[type], .5); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; this.detail(v, 0); animate(v.rig, v.m, 1); return v; }
   private shown = new Map<string, View>();
   private make(look: string, type: MonsterId): View {
     const pool = this.free.get(look); if (pool?.length) { const v = pool.pop()!; v.group.visible = true; if (v.pool) v.pool.visible = false; return v; }
-    this.load(look); const B = this.built.get(look)!, rig = new Rig(B.A), group = new THREE.Group(), H = B.A.height, k = H / 1.75, sph = new THREE.Sphere(new THREE.Vector3(0, H * .45, 0), H * .95); group.add(rig.root); let hair: THREE.Object3D | undefined; const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [];
+    const B = this.built.get(look)!, rig = new Rig(B.A), group = new THREE.Group(), H = B.A.height, k = H / 1.75, sph = new THREE.Sphere(new THREE.Vector3(0, H * .45, 0), H * .95); group.add(rig.root); let hair: THREE.Object3D | undefined; const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [];
     let L = this.lods.get(look); if (!L) this.lods.set(look, L = [B.skin, B.cloth, B.armor].map(q => q && coarse(q.geo, .024 * k)));
     const skin = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => { const s = new THREE.SkinnedMesh(g, m); s.bind(rig.sk, new THREE.Matrix4()); s.castShadow = cast; s.receiveShadow = true; s.boundingSphere = sph; group.add(s); return s; };
     [B.skin, B.cloth, B.armor].forEach((q, i) => { if (!q) return; near.push(skin(q.geo, q.mat, true)); const f = skin(L[i]!, q.mat, true); f.visible = false; far.push(f); }); if (B.hair) hair = skin(B.hair.geo, B.hair.mat, false);

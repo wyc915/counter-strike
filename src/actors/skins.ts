@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type Anatomy, anatomy, bakedMaterial, bakeMaps, bodyGeometry, hidden, type Kind, photo, type Sculpt, worn } from './body';
+import { type Anatomy, anatomy, bakedMaterial, maps, bodyGeometry, hidden, type Kind, photo, type Sculpt, worn } from './body';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 /** CPU 端雜訊，供幾何起伏使用 */
@@ -77,7 +77,7 @@ function hairOf(L: Look) {
   const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .62, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
   return { geo, mat };
 }
-export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}) {
+export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}, name = '') {
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
   const eyeL = A.eye, jaw = A.at('jaw'), jt = A.end('jaw'), mouth = V(0, THREE.MathUtils.lerp(jaw.y, jt.y, .42) - .004, A.eye.z + .005);
   const skinSculpt: Sculpt = (p, n, part, i) => {
@@ -87,7 +87,7 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Re
   };
   const u: Record<string, THREE.IUniform> = { skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) },
     wounds: { value: W }, mouth: { value: mouth }, head: { value: A.at('head') }, eyeL: { value: eyeL }, eyeR: { value: V(-eyeL.x, eyeL.y, eyeL.z) }, handL: { value: A.end('handL') }, handR: { value: A.end('handR') }, ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, { value: v }])) };
-  const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = bakeMaps(r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size);
+  const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size);
   const out = { A, armor: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, attach: [] as [string, THREE.Object3D][], hair: hairOf(L), skin: { geo: skin, mat: bakedMaterial(baked) }, cloth: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, mouth };
   if (L.wear) {
     const w = L.wear, shoes = w.shoe ? worn(L.kind, 'shoes') : [], K = .8, stump = L.kind === 'crawler' ? A.at('shinL').y - .02 : -1;
@@ -95,13 +95,13 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Re
     const t = geo.attributes.part, all = worn(L.kind, 'cloth').length; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) >= all ? 1 : 0); const pt = w.patch ?? [9, 9, 9, 9, 0, 0];
     const cu: Record<string, THREE.IUniform> = { seed: u.seed, blood: u.blood, mouth: u.mouth, waist: { value: waist }, armL: { value: A.at('armL') }, armR: { value: A.at('armR') }, handL: { value: A.at('handL') }, handR: { value: A.at('handR') }, clothT: { value: photo(w.tex) }, clothN: { value: photo(w.nrm) }, shoeT: { value: photo(w.shoe ?? 'shoe4') }, sat: { value: w.sat }, lum: { value: w.lum }, dye: { value: w.dye ?? 0 }, dyeA: { value: C(w.color ?? 0) }, dyeB: { value: C(w.color2 ?? 0) },
       tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
-    out.cloth = { geo, mat: bakedMaterial(bakeMaps(r, geo, CLOTH, cu, size, undefined, true), { alphaTest: .5, side: THREE.DoubleSide }) };
+    out.cloth = { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
   }
   if (L.armor) { // 外推的模壓護甲：邊緣收回貼身，形成厚度
     const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], p => .004 + .020 * ss(h(p), .001, .013) + .006 * ss(h(p), .02, .08), p => h(p) > 0), uv = geo.attributes.uv;
     const lo = [9, 9], hi = [-9, -9]; for (let i = 0; i < uv.count; i++) { lo[0] = Math.min(lo[0], uv.getX(i)); hi[0] = Math.max(hi[0], uv.getX(i)); lo[1] = Math.min(lo[1], uv.getY(i)); hi[1] = Math.max(hi[1], uv.getY(i)); }
     for (let i = 0; i < uv.count; i++) uv.setXY(i, .004 + (uv.getX(i) - lo[0]) / (hi[0] - lo[0]) * .992, .004 + (uv.getY(i) - lo[1]) / (hi[1] - lo[1]) * .992);
-    out.armor = { geo, mat: bakedMaterial(bakeMaps(r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
+    out.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
   }
   if (L.attach) out.attach = L.attach(A);
   return out;

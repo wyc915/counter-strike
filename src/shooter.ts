@@ -49,7 +49,7 @@ export abstract class Shooter {
   protected exposure = 1;
 
   constructor(r: THREE.WebGLRenderer) {
-    this.cam.rotation.order = 'YXZ'; this.ready = (hands ??= loadBodies().then(() => new Arms(r, import.meta.env.DEV && location.search.includes('low') ? 512 : 2048))).then(a => { this.arms = a; if (this.active) a.equip(this.gun); });
+    this.cam.rotation.order = 'YXZ'; this.ready = (hands ??= loadBodies().then(() => new Arms(r))).then(a => { this.arms = a; if (this.active) a.equip(this.gun); });
     this.viewScene.add(this.rig, new THREE.HemisphereLight(0xe6e4dc, 0x7a6c50, 1.9)); this.rig.add(this.sway);
     this.viewSun.position.set(-3, 4, 3.2); this.viewScene.add(this.viewSun);
     this.sway.add(this.light); this.world.add(this.wlight);

@@ -25,7 +25,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, quality ? 1024 : 512, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root); this.exposure = 1.45; this.cam.far = 1000; if (!quality) this.shadowStep = 3;
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root); this.exposure = 1.45; this.cam.far = 1000; if (!quality) this.shadowStep = 3;
     this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
@@ -35,7 +35,7 @@ export class Game extends Shooter {
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
   get backdrop() { return { scene: this.world, cam: this.cam, view: this.view }; }
   /** 預先建好怪物外觀，避免進場後才卡頓 */
-  *preload(): Generator<string> { for (const n of Creatures.names) { this.creatures.load(n); yield '正在準備怪物'; } }
+  async *preload(): AsyncGenerator<string> { for (const n of Creatures.names) { await this.creatures.load(n); yield '正在準備怪物'; } }
 
   begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][]) {
     this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);

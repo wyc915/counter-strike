@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { worn, boneId, BONES, PARENTS, bakedMaterial, bakeMaps, bodyGeometry, type Anatomy, anatomy } from './body';
+import { worn, boneId, BONES, PARENTS, bakedMaterial, maps, bodyGeometry, type Anatomy, anatomy } from './body';
 import { noise3 } from './skins';
 import { Rig } from './rig';
 import type { Gun } from '../weapons/kit';
@@ -26,20 +26,21 @@ const toChar = (v: THREE.Vector3) => V(-v.z, v.y, v.x);
 export class Arms {
   readonly root = new THREE.Group(); private rig: Rig; private A: Anatomy; private rest: Record<Side, { d: THREE.Vector3; n: THREE.Vector3; ax: THREE.Vector3; palm: THREE.Vector3 }>;
   private grips = new Map<string, Record<string, Grip>>(); private cur: { gun: Gun; g: Record<string, Grip> } | null = null;
-  constructor(r: THREE.WebGLRenderer, size = 2048) {
+  constructor(r: THREE.WebGLRenderer) {
     this.A = anatomy('soldier'); this.rig = new Rig(this.A); this.root.rotation.y = Math.PI / 2; this.root.add(this.rig.root);
     const A = this.A, hand = A.at('handL'), arm = A.at('armL'), ax = hand.clone().sub(arm), al = ax.length(); ax.normalize(); const T = (p: THREE.Vector3) => V(Math.abs(p.x), p.y, p.z).sub(arm).dot(ax) / al;
     const off = (p: THREE.Vector3) => { const q = V(Math.abs(p.x), p.y, p.z).sub(arm); return q.addScaledVector(ax, -q.dot(ax)).length(); };
     const glove = bodyGeometry('soldier', ['body'], p => .0016 + .0035 * (1 - ss(T(p), .96, 1.02)), p => T(p) > .80 && p.y > .7);
     const sleeve = bodyGeometry('soldier', worn('soldier', 'cloth'), p => { const t = T(p); return .0015 - .009 * ss(t, .45, .7) + .004 * noise3(p.x * 26, p.y * 30, p.z * 26) * (1 - ss(t, .80, .9)); }, p => { const t = T(p); return t > .24 && t < .99 && off(p) < .14; });
+    this.box(sleeve);
     const u = { hL: { value: hand }, arm: { value: arm }, ax: { value: ax }, al: { value: al }, k2: { value: A.at('f21L') }, k3: { value: A.at('f31L') }, k4: { value: A.at('f41L') }, k5: { value: A.at('f51L') } };
-    const gm = bakedMaterial(bakeMaps(r, glove, `vec3 q=vec3(abs(P.x),P.yz); float t=dot(q-arm,ax)/al; float w=fbm(P*150.); float weave=sin(q.x*3000.)*sin(q.y*3000.)+sin(q.z*3000.);
+    const gm = bakedMaterial(maps('arms-glove', r, glove, `vec3 q=vec3(abs(P.x),P.yz); float t=dot(q-arm,ax)/al; float w=fbm(P*150.); float weave=sin(q.x*3000.)*sin(q.y*3000.)+sin(q.z*3000.);
       col=vec3(.050,.052,.046)*(.65+.7*fbm(P*45.)); rough=.86; height=weave*.00012+(w-.5)*.0005; vec3 qn=vec3(P.x<0.?-n.x:n.x,n.yz);
       float palm=sm(.15,.4,dot(qn,normalize(vec3(-.55,-.72,-.2)))); col=mix(col,vec3(.034,.030,.026)*(.7+.7*w),palm); rough=mix(rough,.62,palm); height+=palm*(ridge(P*220.)-.5)*.0005;
       float kd=min(min(distance(q,k2),distance(q,k3)),min(distance(q,k4),distance(q,k5)))+.004*(fbm(P*200.)-.5); float kp=(1.-sm(.0135,.0150,kd))*(1.-palm); col=mix(col,vec3(.016,.017,.018),kp); rough=mix(rough,.42,kp); height+=kp*.0022;
-      float cuff=1.-sm(.985,.99,t); float st=1.-sm(.0012,.002,abs(t-.975)*al); col=mix(col,vec3(.028,.028,.026),cuff); height+=cuff*.0012-st*.0012; col=mix(col,vec3(.05,.04,.028),sm(.5,.75,fbm(P*32.+3.))*.5);`, u, size));
-    const sm = bakedMaterial(bakeMaps(r, sleeve, `float t=dot(vec3(abs(P.x),P.yz)-arm,ax)/al; float a=fbm(P*vec3(17.,26.,17.)),b=fbm(P*vec3(23.,34.,23.)+9.),c=fbm(P*40.+3.); col=vec3(.105,.098,.064); col=mix(col,vec3(.052,.058,.034),sm(.47,.50,a)); col=mix(col,vec3(.060,.044,.028),sm(.53,.56,b)); col=mix(col,vec3(.018,.018,.014),sm(.60,.62,c));
-      float rip=max(sm(.9,1.,sin(t*al*900.)),sm(.9,1.,sin(P.x*900.))); height=rip*.0002+(vn(P*800.)-.5)*.0002+(fbm(P*60.)-.5)*.0016; col*=.8+.4*fbm(P*90.); rough=.92; float cf=sm(.895,.9,t); height+=cf*.0012; float s2=1.-sm(.0008,.0016,abs(t-.905)*al); height-=s2*.001; col*=1.-.5*s2; col=mix(col,vec3(.06,.047,.03),sm(.5,.8,fbm(P*14.))*.5); if(t<.36||t>.925)alpha=0.;`, u, 1024, this.box(sleeve)), { side: THREE.DoubleSide, alphaTest: .5 });
+      float cuff=1.-sm(.985,.99,t); float st=1.-sm(.0012,.002,abs(t-.975)*al); col=mix(col,vec3(.028,.028,.026),cuff); height+=cuff*.0012-st*.0012; col=mix(col,vec3(.05,.04,.028),sm(.5,.75,fbm(P*32.+3.))*.5);`, u, 2048));
+    const sm = bakedMaterial(maps('arms-sleeve', r, sleeve, `float t=dot(vec3(abs(P.x),P.yz)-arm,ax)/al; float a=fbm(P*vec3(17.,26.,17.)),b=fbm(P*vec3(23.,34.,23.)+9.),c=fbm(P*40.+3.); col=vec3(.105,.098,.064); col=mix(col,vec3(.052,.058,.034),sm(.47,.50,a)); col=mix(col,vec3(.060,.044,.028),sm(.53,.56,b)); col=mix(col,vec3(.018,.018,.014),sm(.60,.62,c));
+      float rip=max(sm(.9,1.,sin(t*al*900.)),sm(.9,1.,sin(P.x*900.))); height=rip*.0002+(vn(P*800.)-.5)*.0002+(fbm(P*60.)-.5)*.0016; col*=.8+.4*fbm(P*90.); rough=.92; float cf=sm(.895,.9,t); height+=cf*.0012; float s2=1.-sm(.0008,.0016,abs(t-.905)*al); height-=s2*.001; col*=1.-.5*s2; col=mix(col,vec3(.06,.047,.03),sm(.5,.8,fbm(P*14.))*.5); if(t<.36||t>.925)alpha=0.;`, u, 1024), { side: THREE.DoubleSide, alphaTest: .5 });
     // 袖口以上的權重只留給手臂骨，軀幹骨不參與第一人稱
     const armOf = BONES.map((_, i) => { for (let k = i; k >= 0; k = PARENTS[k]) if (/^arm[LR]$/.test(BONES[k])) return i; return -1; });
     { // 去掉以軀幹骨為主的三角形（腋下與側身的衣料）
@@ -51,7 +52,8 @@ export class Arms {
     const rs = (s: Side) => { const h = A.at(`hand${s}`), m = A.at(`f31${s}`).sub(h), d = m.clone().normalize(), side = A.at(`f51${s}`).sub(A.at(`f21${s}`)), n = side.clone().cross(d).normalize(); const curl = A.end(`f33${s}`).sub(A.at(`f31${s}`)); if (n.dot(curl.clone().addScaledVector(d, -curl.dot(d))) < 0) n.negate(); return { d, n, ax: d.clone().cross(n), palm: d.clone().multiplyScalar(.072) }; };
     this.rest = { L: rs('L'), R: rs('R') };
   }
-  private box(g: THREE.BufferGeometry) { const uv = g.attributes.uv, i = g.index!, b = new THREE.Vector4(9, 9, -9, -9); for (let k = 0; k < i.count; k++) { const x = uv.getX(i.getX(k)), y = uv.getY(i.getX(k)); b.set(Math.min(b.x, x), Math.min(b.y, y), Math.max(b.z, x), Math.max(b.w, y)); } for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) - b.x) / (b.z - b.x), (uv.getY(k) - b.y) / (b.w - b.y)); return new THREE.Vector4(0, 0, 1, 1); }
+  /** 把用到的 UV 範圍放大到整張貼圖 */
+  private box(g: THREE.BufferGeometry) { const uv = g.attributes.uv, i = g.index!, b = new THREE.Vector4(9, 9, -9, -9); for (let k = 0; k < i.count; k++) { const x = uv.getX(i.getX(k)), y = uv.getY(i.getX(k)); b.set(Math.min(b.x, x), Math.min(b.y, y), Math.max(b.z, x), Math.max(b.w, y)); } for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) - b.x) / (b.z - b.x), (uv.getY(k) - b.y) / (b.w - b.y)); }
   /** 手掌朝向：d 為掌骨方向、n 為掌心法線（槍身座標） */
   private orient(s: Side, d: THREE.Vector3, n: THREE.Vector3) { const f = (a: THREE.Vector3, b: THREE.Vector3) => { const x = a.clone().normalize(), z = b.clone().addScaledVector(x, -b.dot(x)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z, x.clone().cross(z))); }; const r = this.rest[s]; return f(toChar(d), toChar(n)).multiply(f(r.d, r.n).invert()); }
   private grip(s: Side, d: THREE.Vector3, n: THREE.Vector3, at: THREE.Vector3, ref: 'palm' | 'index' | 'tip', thumb: THREE.Vector3, follow?: Grip['follow']): Grip {
