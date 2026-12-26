@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, shade, slot, type Geo } from '../render/geo';
-import { gunMaterials, type GunMats } from '../render/materials';
+import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
+import { gunMaterials } from '../render/materials';
+import { M4A1 } from '../data/weapons';
+import { assemble, holed as cut2d, mark, newPose, Part, round556, type Gun, type PartInfo } from './kit';
 
-export type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'optic' | 'rearSight'
+type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'optic' | 'rearSight'
   | 'lower' | 'trigger' | 'selector' | 'magazine' | 'grip' | 'buffer' | 'stock';
 /** 零件名稱與拆解方向（mm） */
-export const PARTS: Record<PartId, { name: string; note: string; explode: [number, number, number] }> = {
+const PARTS: Record<PartId, PartInfo> = {
   barrel: { name: '槍管與鳥籠式消焰器', note: '14.5 吋，1:7 膛線，M203 凹槽', explode: [250, 0, 0] },
   handguard: { name: '四面導軌護木', note: 'MIL-STD-1913 導軌', explode: [130, 0, 0] },
   frontSight: { name: 'A2 準星座與導氣管', note: '兼作導氣座與刺刀座', explode: [185, 78, 0] },
@@ -25,37 +27,8 @@ export const PARTS: Record<PartId, { name: string; note: string; explode: [numbe
 };
 const P = Math.PI;
 
-class Part {
-  readonly group = new THREE.Group();
-  constructor(readonly mats: GunMats) {}
-  private bins = new Map<keyof GunMats, Geo[]>();
-  add(m: keyof GunMats, ...g: Geo[]) { const b = this.bins.get(m) ?? []; b.push(...g.map(x => shade(x))); this.bins.set(m, b); return this; }
-  done(x = 0, y = 0, z = 0) {
-    for (const [m, gs] of this.bins) {
-      const g = merge(gs); g.translate(-x, -y, -z);
-      const mesh = new THREE.Mesh(g, this.mats[m]); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
-    }
-    this.group.position.set(x, y, z); return this.group;
-  }
-}
-/** 5.56×45 彈藥，原點在底緣，朝 +x。live=false 為空彈殼。 */
-export function cartridge(mats: GunMats, live = true) {
-  const p = new Part(mats);
-  p.add('brass', lathe([[0, 4.3], [.4, 4.8], [1.1, 4.8], [1.5, 4.2], [2.6, 4.2], [3.2, 4.78], [36.5, 4.5], [39.5, 3.2], [44.7, 3.18]], 24));
-  if (live) p.add('copper', lathe([[44, 2.84], [47, 2.84], [50, 2.55], [53, 1.95]], 20)).add('tip', lathe([[53, 1.95], [55.5, 1.2], [57.4, .5]], 20));
-  return p.done();
-}
-/** 雷雕文字，貼在槍身側面。 */
-function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
-  const g = c.getContext('2d')!; g.fillStyle = '#c9cac6'; g.font = `600 ${size}px Arial, sans-serif`; g.textBaseline = 'top';
-  lines.forEach((l, i) => g.fillText(l, 4, 4 + i * size * 1.25));
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: .75, roughness: .6, metalness: .4, polygonOffset: true, polygonOffsetFactor: -2 }));
-  m.position.set(x, y, z); if (left) m.rotation.y = P; return m;
-}
 
-export function buildM4A1() {
+export function buildM4A1(): Gun {
   const mats = gunMaterials(), G = {} as Record<PartId, THREE.Group>;
   const part = () => new Part(mats);
 
@@ -211,7 +184,7 @@ export function buildM4A1() {
   const e = path(1), floor = move(rot(box(-C - 1.8, C + 2.4, -4.5, 1, -12.8, 12.8, 1.3), 'z', e.a), e.x, e.y, 0);
   const ribs = [[-24.5, -17], [-4, 4], [17, 24.5]].map(([a, b]) => plate(strip(a, b, .42, .95, 3), 24.2, .9, 0, 3));
   const rounds = new THREE.Group();
-  for (let i = 0; i < 2; i++) { const r = cartridge(mats); r.position.set(-81, -11.5 - i * 7.6, i ? -4 : 4); rounds.add(r); }
+  for (let i = 0; i < 2; i++) { const r = round556(mats); r.position.set(-81, -11.5 - i * 7.6, i ? -4 : 4); rounds.add(r); }
   G.magazine = part().add('magazine', magBody, floor, ...ribs).add('polymer', box(-80, -26, -23.5, -21, -7.4, 7.4, .5)).done();
   rounds.name = 'rounds'; G.magazine.add(rounds);
 
@@ -239,15 +212,9 @@ export function buildM4A1() {
   G.optic.add(glass(-55, 0x7a4a5a, .13), glass(-139, 0x20303a, .05), redDot());
 
   // ── 組合 ──
-  const root = new THREE.Group(), body3 = new THREE.Group(); body3.scale.setScalar(.001); root.add(body3);
-  for (const id of Object.keys(PARTS) as PartId[]) { const g = G[id]; g.name = id; g.userData.home = g.position.clone(); body3.add(g); }
-  const muzzle = new THREE.Object3D(); muzzle.position.set(398, 0, 0); const port = new THREE.Object3D(); port.position.set(-95, 2, 20); body3.add(muzzle, port);
-
-  /** 姿態：所有動畫由這幾個值決定 */
-  const pose = { explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2 };
-  const v = new THREE.Vector3();
+  const pose = newPose(), a = assemble(PARTS, G, 398, [-95, 2, 20]);
   const update = () => {
-    for (const id of Object.keys(PARTS) as PartId[]) G[id].position.copy(G[id].userData.home).add(v.fromArray(PARTS[id].explode).multiplyScalar(pose.explode));
+    a.place(pose.explode);
     G.boltCarrier.position.x -= pose.bolt * 68 * (1 - pose.explode);
     G.chargingHandle.position.x -= pose.charge * 72;
     G.stock.position.x += pose.collapsed * 81;
@@ -259,12 +226,11 @@ export function buildM4A1() {
     G.optic.visible = pose.optic; flip.rotation.z = pose.optic ? P / 2 : 0;
   };
   update();
-  return { root, parts: G, mats, muzzle, port, pose, update };
+  return { spec: M4A1, root: a.root, parts: G, info: PARTS, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round556(mats, live), options: { optic: true, stock: true },
+    show: { scale: 1, center: [-30, -30], round: [70, -230] }, view: { eye: p => p.optic ? -.325 : -.236, hip: [.075, .062, .05], flip: 0, flash: 1 } };
 }
-export type GunModel = ReturnType<typeof buildM4A1>;
 
 type Pt3 = [number, number, number];
-function cut2d(s: THREE.Shape, hole: THREE.Path) { s.holes.push(hole); return s; }
 function circlePath(r: number, x = 0, y = 0) { const p = new THREE.Path(); p.absarc(x, y, r, 0, P * 2, true); return p; }
 function slot2(cx: number, cy: number, w: number, h: number) { return new THREE.Path(slot(cx, cy, w, h).getPoints(8)); }
 function railClamp(x0: number, x1: number, top: number) {

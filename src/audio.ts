@@ -23,7 +23,8 @@ function tone(t: number, f0: number, f1: number, dur: number, vol: number, type:
 }
 const play = (f: (t: number) => void, delay = 0) => { if (ctx) f(ctx.currentTime + delay); };
 export const sfx = {
-  shot: () => play(t => { burst(t, .012, 1.6, 'highpass', 3000, 1500, .7, .4); burst(t, .16, 1.5, 'lowpass', 7000, 350, .7, 1); burst(t + .004, .32, .55, 'lowpass', 1200, 120, .7, .8); tone(t, 170, 45, .13, 1.1); burst(t + .035, .03, .16, 'bandpass', 3800, 2600, 4); }),
+  /** size：1 為步槍彈，手槍約 .55 */
+  shot: (size = 1) => play(t => { burst(t, .012, 1.6 * (.5 + size / 2), 'highpass', 3000, 1500, .7, .4); burst(t, .1 + .06 * size, 1.5 * (.5 + size / 2), 'lowpass', 7000, 350 / size, .7, 1); burst(t + .004, .12 + .2 * size, .55 * size, 'lowpass', 1200, 120, .7, .8); tone(t, 170 / Math.sqrt(size), 45 / size, .13, 1.1 * size); burst(t + .035, .03, .16, 'bandpass', 3800, 2600, 4); }),
   click: (d = 0, f = 3200, v = .3) => play(t => { burst(t, .025, v, 'bandpass', f, f * .7, 3); tone(t, f * .4, f * .3, .02, v * .3, 'square'); }, d),
   clack: (d = 0) => play(t => { burst(t, .05, .5, 'bandpass', 2100, 1100, 2); tone(t, 420, 190, .05, .25, 'triangle'); burst(t + .03, .03, .3, 'bandpass', 3600, 2500, 3); }, d),
   slide: (d = 0) => play(t => burst(t, .13, .16, 'bandpass', 1600, 3200, 1.2), d),

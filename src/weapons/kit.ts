@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+import type { WeaponSpec } from '../data/weapons';
+import { lathe, merge, shade, type Geo } from '../render/geo';
+import type { GunMats } from '../render/materials';
+
+export interface PartInfo { name: string; note: string; explode: [number, number, number] }
+/** 所有動畫由這幾個值決定，0–1 為主 */
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2 });
+export interface Gun {
+  spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
+  muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;
+  round(live: boolean): THREE.Group;
+  /** 展示間：放大倍率與擺放中心（mm） */
+  show: { scale: number; center: [number, number]; round: [number, number] };
+  /** 第一人稱：瞄準時眼睛在槍身座標的 x（m）、腰射偏移（m）、瞄準時槍口上跳程度、槍口焰大小 */
+  view: { eye(p: Pose): number; hip: [number, number, number]; flip: number; flash: number };
+  options: { optic?: boolean; stock?: boolean };
+}
+
+export class Part {
+  readonly group = new THREE.Group();
+  constructor(readonly mats: GunMats) {}
+  private bins = new Map<keyof GunMats, Geo[]>();
+  add(m: keyof GunMats, ...g: Geo[]) { const b = this.bins.get(m) ?? []; b.push(...g.map(x => shade(x))); this.bins.set(m, b); return this; }
+  done(x = 0, y = 0, z = 0) {
+    for (const [m, gs] of this.bins) {
+      const g = merge(gs); g.translate(-x, -y, -z);
+      const mesh = new THREE.Mesh(g, this.mats[m]); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+    }
+    this.group.position.set(x, y, z); return this.group;
+  }
+}
+/** 依零件清單組合，並提供拆解位移。 */
+export function assemble(info: Record<string, PartInfo>, G: Record<string, THREE.Group>, muzzleX: number, portAt: [number, number, number]) {
+  const root = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(.001); root.add(body);
+  for (const id of Object.keys(info)) { const g = G[id]; g.name = id; g.userData.home = g.position.clone(); body.add(g); }
+  const muzzle = new THREE.Object3D(), port = new THREE.Object3D(); muzzle.position.set(muzzleX, 0, 0); port.position.set(...portAt); body.add(muzzle, port);
+  const v = new THREE.Vector3();
+  const place = (k: number) => { for (const id of Object.keys(info)) G[id].position.copy(G[id].userData.home).add(v.fromArray(info[id].explode).multiplyScalar(k)); };
+  return { root, muzzle, port, place };
+}
+/** 5.56×45 彈藥，原點在底緣，朝 +x。live=false 為空彈殼。 */
+export function round556(mats: GunMats, live = true) {
+  const p = new Part(mats);
+  p.add('brass', lathe([[0, 4.3], [.4, 4.8], [1.1, 4.8], [1.5, 4.2], [2.6, 4.2], [3.2, 4.78], [36.5, 4.5], [39.5, 3.2], [44.7, 3.18]], 24));
+  if (live) p.add('copper', lathe([[44, 2.84], [47, 2.84], [50, 2.55], [53, 1.95]], 20)).add('tip', lathe([[53, 1.95], [55.5, 1.2], [57.4, .5]], 20));
+  return p.done();
+}
+/** 9×19 彈藥，全長 29.7 mm */
+export function round9(mats: GunMats, live = true) {
+  const p = new Part(mats);
+  p.add('brass', lathe([[0, 4.5], [.4, 4.98], [1.2, 4.98], [1.5, 4.4], [2.6, 4.4], [3.3, 4.97], [19.15, 4.83]], 24));
+  if (live) p.add('copper', lathe([[18.5, 4.51], [21, 4.51], [24, 4.15], [26.8, 3.15], [28.8, 1.7], [29.7, .6]], 24));
+  return p.done();
+}
+/** 雷雕文字，貼在槍身側面。 */
+export function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
+  const g = c.getContext('2d')!; g.fillStyle = '#c9cac6'; g.font = `600 ${size}px Arial, sans-serif`; g.textBaseline = 'top';
+  lines.forEach((l, i) => g.fillText(l, 4, 4 + i * size * 1.25));
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: .75, roughness: .6, metalness: .4, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.position.set(x, y, z); if (left) m.rotation.y = Math.PI; return m;
+}
+export const holed = (s: THREE.Shape, ...h: THREE.Path[]) => { s.holes.push(...h); return s; };

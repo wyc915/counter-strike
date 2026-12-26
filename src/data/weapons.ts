@@ -10,11 +10,13 @@ export interface RecoilInput {
   stocked: boolean;            // 是否有槍托抵肩
 }
 export interface WeaponSpec extends RecoilInput {
-  id: string; name: string; caliber: string;
+  id: string; name: string; caliber: string; intro: string;
+  cyclic: string;              // 真實射速或動作方式，顯示用
   magSize: number; rpm: number; modes: FireMode[];
   bcG7: number;                // lb/in²
   effectiveRange: number;      // m（點目標）
-  length: [number, number];    // mm，托收／托伸
+  casing: number;              // mm，彈殼長
+  length: [number, number];    // mm，托收／托伸；固定長度則兩值相同
   barrel: number;              // mm
   sightHeight: number;         // m，瞄準線高於槍管軸線
   zero: number;                // m，歸零距離
@@ -23,20 +25,30 @@ export interface WeaponSpec extends RecoilInput {
 }
 /** 數值依美軍公開手冊等級的常見資料；散布與換彈時間為遊戲用估計值。 */
 export const M4A1: WeaponSpec = {
-  id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855',
+  id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，遊戲中由菁英怪掉落', cyclic: '700–950 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 884, bulletMass: 0.00402, powderMass: 0.0017, bcG7: 0.151,
   gasFactor: 1.75, brake: 0, stocked: true,
-  effectiveRange: 500, weight: 3.5, length: [757, 838], barrel: 368,
+  effectiveRange: 500, weight: 3.5, casing: 45, length: [757, 838], barrel: 368,
   sightHeight: 0.066, zero: 300, moa: 3,
   reloadTactical: 2.2, reloadEmpty: 2.8,
 };
 
+/** 9 mm 124 gr FMJ。BC 以公開的 G1 0.15 在 375→335 m/s 區間擬合。初速取自 114 mm 槍管常見值；半自動的 rpm 只是槍機能跟上的上限。 */
+export const GLOCK17: WeaponSpec = {
+  id: 'glock17', name: 'Glock 17', caliber: '9×19 mm FMJ', intro: '每位玩家的初始手槍', cyclic: '半自動',
+  magSize: 17, rpm: 600, modes: ['semi'],
+  muzzleVelocity: 375, bulletMass: .008, powderMass: .0004, bcG7: .11,
+  gasFactor: 1.5, brake: 0, stocked: false,
+  effectiveRange: 50, weight: .905, casing: 19, length: [186, 186], barrel: 114,
+  sightHeight: .0157, zero: 25, moa: 8,
+  reloadTactical: 1.7, reloadEmpty: 2.1,
+};
 const r = (bullet: number, powder: number, muzzleVelocity: number, weight: number, gasFactor: number, stocked = true, brake = 0): RecoilInput =>
   ({ bulletMass: bullet / 1000, powderMass: powder / 1000, muzzleVelocity, weight, gasFactor, stocked, brake });
 /** 全部槍枝的後座參數（彈頭 g、裝藥 g、初速、滿彈重）。其餘規格在各槍建模時補上。 */
 export const RECOIL: Record<string, RecoilInput> = {
-  'Glock 17': r(8, .4, 375, .905, 1.5, false),
+  'Glock 17': GLOCK17,
   'Desert Eagle': r(19.4, 2, 470, 2.2, 1.5, false),
   'MP5A3': r(8, .4, 400, 3.1, 1.5),
   'Remington 870': r(35, 2, 400, 3.6, 1.25),

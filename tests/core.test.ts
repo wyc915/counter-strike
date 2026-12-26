@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { M4A1 } from '../src/data/weapons';
+import { GLOCK17, M4A1 } from '../src/data/weapons';
 import { at, zeroAngle } from '../src/core/ballistics';
 import { Weapon } from '../src/core/weapon';
 import { RECOIL } from '../src/data/weapons';
@@ -49,4 +49,9 @@ test('連射累積上揚，停火後回正，且不受幀率影響', () => {
   expect(climb(M4A1, 5)).toBeGreaterThan(climb(M4A1, 1) * 1.3);
   const peak = (fps: number) => { const r = new RecoilSpring(M4A1); r.shot(1, .5); let m = 0; for (let i = 0; i < fps * 2; i++) { r.update(1 / fps); m = Math.max(m, r.y); } expect(Math.abs(r.y)).toBeLessThan(1e-4); return m; };
   expect(peak(30) / peak(144)).toBeGreaterThan(.93);
+});
+test('Glock 17：只有單發，17+1 發，50 m 存速合理', () => {
+  const w = new Weapon(GLOCK17); w.trigger(true); expect(fires(run(w, 1))).toBe(1); w.cycleMode(); expect(w.mode).toBe('semi');
+  const v = at(50, GLOCK17.muzzleVelocity, GLOCK17.bcG7).speed; expect(v).toBeGreaterThan(325); expect(v).toBeLessThan(355);
+  expect(new Weapon(GLOCK17).rounds).toBe(18);
 });
