@@ -3,16 +3,19 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildM4A1, cartridge, PARTS, type PartId } from './weapons/m4a1';
 import { studioEnv } from './render/materials';
-import { M4A1 as S } from './data/weapons';
+import { M4A1 as S, type FireMode } from './data/weapons';
+import { climb, freeRecoil, recoilLevel } from './core/recoil';
 import { Range } from './range';
 import { sfx, unlock } from './audio';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 無法儲存時仍可使用 */ } } };
 
+const rec = freeRecoil(S);
 $('spec').replaceChildren(...([
   ['口徑', S.caliber], ['彈匣容量', `${S.magSize} 發`], ['理論射速', '700–950 發/分'], ['遊戲射速', `${S.rpm} 發/分`], ['槍口初速', `${S.muzzleVelocity} m/s`], ['有效射程', `${S.effectiveRange} m`],
   ['射擊模式', '單發、全自動'], ['槍管長', `${S.barrel} mm`], ['全長', `${S.length[0]}–${S.length[1]} mm`], ['滿彈重', `約 ${S.weight} kg`],
+  ['後座力', `${rec.energy.toFixed(1)} J（${recoilLevel(rec.energy)}）`], ['後座衝量', `${rec.impulse.toFixed(1)} N·s`], ['單發槍口上揚', `${climb(S).toFixed(2)}°`], ['連射 5 發上揚', `${climb(S, 5).toFixed(2)}°`],
 ]).flatMap(([a, b]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = a; d.textContent = b; return [t, d]; }));
 
 function start() {
@@ -37,6 +40,8 @@ function start() {
   $<HTMLInputElement>('explode').oninput = e => { explode = +(e.target as HTMLInputElement).value / 100; };
   const toggle = (id: string, f: (on: boolean) => void) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', String(on)); unlock(); sfx.click(); f(on); }; };
   toggle('optic', on => gun.pose.optic = on); let collapse = 0; toggle('stock', on => collapse = +on);
+  const modes = [...document.querySelectorAll<HTMLInputElement>('input[name=mode]')], mode = () => modes.find(m => m.checked)!.value as FireMode;
+  const showMode = () => { gun.pose.mode = mode() === 'auto' ? 2 : 1; }; modes.forEach(m => m.onchange = () => { unlock(); sfx.click(0, 4200, .35); showMode(); });
   $('cycle').onclick = () => { unlock(); sfx.slide(); sfx.clack(.42); cyc = 0; };
   const names = Object.entries(PARTS) as [PartId, typeof PARTS[PartId]][];
   const labels = names.map(([id, p]) => { const s = document.createElement('span'); s.textContent = p.name; $('labels').append(s); return { id, s }; });
@@ -56,9 +61,9 @@ function start() {
   // ── 試射場 ──
   const lock = async () => { unlock(); try { await canvas.requestPointerLock(); } catch { $('resume').textContent = '無法鎖定滑鼠，請再點一次'; } };
   document.addEventListener('pointerlockchange', () => { range.locked = document.pointerLockElement === canvas; $('pause').hidden = range.locked; $('resume').textContent = '點一下繼續射擊'; });
-  $('enter').onclick = () => { range.enter(); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('pause').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); size(); lock(); };
+  $('enter').onclick = () => { range.enter(mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('pause').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); size(); lock(); };
   $('resume').onclick = lock;
-  $('back').onclick = () => { document.exitPointerLock?.(); range.exit(); seat(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); size(); };
+  $('back').onclick = () => { document.exitPointerLock?.(); range.exit(); modes.forEach(m => m.checked = m.value === range.mode); showMode(); seat(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); size(); };
 
   function size() { const full = range.active; canvas.style.height = full ? '100%' : ''; const w = canvas.clientWidth, h = canvas.clientHeight; r.setSize(w, h, false); cam.aspect = w / h; const wide = w > 820;
     cam.fov = wide ? 24 : 34; if (wide) cam.setViewOffset(w, h, w > 1000 ? 150 : 90, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); range.resize(w / h); }

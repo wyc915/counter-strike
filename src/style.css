@@ -23,9 +23,10 @@ dl{margin:0}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
 legend{font-weight:700;padding:0;margin-bottom:8px}
 .verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.verdict input{position:absolute;opacity:0}
+.seg{display:flex}.seg span{padding:0 16px;display:grid;place-items:center;min-height:44px;background:rgb(238 240 230/.72);cursor:pointer;border-radius:0}.seg label:first-child span{border-radius:3px 0 0 3px}.seg label:last-child span{border-radius:0 3px 3px 0}
+:is(.verdict,.seg) input{position:absolute;opacity:0}
 .verdict span{display:grid;place-items:center;background:rgb(238 240 230/.72);cursor:pointer}
-.verdict input:checked+span{background:var(--ink);color:var(--chalk)}.verdict input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+:is(.verdict,.seg) input:checked+span{background:var(--ink);color:var(--chalk)}:is(.verdict,.seg) input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
 #fix{display:grid;gap:6px}textarea{width:100%;font:16px/1.4 inherit;font-family:inherit;padding:10px;border:0;border-radius:3px;background:var(--chalk);color:var(--ink);resize:vertical}
 #saved{margin:0;min-height:1.5em;color:var(--soft)}
 nav{grid-column:1/3;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -48,6 +49,8 @@ nav .go{margin-left:auto}
 #log dd{margin:0;text-align:right;font:600 17px/1.4 "Saira Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
 #ammo{position:absolute;right:32px;bottom:60px;display:grid;justify-items:end;line-height:1.2}
 #rounds{font:600 60px/1 "Saira Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#mode{display:flex;gap:6px;align-items:center;margin-top:8px}#mode i{font-style:normal;padding:3px 10px;border-radius:3px;background:rgb(0 0 0/.35);opacity:.75}#mode .on{background:#fff;color:#171a14;opacity:1;font-weight:700;text-shadow:none}
+kbd{font:600 14px/1 "Saira Semi Condensed",sans-serif;border:1.5px solid #fff;border-radius:3px;padding:3px 7px}
 #keys{position:absolute;left:32px;right:32px;bottom:20px;margin:0;font-size:14px}
 #back{position:absolute;right:32px;top:24px}
 #pause{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;background:rgb(10 12 8/.45)}

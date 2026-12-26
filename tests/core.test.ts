@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { M4A1 } from '../src/data/weapons';
 import { at, zeroAngle } from '../src/core/ballistics';
 import { Weapon } from '../src/core/weapon';
+import { RECOIL } from '../src/data/weapons';
+import { climb, freeRecoil, RecoilSpring } from '../src/core/recoil';
 const run = (w: Weapon, s: number, fps = 60) => { const e: string[] = []; for (let i = 0; i < Math.round(s * fps); i++) e.push(...w.update(1 / fps)); return e; };
 const fires = (e: string[]) => e.filter(x => x === 'fire').length;
 
@@ -35,4 +37,16 @@ test('換彈中不能射擊，備彈用盡不能換彈', () => {
   const w = new Weapon(M4A1, 5); w.trigger(true); run(w, .1); w.trigger(false);
   w.startReload(); w.trigger(true); expect(fires(run(w, 1))).toBe(0);
   w.reserve = 0; w.trigger(false); run(w, 3); w.mag = 3; expect(w.startReload()).toEqual([]);
+});
+test('後座能量依性能區分，順序符合現實', () => {
+  const e = (n: string) => freeRecoil(RECOIL[n]).energy;
+  expect(e('M4A1')).toBeGreaterThan(4); expect(e('M4A1')).toBeLessThan(7);
+  const order = ['MP5A3', 'M4A1', 'AKM', 'Desert Eagle', 'Remington 870', 'M82A1'];
+  for (let i = 1; i < order.length; i++) expect(e(order[i])).toBeGreaterThan(e(order[i - 1]));
+  expect(e('M249')).toBeLessThan(e('M4A1'));
+});
+test('連射累積上揚，停火後回正，且不受幀率影響', () => {
+  expect(climb(M4A1, 5)).toBeGreaterThan(climb(M4A1, 1) * 1.3);
+  const peak = (fps: number) => { const r = new RecoilSpring(M4A1); r.shot(1, .5); let m = 0; for (let i = 0; i < fps * 2; i++) { r.update(1 / fps); m = Math.max(m, r.y); } expect(Math.abs(r.y)).toBeLessThan(1e-4); return m; };
+  expect(peak(30) / peak(144)).toBeGreaterThan(.93);
 });

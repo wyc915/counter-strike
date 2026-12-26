@@ -39,6 +39,10 @@
   <nav>
     <label class="slide" for="explode">拆解<input id="explode" type="range" min="0" max="100" value="0"></label>
     <button id="optic" type="button" aria-pressed="true">紅點瞄準鏡</button>
+    <div class="seg" role="radiogroup" aria-label="射擊模式">
+      <label><input type="radio" name="mode" value="semi" checked><span>單發</span></label>
+      <label><input type="radio" name="mode" value="auto"><span>全自動</span></label>
+    </div>
     <button id="stock" type="button" aria-pressed="false">收合槍托</button>
     <button id="cycle" type="button">拉動槍機</button>
     <button id="enter" type="button" class="go">進入試射場</button>
@@ -49,8 +53,8 @@
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="hit"></div>
   <dl id="log" hidden></dl>
-  <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="mode"></span></div>
-  <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換射擊模式　T 切換瞄具　Shift 屏息　WASD 移動</p>
+  <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="state"></span><span id="mode"><kbd>B</kbd><i id="hud-semi">單發</i><i id="hud-auto">全自動</i></span></div>
+  <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換單發／全自動　T 切換瞄具　Shift 屏息　WASD 移動</p>
   <button id="back" type="button">回展示間</button>
   <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><p>按 Esc 放開滑鼠</p></div>
 </section>

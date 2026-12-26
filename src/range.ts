@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { step, zeroAngle } from './core/ballistics';
+import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
 import { Weapon } from './core/weapon';
-import { M4A1 } from './data/weapons';
+import { M4A1, type FireMode } from './data/weapons';
 import { cartridge, type GunModel } from './weapons/m4a1';
 import { sfx } from './audio';
 
@@ -16,13 +17,13 @@ export class Range {
   readonly world = new THREE.Scene(); readonly viewScene = new THREE.Scene();
   readonly cam = new THREE.PerspectiveCamera(70, 1, .1, 4000); readonly viewCam = new THREE.PerspectiveCamera(55, 1, .01, 10);
   private weapon = new Weapon(S); private rig = new THREE.Group(); private sway = new THREE.Group();
-  private yaw = 0; private pitch = 0; private kick = new THREE.Vector2(); private kickV = new THREE.Vector2(); private back = 0; private roll = 0;
+  private yaw = 0; private pitch = 0; private kick = new RecoilSpring(S); private back = 0; private roll = 0;
   private ads = 0; private keys = new Set<string>(); private aim = false; private bullets: Bullet[] = []; private targets: Target[] = [];
   private zero = zeroAngle(S.zero, S.sightHeight, S.muzzleVelocity, S.bcG7);
-  private recoil = (S.bulletMass * S.muzzleVelocity + S.powderMass * 1200) / S.weight; // 自由後座速度 m/s
+  private recoil = freeRecoil(S).velocity; // m/s，決定槍身後退量
   private boltT = 9; private flash: THREE.Mesh; private flashT = 0; private light = new THREE.PointLight(0xffb066, 0, 12); private wlight = new THREE.PointLight(0xffb066, 0, 25);
   private puffs: { m: THREE.Mesh; t: number; v: number }[] = []; private shells: { g: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = [];
-  private marks: THREE.Mesh[] = []; private markI = 0; private puffI = 0; private shellI = 0; private time = 0; private look = new THREE.Vector2(); private heat = 0; private wasOptic = true;
+  private marks: THREE.Mesh[] = []; private markI = 0; private puffI = 0; private shellI = 0; private time = 0; private look = new THREE.Vector2(); private wasOptic = true;
   active = false; locked = false;
 
   constructor(private gun: GunModel, r: THREE.WebGLRenderer) {
@@ -51,8 +52,10 @@ export class Range {
     addEventListener('mouseup', e => { if (e.button === 0) this.weapon.trigger(false); if (e.button === 2) this.aim = false; });
     addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
   }
-  enter() { this.active = true; this.weapon = new Weapon(S); this.wasOptic = this.gun.pose.optic; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0 }); this.hud(); }
-  exit() { this.active = false; this.locked = false; this.aim = false; this.weapon.trigger(false); this.gun.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, mode: 1, magVisible: true, rounds: 2, charge: 0, optic: this.wasOptic }); }
+  /** 展示間與試射場共用的射擊模式 */
+  get mode() { return this.weapon.mode; }
+  enter(mode: FireMode) { this.active = true; this.weapon = new Weapon(S); this.weapon.mode = mode; this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0 }); this.hud(); }
+  exit() { this.active = false; this.locked = false; this.aim = false; this.weapon.trigger(false); this.gun.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, magVisible: true, rounds: 2, charge: 0, optic: this.wasOptic }); }
 
   private buildWorld(r: THREE.WebGLRenderer) {
     const w = this.world, sunDir = new THREE.Vector3(-.55, .42, .5).normalize();
@@ -91,13 +94,12 @@ export class Range {
   private on(evs: string[]) { for (const e of evs) { if (e === 'fire') this.fire(); if (e === 'dry') sfx.click(0, 2600, .35); if (e === 'boltLock') sfx.click(.05, 1800, .4); if (e === 'mode') sfx.click(0, 4200, .35);
       if (e === 'reloadStart') { const r = this.weapon.reload!; sfx.click(r.dur * .16, 2400); sfx.slide(r.dur * .18); sfx.slide(r.dur * .5); sfx.clack(r.dur * .62); if (r.empty) sfx.clack(r.dur * .86); } } if (evs.length) this.hud(); }
   private fire() {
-    const hip = 1 - this.ads, still = this.keys.has('ShiftLeft') ? .4 : 1;
-    const spread = S.moa / 60 / 2 * D2R + hip * .018 * (1 + this.heat * .6), a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * spread;
+    const hip = 1 - this.ads, still = this.keys.has('ShiftLeft') ? .8 : 1;
+    const spread = S.moa / 60 / 2 * D2R + hip * .018 * (1 + this.kick.heat * .6), a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * spread;
     const dir = new THREE.Vector3(Math.cos(a) * q, Math.sin(a) * q + this.zero, -1).normalize().applyQuaternion(this.cam.quaternion);
     const from = new THREE.Vector3(0, -S.sightHeight, -.6).applyQuaternion(this.cam.quaternion).add(this.cam.position);
     this.bullets.push({ p: from, v: dir.multiplyScalar(S.muzzleVelocity), t: 0, o: this.cam.position.clone() });
-    const k = this.recoil * D2R * (hip ? .55 : .42) * still;
-    this.kickV.y += k * 15 * (1 + this.heat * .25); this.kickV.x += (Math.random() - .42) * k * 11; this.back = Math.min(this.back + .013 * this.recoil, .045); this.roll += (Math.random() - .5) * .035; this.heat = Math.min(this.heat + .16, 1);
+    this.kick.shot((ADS_CONTROL + hip * .25) * still, Math.random()); this.back = Math.min(this.back + .013 * this.recoil, .045); this.roll += (Math.random() - .5) * .035;
     this.boltT = 0; this.gun.pose.cover = 1; this.flashT = .035; (this.flash.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 6; this.flash.scale.setScalar(.6 + Math.random() * .5);
     sfx.shot(); sfx.casing();
     const s = this.shells[this.shellI++ % this.shells.length]; this.gun.port.getWorldPosition(s.g.position); s.g.quaternion.copy(this.cam.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)); s.g.visible = true; s.t = 0;
@@ -120,7 +122,7 @@ export class Range {
     const rows = [['命中距離', `${t.d} m`], ['飛行時間', `${b.t.toFixed(3)} s`], ['存速', `${Math.round(v)} m/s`], ['動能', `${Math.round(.5 * S.bulletMass * v * v)} J`]];
     $('log').replaceChildren(...rows.flatMap(([a, c]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = c; return [d, e]; })); $('log').hidden = false;
   }
-  private hud() { const w = this.weapon; $('rounds').textContent = w.chambered && w.mag === S.magSize ? `${w.mag}+1` : String(w.rounds); $('reserve').textContent = `備彈 ${w.reserve}`; $('mode').textContent = w.reload ? '換彈中' : { safe: '保險', semi: '單發', auto: '全自動' }[w.mode]; }
+  private hud() { const w = this.weapon; $('rounds').textContent = w.chambered && w.mag === S.magSize ? `${w.mag}+1` : String(w.rounds); $('reserve').textContent = `備彈 ${w.reserve}`; $('state').textContent = w.reload ? '換彈中' : ''; for (const m of ['semi', 'auto']) $(`hud-${m}`).classList.toggle('on', w.mode === m); }
 
   update(dt: number) {
     this.time += dt; const g = this.gun, pose = g.pose, w = this.weapon;
@@ -128,7 +130,7 @@ export class Range {
     if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); this.cam.position.x = clamp(this.cam.position.x + (s * c - f * n) * sp, -4.5, 4.5); this.cam.position.z = clamp(this.cam.position.z + (-s * n - f * c) * sp, -1.7, 3); }
     this.ads = clamp(this.ads + (this.aim && !w.reload ? 1 : -1) * dt / .22, 0, 1); const a = smooth(this.ads, 0, 1);
     // 後座：彈簧回復
-    this.kickV.addScaledVector(this.kick, -110 * dt).multiplyScalar(Math.exp(-13 * dt)); this.kick.addScaledVector(this.kickV, dt); this.heat = Math.max(0, this.heat - dt * 1.3); this.back = damp(this.back, 0, 13, dt); this.roll = damp(this.roll, 0, 9, dt);
+    this.kick.update(dt); this.back = damp(this.back, 0, 13, dt); this.roll = damp(this.roll, 0, 9, dt);
     const hold = k.has('ShiftLeft') ? .15 : 1, br = .0011 * hold;
     this.cam.rotation.set(this.pitch + this.kick.y + Math.sin(this.time * 1.5) * br, this.yaw + this.kick.x + Math.cos(this.time * .9) * br * .8, 0);
     this.cam.position.y = EYE + Math.sin(this.time * 9) * .012 * mv; this.cam.fov = 70 - a * 24; this.cam.updateProjectionMatrix(); this.viewCam.fov = 52 - a * 14; this.viewCam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
@@ -150,7 +152,7 @@ export class Range {
     for (const p of this.puffs) { p.t += dt; if (p.t > .9) { p.m.visible = false; continue; } p.m.quaternion.copy(this.cam.quaternion); p.m.position.y += p.v * dt * (1 - p.t); p.m.scale.setScalar(p.m.userData.s * (1 + p.t * 2.2)); (p.m.material as THREE.ShaderMaterial).uniforms.a.value = .7 * (1 - p.t / .9); }
     for (const c of this.shells) { if (!c.g.visible) continue; c.t += dt; if (c.t > 20) { c.g.visible = false; continue; } if (c.v.lengthSq() < .001) continue; c.v.y -= 9.81 * dt; c.g.position.addScaledVector(c.v, dt); const ang = c.w.length() * dt; c.g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(c.w.clone().normalize(), ang));
       if (c.g.position.y < .065) { c.g.position.y = .065; c.v.y *= -.32; c.v.x *= .5; c.v.z *= .5; c.w.multiplyScalar(.4); if (Math.abs(c.v.y) < .35) { c.v.set(0, 0, 0); c.g.rotation.set(0, Math.random() * 6, 0); } } }
-    $('cross').style.opacity = String(1 - smooth(this.ads, .1, .5)); $('cross').style.setProperty('--g', `${14 + this.heat * 12 + mv * 5}px`);
+    $('cross').style.opacity = String(1 - smooth(this.ads, .1, .5)); $('cross').style.setProperty('--g', `${14 + this.kick.heat * 12 + mv * 5}px`);
   }
   render(r: THREE.WebGLRenderer) { r.autoClear = false; r.clear(); r.render(this.world, this.cam); r.clearDepth(); r.render(this.viewScene, this.viewCam); r.autoClear = true; }
   resize(a: number) { this.cam.aspect = this.viewCam.aspect = a; this.cam.updateProjectionMatrix(); this.viewCam.updateProjectionMatrix(); }
