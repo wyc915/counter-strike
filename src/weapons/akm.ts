@@ -6,9 +6,9 @@ import { assemble, holed, mark, newPose, Part, round762, type Gun, type PartInfo
 
 /** AKM：原點在機匣前緣的槍管軸線。槍管 415 mm、全長 880 mm、瞄準基線 378 mm。 */
 const INFO: Record<string, PartInfo> = {
-  barrel: { name: '槍管與斜切式防跳器', note: '415 mm，斜切口把槍口往左下壓', explode: [205, 0, 0] },
+  barrel: { name: '槍管與斜切式防跳器', note: '415 mm，斜切口朝右上，把槍口往左下壓', explode: [205, 0, 0] },
   frontSight: { name: '準星座', note: '準星有弧形護翼', explode: [205, 72, 0] },
-  gasBlock: { name: '導氣座與通條', note: '長行程活塞導氣', explode: [205, -58, 0] },
+  gasBlock: { name: '導氣座與通條', note: '長行程活塞導氣，洩氣孔環狀排列', explode: [205, -58, 0] },
   gasTube: { name: '導氣管與上護木', note: '樺木層板', explode: [95, 98, 0] },
   handguard: { name: '下護木', note: '樺木層板，兩側有握持隆起', explode: [95, -58, 0] },
   rearSight: { name: '表尺照門', note: 'U 形缺口，刻度 100–1000 m', explode: [15, 72, 0] },
@@ -29,9 +29,10 @@ export function buildAKM(): Gun {
 
   // ── 槍管與防跳器 ──
   const barrel = cut(lathe([[-36, 11], [44, 11], [46, 8.8], [200, 8.4], [236, 7.5], [340, 7.4], [372, 7.4], [380, 7]], 44), rod(340, 420, 3.95, .1, 20));
-  let brake = lathe([[366, 9.6], [367.5, 11.2], [396, 11.2], [398, 11]], 44);
+  let brake = lathe([[366, 9.6], [367.5, 11.2], [400, 11.2], [402, 11]], 44);
   brake = cut(brake, rod(378, 420, 6.6, .2, 28));
-  brake = cut(brake, move(rot(box(-2, 60, -40, 40, -40, 40, .1), 'z', -.62), 389, 3, 0)); // 上方較短的斜切口
+  brake = cut(brake, move(rot(box(-2, 60, -40, 40, -40, 40, .1), 'z', -.62), 392.8, 3, 0));
+  brake = rot(brake, 'x', .45); // 斜切口朝右上，約一點鐘方向
   G.barrel = part().add('steel', barrel, brake, ...[0, 1, 2, 3].map(i => rot(box(366, 371, 10.4, 11.8, -1.3, 1.3, .3), 'x', i * P / 2 + .4))).add('dark', rod(355, 379, 3.95, .1, 16)).done();
 
   // ── 準星座 ──
@@ -42,14 +43,15 @@ export function buildAKM(): Gun {
 
   // ── 導氣座、通條、刺刀座 ──
   const gb = plate(poly([[200, -10], [198, 14, 3], [198, 33, 3], [214, 33, 4], [226, 24, 5], [234, 9, 4], [234, -10, 2]]), 17, 1.8, 0, 3);
-  G.gasBlock = part().add('steel', gb, rod(202, 234, 11.4, .8, 40), plate(poly([[206, -8], [207, -21, 2], [217, -21, 2], [219, -8]]), 9, .8),
+  // AKM 的洩氣孔在導氣座前段環狀排列；AK-47 才是排在導氣管側面
+  const ports = [0, 1, 2, 3].map(i => move(rot(rot(rod(-20, 20, 2, .1, 16), 'z', P / 2), 'x', (i + .5) * P / 4), 203, 23, 0));
+  const collar = cut(move(rod(195, 211, 11, 1, 40), 0, 23, 0), ...ports);
+  G.gasBlock = part().add('steel', gb, collar, rod(202, 234, 11.4, .8, 40), plate(poly([[206, -8], [207, -21, 2], [217, -21, 2], [219, -8]]), 9, .8),
     move(rot(clean(new THREE.TorusGeometry(8, 1.5, 10, 28)), 'x', .25), 212, -20, -9), pin(207, -8.8, 1.5, -9.4, 9.4, .3), pin(228, -8.8, 1.5, -9.4, 9.4, .3))
     .add('bolt', move(rod(30, 384, 2.6, .5, 18), 0, -13.6, 0), move(rod(380, 389, 3.3, .6, 18), 0, -13.6, 0)).done();
 
   // ── 導氣管與上護木 ──
-  let tube = move(rod(38, 200, 8.6, .5, 36), 0, 23, 0);
-  const vents: Geo[] = []; for (const s of [1, -1]) for (let i = 0; i < 2; i++) vents.push(plate(slot(180 + i * 9, 23, 4.6, 7), 9, 0, s * 9));
-  tube = cut(tube, ...vents);
+  const tube = move(rod(38, 200, 8.6, .5, 36), 0, 23, 0);
   const upper = alongX(poly([[-17.5, 9.5, 1.5], [-18.6, 20, 7], [-13, 35, 10], [0, 38.5, 12], [13, 35, 10], [18.6, 20, 7], [17.5, 9.5, 1.5]]), 48, 166, 3, 4, 12);
   G.gasTube = part().add('steel', tube, alongX(poly([[-17, 10, 2], [-17.4, 21, 7], [-12, 34, 9], [12, 34, 9], [17.4, 21, 7], [17, 10, 2]]), 165, 173, .8, 2, 10), alongX(poly([[-16, 10, 2], [-16, 21, 7], [-11, 33, 9], [11, 33, 9], [16, 21, 7], [16, 10, 2]]), 42, 49, .8, 2, 10)).add('wood', upper).done();
 
