@@ -51,6 +51,10 @@ export class Arms {
       const si = sleeve.attributes.skinIndex, sw = sleeve.attributes.skinWeight, own = (i: number) => { let a = 0; for (let k = 0; k < 4; k++) if (armOf[si.getComponent(i, k)] >= 0) a += sw.getComponent(i, k); return a > .6; }, x = sleeve.index!, out: number[] = [];
       for (let i = 0; i < x.count; i += 3) { const t = [x.getX(i), x.getX(i + 1), x.getX(i + 2)]; if (t.every(own)) out.push(...t); } sleeve.setIndex(out);
     }
+    { // 手套同樣只留手臂骨帶動的部分（垂手時臀側也落在同一段範圍）
+      const si = glove.attributes.skinIndex, sw = glove.attributes.skinWeight, own = (i: number) => { let a = 0; for (let k = 0; k < 4; k++) if (armOf[si.getComponent(i, k)] >= 0) a += sw.getComponent(i, k); return a > .5; }, x = glove.index!, out: number[] = [];
+      for (let i = 0; i < x.count; i += 3) { const t = [x.getX(i), x.getX(i + 1), x.getX(i + 2)]; if (t.every(own)) out.push(...t); } glove.setIndex(out);
+    }
     for (const g of [glove, sleeve]) { const si = g.attributes.skinIndex, p = g.attributes.position; for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (armOf[si.getComponent(i, k)] < 0) si.setComponent(i, k, boneId(p.getX(i) > 0 ? 'armL' : 'armR')); }
     for (const [g, m] of [[glove, gm], [sleeve, sm]] as const) { const k = new THREE.SkinnedMesh(g, m); k.bind(this.rig.sk, new THREE.Matrix4()); k.frustumCulled = false; k.castShadow = k.receiveShadow = true; this.root.add(k); }
     const rs = (s: Side) => { const h = A.at(`hand${s}`), m = A.at(`f31${s}`).sub(h), d = m.clone().normalize(), side = A.at(`f51${s}`).sub(A.at(`f21${s}`)), n = side.clone().cross(d).normalize(); const curl = A.end(`f33${s}`).sub(A.at(`f31${s}`)); if (n.dot(curl.clone().addScaledVector(d, -curl.dot(d))) < 0) n.negate(); return { d, n, ax: d.clone().cross(n), palm: d.clone().multiplyScalar(.072) }; };

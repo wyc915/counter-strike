@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ground } from '../core/city';
-import type { Acid, Pickup } from '../core/sim';
+import type { Pickup } from '../core/sim';
 import { POOL } from './creatures';
 
 /** 彈孔與血跡：固定數量循環使用 */
@@ -17,12 +17,11 @@ export class Decals {
   splat(x: number, z: number, size: number) { const o = this.o; o.position.set(x, ground(x, z) + .008 + Math.random() * .004, z); o.rotation.set(0, Math.random() * 6.28, 0); o.scale.set(size, 1, size * (.5 + Math.random() * .7)); o.updateMatrix(); this.blood.setMatrixAt(this.j++ % this.blood.count, o.matrix); this.blood.instanceMatrix.needsUpdate = true; }
 }
 
-/** 地上的補給、掉落的槍與酸液 */
+/** 地上的補給、掉落的槍 */
 export class Items {
-  readonly root = new THREE.Group(); private shown = new Map<number, THREE.Group>(); private acid = new Map<number, THREE.Group>(); private t = 0;
+  readonly root = new THREE.Group(); private shown = new Map<number, THREE.Group>(); private t = 0;
   private std = (color: number, rough = .7, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
   private ringG = new THREE.RingGeometry(.34, .40, 40).rotateX(-Math.PI / 2); private rings = Object.fromEntries(Object.entries({ ammo: 0xffd27a, med: 0xf4f4ec, gun: 0xff8a3c }).map(([k, c]) => [k, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .55, depthWrite: false })])) as Record<Pickup['kind'], THREE.MeshBasicMaterial>;
-  private goo = new THREE.MeshStandardMaterial({ color: 0x8fa81a, roughness: .12, emissive: 0x54700a, emissiveIntensity: .9, transparent: true, opacity: .88, polygonOffset: true, polygonOffsetFactor: -3 });
   private ammoBox: THREE.Group; private medBox: THREE.Group;
   constructor(private guns: (id: string) => THREE.Object3D | undefined) {
     const box = (g: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
@@ -31,15 +30,11 @@ export class Items {
     const lb = new THREE.Mesh(new THREE.PlaneGeometry(.24, .1), label(240, 100, '#41462b', q => { q.fillStyle = '#d9c668'; q.font = '700 34px Arial'; q.fillText('AMMO', 14, 44); q.font = '600 20px Arial'; q.fillText('200 CARTRIDGES', 14, 78); })); lb.position.set(0, .09, .0765); a.add(lb);
     const m = this.medBox = new THREE.Group(), wh = this.std(0xc9c6ba, .55); box(m, .30, .12, .22, 0, .06, 0, wh); box(m, .29, .012, .21, 0, .126, 0, this.std(0x8f8d84)); box(m, .1, .014, .02, 0, .075, .125, st); const cr = new THREE.Mesh(new THREE.PlaneGeometry(.26, .18).rotateX(-Math.PI / 2), label(260, 180, '#c9c6ba', q => { q.fillStyle = '#2f8a4c'; q.fillRect(108, 36, 44, 108); q.fillRect(76, 68, 108, 44); })); cr.position.y = .1335; m.add(cr);
   }
-  clear() { this.root.clear(); this.shown.clear(); this.acid.clear(); }
-  update(dt: number, list: Pickup[], acids: Acid[]) {
+  clear() { this.root.clear(); this.shown.clear(); }
+  update(dt: number, list: Pickup[]) {
     this.t += dt; const seen = new Set<number>(); for (const m of Object.values(this.rings)) m.opacity = .38 + .22 * Math.sin(this.t * 3);
     for (const p of list) { seen.add(p.id); if (this.shown.has(p.id)) continue; const g = new THREE.Group(), r = new THREE.Mesh(this.ringG, this.rings[p.kind]); r.position.y = .015; if (p.kind === 'gun') r.scale.setScalar(1.5); g.add(r); g.position.set(p.x, ground(p.x, p.z), p.z); g.rotation.y = p.id * 2.4;
       if (p.kind === 'gun') { const q = this.guns(p.gun!); if (q) { const w = new THREE.Group(), c = q.clone(); w.add(c); w.rotation.x = -Math.PI / 2; const b = new THREE.Box3().setFromObject(w), k = b.getCenter(new THREE.Vector3()); w.position.set(-k.x, -b.min.y + .012, -k.z); g.add(w); } } else g.add((p.kind === 'ammo' ? this.ammoBox : this.medBox).clone()); this.root.add(g); this.shown.set(p.id, g); }
     for (const [id, g] of this.shown) if (!seen.has(id)) { g.removeFromParent(); this.shown.delete(id); }
-    const live = new Set<number>(); for (const a of acids) { live.add(a.id); let g = this.acid.get(a.id); if (!g) { g = new THREE.Group(); for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(BLOB, this.goo); s.scale.setScalar(i ? .05 + (i % 3) * .02 : .11); s.position.set(i ? Math.cos(i * 2.4) * .13 : 0, i ? Math.sin(i * 1.7) * .1 : 0, i ? Math.sin(i * 2.4) * .13 : 0); g.add(s); } const d = new THREE.Mesh(POOL, this.goo); d.name = 'pool'; g.add(d); this.root.add(g); this.acid.set(a.id, g); }
-      const pool = a.pool > 0; g.children.forEach(c => { c.visible = (c.name === 'pool') === pool; }); g.position.set(a.x, pool ? ground(a.x, a.z) + .014 : a.y, a.z); if (pool) g.scale.setScalar(1.55 * Math.min(1, (5.15 - a.pool) * 4, a.pool * .8 + .1)); else { g.scale.setScalar(1); g.rotation.set(this.t * 5, this.t * 3, 0); } }
-    for (const [id, g] of this.acid) if (!live.has(id)) { g.removeFromParent(); this.acid.delete(id); }
   }
 }
-const BLOB = new THREE.IcosahedronGeometry(1, 2);

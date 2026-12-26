@@ -75,6 +75,8 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 #sect{grid-column:1/3;align-self:end}
 #play{position:fixed;inset:0;color:#fff;pointer-events:none;text-shadow:0 1px 3px rgb(0 0 0/.75);z-index:1}#play p{margin:0}#play:before{content:"";position:absolute;inset:0 0 auto;height:110px;background:linear-gradient(rgb(0 0 0/.38),transparent)}
 #blood{position:absolute;inset:0;opacity:0;background:radial-gradient(75% 75% at 50% 50%,transparent 45%,rgb(120 6 0/.82) 100%)}
+#bile{position:absolute;inset:0;opacity:0;background:radial-gradient(80% 80% at 50% 45%,transparent 48%,rgb(74 72 8/.6) 100%)}
+#spatter{position:absolute;inset:0;overflow:hidden}#spatter canvas{position:absolute;will-change:transform,opacity}
 #wounds{position:absolute;left:50%;top:50%}#wounds i{position:absolute;width:0;height:0}#wounds i:before{content:"";position:absolute;left:-60px;top:-190px;width:120px;height:26px;border-top:9px solid #e0301c;border-radius:50%}
 #compass{position:absolute;left:50%;top:22px;width:400px;height:62px;margin-left:-200px;overflow:hidden}#dirs span{position:absolute;left:50%;top:0;font-size:15px;font-weight:500;white-space:nowrap}
 #exit-mark{position:absolute;left:50%;top:24px;margin-left:-7px;border:7px solid transparent;border-bottom:10px solid #6fe08a;border-top:0}#exit-mark[data-side=l]{border:7px solid transparent;border-right:11px solid #6fe08a;border-left:0}#exit-mark[data-side=r]{border:7px solid transparent;border-left:11px solid #6fe08a;border-right:0}
