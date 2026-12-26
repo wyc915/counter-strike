@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { GLOCK17, M4A1 } from '../src/data/weapons';
+import { AKM, GLOCK17, M4A1 } from '../src/data/weapons';
 import { at, zeroAngle } from '../src/core/ballistics';
 import { Weapon } from '../src/core/weapon';
 import { RECOIL } from '../src/data/weapons';
@@ -54,4 +54,9 @@ test('Glock 17：只有單發，17+1 發，50 m 存速合理', () => {
   const w = new Weapon(GLOCK17); w.trigger(true); expect(fires(run(w, 1))).toBe(1); w.cycleMode(); expect(w.mode).toBe('semi');
   const v = at(50, GLOCK17.muzzleVelocity, GLOCK17.bcG7).speed; expect(v).toBeGreaterThan(325); expect(v).toBeLessThan(355);
   expect(new Weapon(GLOCK17).rounds).toBe(18);
+});
+test('AKM：600 rpm，比 M4A1 上揚大、存速低', () => {
+  const w = new Weapon(AKM); w.mode = 'auto'; w.trigger(true); const n = fires(run(w, .95)); expect(n).toBe(10);
+  expect(climb(AKM, 1)).toBeGreaterThan(climb(M4A1, 1) * 1.3); expect(climb(AKM, 5)).toBeGreaterThan(climb(M4A1, 5));
+  const v = at(300, AKM.muzzleVelocity, AKM.bcG7).speed; expect(v).toBeGreaterThan(410); expect(v).toBeLessThan(490);
 });

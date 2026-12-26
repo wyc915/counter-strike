@@ -10,7 +10,7 @@ const D2R = Math.PI / 180, STEP = 1 / 240;
 /** 視角後座：每發給一個衝量，再由射手把槍壓回。連射時來不及回正，會逐發累積。 */
 export class RecoilSpring {
   x = 0; y = 0; heat = 0; private vx = 0; private vy = 0; private rest = 0; private readonly unit: number;
-  constructor(spec: RecoilInput) { this.unit = freeRecoil(spec).velocity * D2R * (spec.stocked ? 1 : 1.6); } // 無槍托，槍口上揚較大
+  constructor(spec: RecoilInput) { this.unit = freeRecoil(spec).velocity * D2R * spec.lift; }
   /** control：1 為一般腰射，越小控槍越穩；rnd 為 0..1 亂數 */
   shot(control: number, rnd: number) {
     const k = this.unit * control; this.vy += k * 9 * (1 + this.heat * .5); this.vx += (rnd - .42) * k * 7; this.heat = Math.min(this.heat + .16, 1);

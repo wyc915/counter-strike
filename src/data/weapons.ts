@@ -8,6 +8,7 @@ export interface RecoilInput {
   gasFactor: number;           // 氣體速度／初速：步槍 1.75、手槍 1.5、霰彈槍 1.25
   brake: number;               // 制退器與緩衝機構吸收的能量比例（估計）
   stocked: boolean;            // 是否有槍托抵肩
+  lift: number;                // 上揚倍率（估計）：直托步槍為 1，後座線越高於抵肩點或握點越大
 }
 export interface WeaponSpec extends RecoilInput {
   id: string; name: string; caliber: string; intro: string;
@@ -15,6 +16,7 @@ export interface WeaponSpec extends RecoilInput {
   magSize: number; rpm: number; modes: FireMode[];
   bcG7: number;                // lb/in²
   effectiveRange: number;      // m（點目標）
+  holdOpen: boolean;           // 打空後槍機是否停在後方
   casing: number;              // mm，彈殼長
   length: [number, number];    // mm，托收／托伸；固定長度則兩值相同
   barrel: number;              // mm
@@ -28,7 +30,7 @@ export const M4A1: WeaponSpec = {
   id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，遊戲中由菁英怪掉落', cyclic: '700–950 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 884, bulletMass: 0.00402, powderMass: 0.0017, bcG7: 0.151,
-  gasFactor: 1.75, brake: 0, stocked: true,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: true,
   effectiveRange: 500, weight: 3.5, casing: 45, length: [757, 838], barrel: 368,
   sightHeight: 0.066, zero: 300, moa: 3,
   reloadTactical: 2.2, reloadEmpty: 2.8,
@@ -39,20 +41,30 @@ export const GLOCK17: WeaponSpec = {
   id: 'glock17', name: 'Glock 17', caliber: '9×19 mm FMJ', intro: '每位玩家的初始手槍', cyclic: '半自動',
   magSize: 17, rpm: 600, modes: ['semi'],
   muzzleVelocity: 375, bulletMass: .008, powderMass: .0004, bcG7: .11,
-  gasFactor: 1.5, brake: 0, stocked: false,
+  gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true,
   effectiveRange: 50, weight: .905, casing: 19, length: [186, 186], barrel: 114,
   sightHeight: .0157, zero: 25, moa: 8,
   reloadTactical: 1.7, reloadEmpty: 2.1,
 };
-const r = (bullet: number, powder: number, muzzleVelocity: number, weight: number, gasFactor: number, stocked = true, brake = 0): RecoilInput =>
-  ({ bulletMass: bullet / 1000, powderMass: powder / 1000, muzzleVelocity, weight, gasFactor, stocked, brake });
+/** 7.62×39 M43（57-N-231）。槍托低於槍管軸線，上揚比直托的 M4A1 明顯；打空後槍機不會掛機。 */
+export const AKM: WeaponSpec = {
+  id: 'akm', name: 'AKM', caliber: '7.62×39 mm M43', intro: '蘇聯制式突擊步槍，遊戲中由菁英怪掉落', cyclic: '約 600 發/分',
+  magSize: 30, rpm: 600, modes: ['semi', 'auto'],
+  muzzleVelocity: 715, bulletMass: .0079, powderMass: .0016, bcG7: .14,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: 1.35, holdOpen: false,
+  effectiveRange: 350, weight: 3.9, casing: 39, length: [880, 880], barrel: 415,
+  sightHeight: .047, zero: 200, moa: 4,
+  reloadTactical: 2.5, reloadEmpty: 3.4,
+};
+const r = (bullet: number, powder: number, muzzleVelocity: number, weight: number, gasFactor: number, stocked = true, brake = 0, lift = stocked ? 1 : 1.6): RecoilInput =>
+  ({ bulletMass: bullet / 1000, powderMass: powder / 1000, muzzleVelocity, weight, gasFactor, stocked, brake, lift });
 /** 全部槍枝的後座參數（彈頭 g、裝藥 g、初速、滿彈重）。其餘規格在各槍建模時補上。 */
 export const RECOIL: Record<string, RecoilInput> = {
   'Glock 17': GLOCK17,
   'Desert Eagle': r(19.4, 2, 470, 2.2, 1.5, false),
   'MP5A3': r(8, .4, 400, 3.1, 1.5),
   'Remington 870': r(35, 2, 400, 3.6, 1.25),
-  'AKM': r(7.9, 1.6, 715, 3.9, 1.75),
+  'AKM': AKM,
   'M4A1': M4A1,
   'M249': r(4.02, 1.7, 915, 10, 1.75),
   'M82A1': r(42.8, 15, 853, 14, 1.75, true, .65),

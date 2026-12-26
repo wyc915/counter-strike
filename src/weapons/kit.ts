@@ -54,6 +54,13 @@ export function round9(mats: GunMats, live = true) {
   if (live) p.add('copper', lathe([[18.5, 4.51], [21, 4.51], [24, 4.15], [26.8, 3.15], [28.8, 1.7], [29.7, .6]], 24));
   return p.done();
 }
+/** 7.62×39 彈藥，全長 56 mm，漆鋼彈殼 */
+export function round762(mats: GunMats, live = true) {
+  const p = new Part(mats);
+  p.add('lacquer', lathe([[0, 5.2], [.4, 5.67], [1.4, 5.67], [1.7, 4.8], [2.8, 4.8], [3.6, 5.62], [30.5, 5.05], [33.6, 4.32], [38.7, 4.3]], 24));
+  if (live) p.add('copper', lathe([[38, 3.96], [42, 3.96], [46, 3.55], [50, 2.75], [54, 1.6], [56, .7]], 24));
+  return p.done();
+}
 /** 雷雕文字，貼在槍身側面。 */
 export function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30) {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
