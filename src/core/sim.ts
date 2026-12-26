@@ -1,0 +1,95 @@
+import { DIFFICULTY, ELITE_DROPS, BOSS_DROPS, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
+import { HALF_X, HALF_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
+export type MState = 'idle' | 'chase' | 'attack' | 'dead';
+export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number }
+export interface Player { id: string; name: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; down: number; /** 被救援進度 */ help: number; use: boolean; gun: string; crouch: boolean; moving: number; safe: number; kills: number; gone: boolean }
+export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number }
+export interface Acid { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** >0 表示已落地成為酸池，為剩餘秒數 */ pool: number }
+export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up'; id: string } | { e: 'over'; won: boolean } | { e: 'boss'; x: number; z: number };
+export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5;
+
+export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number][]; p: Player[]; u: Pickup[]; a: Acid[] }
+/** 房主執行的世界：只吃玩家輸入與時間，輸出狀態與事件 */
+export class Sim {
+  readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
+  monsters: Monster[] = []; players = new Map<string, Player>(); pickups: Pickup[] = []; acids: Acid[] = []; events: SimEvent[] = [];
+  time = 0; phase: 'play' | 'won' | 'lost' = 'play'; hold = 0; private n = 1; private R: () => number; private fields = new Map<string, { f: Uint16Array<ArrayBuffer>; t: number }>(); private spawnT = 3; private bossId = -1;
+  constructor(readonly difficulty: Difficulty, readonly seed = Math.floor(Math.random() * 1e9), city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids)) {
+    this.city = city; this.solids = solids; this.nav = nav; const R = this.R = rng(seed), D = DIFFICULTY[difficulty]; this.spawn = city.spawns[Math.floor(R() * city.spawns.length)];
+    const far = city.exits.filter(e => Math.hypot(e.x - this.spawn.x, e.z - this.spawn.z) > 115); this.exit = far[Math.floor(R() * far.length)];
+    for (let i = 0; i < D.count; i++) { const p = this.free(28); this.add(this.roll(), p.x, p.z); }
+    for (let i = 0; i < D.elite; i++) { const p = this.free(45); this.add('brute', p.x, p.z); } const sx = -Math.sign(this.exit.x) * (Math.abs(this.exit.x) > 40 ? 9 : 0), sz = -Math.sign(this.exit.z) * (Math.abs(this.exit.x) > 40 ? 0 : 9), c = nav.snap(this.exit.x + sx, this.exit.z + sz); this.bossId = this.add('tyrant', c % nav.w + .5 - HALF_X, Math.floor(c / nav.w) + .5 - HALF_Z).id;
+    for (const l of city.loot) if (R() < .55) this.drop(R() < .78 ? 'ammo' : 'med', l.x, l.z);
+  }
+  join(id: string, name: string) { const k = this.players.size, p: Player = { id, name, x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: 'glock17', crouch: false, moving: 0, safe: 4, kills: 0, gone: false }; this.players.set(id, p); return p; }
+  leave(id: string) { this.players.delete(id); this.fields.delete(id); }
+  private alive() { return [...this.players.values()].filter(p => !p.down && !p.gone); }
+  private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; return this.R() < .62 ? 'runner' : 'spitter'; }
+  private free(away: number) { for (let i = 0; i < 400; i++) { const x = (this.R() * 2 - 1) * (HALF_X - 2), z = (this.R() * 2 - 1) * (HALF_Z - 2), c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) continue; if (Math.hypot(x - this.spawn.x, z - this.spawn.z) < away && !this.players.size) continue; if ([...this.players.values()].some(p => { const d = Math.hypot(p.x - x, p.z - z); return d < away || d > 75 || d < 60 && this.solids.sees(p.x, p.z, x, z); })) continue; return { x, z }; } return { x: this.exit.x, z: this.exit.z }; }
+  private _reach?: Uint16Array; private get reach() { return this._reach ??= this.nav.field(this.spawn.x, this.spawn.z); }
+  add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0 }; this.monsters.push(m); return m; }
+  drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1) { const c = this.nav.snap(x, z), p: Pickup = { id: this.n++, kind, gun, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); return p; }
+  /** 命中：由開槍者回報著彈動能與部位 */
+  hit(by: string, id: number, energy: number, part: Part, dx: number, dz: number) {
+    const m = this.monsters.find(q => q.id === id); if (!m || m.state === 'dead' || !(energy > 0)) return; const S = MONSTERS[m.type], d = damage(Math.min(energy, 20000), part, S); m.hp -= d; if (d > m.max * .08 || m.hitT > .5) { m.hitT = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; } if (d > m.max * .35 && m.state === 'attack' && S.tier !== 'Boss') { m.state = 'chase'; m.t = 0; m.cd = .5; }
+    if (m.state === 'idle') { m.state = 'chase'; m.t = 0; } m.target = by; m.mind = 1.5; if (m.hp > 0) return;
+    m.state = 'dead'; m.t = 0; m.speed = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; const p = this.players.get(by); if (p) p.kills++; this.events.push({ e: 'kill', m: m.id, type: m.type, by, head: part === 'head', x: m.x, z: m.z });
+    if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); if (S.tier === 'Boss') this.drop('gun', m.x - .2, m.z + 1.1, BOSS_DROPS[Math.floor(this.R() * 2)]); }
+  }
+  /** 槍聲引怪 */
+  noise(x: number, z: number, r: number, by: string) { for (const m of this.monsters) if (m.state === 'idle' && Math.hypot(m.x - x, m.z - z) < r * (.6 + m.seed * .5)) { m.state = 'chase'; m.t = 0; m.target = by; } }
+  take(id: string, pid: number) { const p = this.players.get(id), k = this.pickups.findIndex(q => q.id === pid); if (!p || p.down || k < 0) return false; const u = this.pickups[k]; if (Math.hypot(u.x - p.x, u.z - p.z) > 2.6 || u.kind === 'med' && p.hp >= MAX_HP) return false; this.pickups.splice(k, 1); if (u.kind === 'med') p.hp = Math.min(MAX_HP, p.hp + 45); this.events.push({ e: 'got', id, p: u }); return true; }
+  hurt(p: Player, dmg: number, x: number, z: number) { if (p.down || p.gone || p.safe > 0 || this.phase !== 'play') return; dmg *= DIFFICULTY[this.difficulty].dmg; p.hp -= dmg; this.events.push({ e: 'hurt', id: p.id, dmg, x, z }); if (p.hp <= 0) { p.hp = 0; p.down = BLEED; p.help = 0; this.events.push({ e: 'down', id: p.id }); } }
+  private flow(p: Player) { let f = this.fields.get(p.id); if (!f) this.fields.set(p.id, f = { f: this.nav.field(p.x, p.z), t: this.time }); else if (this.time - f.t > .4) { this.nav.field(p.x, p.z, f.f); f.t = this.time; } return f.f; }
+  update(dt: number) {
+    if (this.phase !== 'play') { for (const m of this.monsters) { m.t += dt; m.speed = 0; m.hitT += dt; if (m.state === 'attack' && m.t > MONSTERS[m.type].attack) { m.state = 'idle'; m.t = 0; } } return; }
+    this.time += dt; const live = this.alive(), D = DIFFICULTY[this.difficulty];
+    for (const p of this.players.values()) { p.safe -= dt; if (!p.down) { if (p.hp < 35) p.hp = Math.min(35, p.hp + dt * 1.5); continue; } const h = live.find(q => q !== p && q.use && Math.hypot(q.x - p.x, q.z - p.z) < 1.9); if (h) { p.help += dt / REVIVE; if (p.help >= 1) { p.down = 0; p.hp = 40; p.help = 0; p.safe = 2; this.events.push({ e: 'up', id: p.id }); } } else { p.help = Math.max(0, p.help - dt); p.down = Math.max(.001, p.down - dt); if (p.down <= .001) p.gone = true; } }
+    if (this.players.size && !live.length) { this.phase = 'lost'; this.events.push({ e: 'over', won: false }); return; }
+    for (const m of this.monsters) this.think(m, dt, live, D.speed);
+    // 互相推開
+    const A = this.monsters.filter(m => m.state !== 'dead'); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i], b = A[j], dx = b.x - a.x, dz = b.z - a.z, r = MONSTERS[a.type].radius + MONSTERS[b.type].radius + .12, q = dx * dx + dz * dz; if (q > r * r || q < 1e-9) continue; const l = Math.sqrt(q), k = (r - l) / l * .25; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    for (const m of A) if (m.speed > 0 || m.t < .1) this.solids.push(m, MONSTERS[m.type].radius * .9);
+    this.monsters = this.monsters.filter(m => !(m.state === 'dead' && m.t > 30));
+    this.fly(dt, live);
+    // 補充怪物：時間越久、人越多，場上越多
+    if ((this.spawnT -= dt) <= 0 && this.players.size) { this.spawnT = 4.5 - Math.min(2, this.time / 240); const cap = Math.min(30, D.count + Math.floor(this.time / 50) + (this.players.size - 1) * 5 + (this.hold > 0 ? 6 : 0)); if (A.length < cap) { const p = this.free(26), m = this.add(this.time > 120 && this.R() < .05 ? 'brute' : this.roll(), p.x, p.z); if (this.R() < .6) { m.state = 'chase'; m.t = 0; } } }
+    // 逃生：存活者全部待在撤離區才會倒數
+    const inZone = live.filter(p => Math.hypot(p.x - this.exit.x, p.z - this.exit.z) < EXIT_R); if (inZone.length === live.length) { this.hold += dt; if (this.hold >= EXIT_TIME) { this.phase = 'won'; this.events.push({ e: 'over', won: true }); } } else this.hold = Math.max(0, this.hold - dt * 2);
+  }
+  /** 成員端：套用房主快照 */
+  apply(s: Snapshot, me: string) {
+    this.time = s.time; this.hold = s.hold; this.phase = s.phase; const old = new Map(this.monsters.map(m => [m.id, m]));
+    this.monsters = s.m.map(([id, type, x, z, yaw, hp, max, state, t, style, speed, seed, hitT, hitDir, dash, look]) => { const m = old.get(id) ?? { id, type, seed, cd: 0, done: false, mind: 0, target: '' } as Monster; return Object.assign(m, { x, z, yaw, hp, max, state, t, style, speed, hitT, hitDir, dash, look }); });
+    for (const p of s.p) { const q = this.players.get(p.id); if (!q) this.players.set(p.id, { ...p }); else if (p.id === me) Object.assign(q, { hp: p.hp, down: p.down, help: p.help, kills: p.kills, gone: p.gone, name: p.name }); else Object.assign(q, p); } for (const id of this.players.keys()) if (!s.p.some(p => p.id === id)) this.players.delete(id); this.pickups = s.u; this.acids = s.a;
+  }
+  /** 兩次快照之間只推進動作時間 */
+  coast(dt: number) { this.time += dt; for (const m of this.monsters) { m.t += dt; m.hitT += dt; } for (const a of this.acids) if (a.pool <= 0) { a.vy -= 9.8 * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; } }
+  snapshot(): Snapshot { const r = (v: number) => Math.round(v * 100) / 100; return { time: r(this.time), hold: r(this.hold), phase: this.phase, m: this.monsters.map(m => [m.id, m.type, r(m.x), r(m.z), r(m.yaw), Math.round(m.hp), Math.round(m.max), m.state, r(m.t), m.style, r(m.speed), r(m.seed), r(m.hitT), r(m.hitDir), r(m.dash), r(m.look)]), p: [...this.players.values()], u: this.pickups, a: this.acids }; }
+  private think(m: Monster, dt: number, live: Player[], mul: number) {
+    const S = MONSTERS[m.type]; m.t += dt; m.hitT += dt; if (m.state === 'dead') return; m.cd -= dt; m.mind -= dt;
+    let tgt = live.find(p => p.id === m.target) ?? null; if (!tgt || m.mind <= 0) { m.mind = .5 + m.seed * .4; let bd = 1e9; const old = tgt; for (const p of live) { const d = Math.hypot(p.x - m.x, p.z - m.z) - (p === old ? 3 : 0); if (d < bd) { bd = d; tgt = p; } } m.target = tgt?.id ?? '';
+      if (m.state === 'idle' && tgt) { const dx = tgt.x - m.x, dz = tgt.z - m.z, d = Math.hypot(dx, dz), front = (dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)) / (d || 1), see = (tgt.crouch ? 14 : 26) * (front > .1 ? 1 : .4); if (d < see && this.solids.sees(m.x, m.z, tgt.x, tgt.z)) { m.state = 'chase'; m.t = 0; this.events.push(m.type === 'tyrant' ? { e: 'boss', x: m.x, z: m.z } : { e: 'growl', type: m.type, x: m.x, z: m.z }); } } }
+    if (!tgt) { m.speed = 0; m.state = 'idle'; return; }
+    const dx = tgt.x - m.x, dz = tgt.z - m.z, d = Math.hypot(dx, dz) || .001, turn = (a: number, k: number) => { let q = a - m.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); m.yaw += q * Math.min(1, k * dt); };
+    if (m.state === 'idle') { m.speed = 0; if (m.type !== 'tyrant' && Math.sin(this.time * .3 + m.seed * 40) > .55) { m.speed = Math.min(.45, S.speed * .35); turn(m.yaw + Math.sin(this.time * .7 + m.seed * 90) * .8, 2); const nx = m.x + Math.sin(m.yaw) * m.speed * dt, nz = m.z + Math.cos(m.yaw) * m.speed * dt, c = this.nav.cell(nx + Math.sin(m.yaw) * .6, nz + Math.cos(m.yaw) * .6); if (c >= 0 && this.nav.open[c]) { m.x = nx; m.z = nz; } else m.yaw += 1.8 * dt * (m.seed > .5 ? 1 : -1); } return; }
+    if (m.state === 'attack') {
+      const u = m.t / S.attack; if (u < .42) turn(Math.atan2(dx, dz), 7); m.speed = 0; if (m.dash < 0 && u < .5 && d > 1.4) { m.x += Math.sin(m.yaw) * 6 * dt; m.z += Math.cos(m.yaw) * 6 * dt; m.speed = 6; }
+      if (!m.done && u >= .45) { m.done = true; if (m.type === 'spitter' && d > S.reach + .8) this.spit(m, tgt, d); else { this.events.push({ e: S.tier === '一般' ? 'swing' : 'slam', x: m.x, z: m.z }); for (const p of live) { const px = p.x - m.x, pz = p.z - m.z, l = Math.hypot(px, pz) || .001; if (l < S.reach + .45 && (px * Math.sin(m.yaw) + pz * Math.cos(m.yaw)) / l > (S.tier === '一般' ? .55 : .2) && p.y < 1.9) this.hurt(p, S.damage, m.x, m.z); } } }
+      if (u >= 1) { m.state = 'chase'; m.t = 0; m.cd = S.cooldown * (.8 + this.R() * .5); if (m.dash < 0) m.dash = 7 + this.R() * 4; } return;
+    }
+    // 追擊
+    const sees = m.cd <= 0 && d < 18 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, m.type === 'crawler' ? .5 : 1.2), go = (dash = false) => { m.state = 'attack'; m.t = 0; m.done = false; m.style = this.R() < .5 ? 0 : 1; m.speed = 0; if (dash) { m.dash = -1; m.style = 0; } };
+    if (m.type === 'tyrant') { if (m.dash > 0) m.dash -= dt; if (sees && m.dash <= 0 && m.dash > -1 && d > 4 && d < 13) { this.events.push({ e: 'growl', type: 'tyrant', x: m.x, z: m.z }); return go(true); } }
+    if (sees && d < S.reach && tgt.y < 1.9) return go(); if (sees && m.type === 'spitter' && d > 4 && d < 15) return go();
+    let [ux, uz] = d < 7 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, .5) ? [dx / d, dz / d] : this.nav.dir(this.flow(tgt), m.x, m.z); if (!ux && !uz) { ux = dx / d; uz = dz / d; }
+    const slow = m.hitT < .35 && S.tier !== 'Boss' ? .35 : 1, run = m.type === 'tyrant' && d > 14 ? 1.7 : 1, v = d < S.reach * .75 ? 0 : S.speed * mul * run * slow * (.88 + m.seed * .24); m.speed += (v - m.speed) * Math.min(1, dt * 5); turn(Math.atan2(ux, uz), 6); m.x += ux * m.speed * dt; m.z += uz * m.speed * dt; let q = Math.atan2(dx, dz) - m.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); m.look = Math.max(-.7, Math.min(.7, q));
+  }
+  private spit(m: Monster, p: Player, d: number) { const y = 1.45, v = 11 + this.R(), t = d / v, lead = .0; this.events.push({ e: 'spit', x: m.x, z: m.z }); const ex = (this.R() - .5) * .8, ez = (this.R() - .5) * .8; this.acids.push({ id: this.n++, x: m.x + Math.sin(m.yaw) * .4, y, z: m.z + Math.cos(m.yaw) * .4, vx: (p.x + ex - m.x) / t + lead, vy: (p.y + .9 - y) / t + 4.9 * t, vz: (p.z + ez - m.z) / t, pool: 0 }); }
+  private fly(dt: number, live: Player[]) {
+    for (const a of this.acids) { if (a.pool > 0) { a.pool -= dt; for (const p of live) if (p.y < .4 && Math.hypot(p.x - a.x, p.z - a.z) < 1.25) this.hurt(p, 9 * dt, a.x, a.z); if (a.pool <= 0) a.pool = -1; continue; }
+      a.vy -= 9.8 * dt; const d = { x: a.vx * dt, y: a.vy * dt, z: a.vz * dt }, h = this.solids.ray(a, d), who = live.find(p => Math.hypot(p.x - a.x, p.z - a.z) < .5 && a.y > p.y && a.y < p.y + 1.8); if (h) { a.x += d.x * h.t; a.z += d.z * h.t; } else { a.x += d.x; a.y += d.y; a.z += d.z; }
+      if (h || who || a.y <= .02) { a.y = 0; a.pool = 5; this.events.push({ e: 'splash', x: a.x, z: a.z }); for (const p of live) if (Math.hypot(p.x - a.x, p.z - a.z) < 1.5 && p.y < 1.8) this.hurt(p, MONSTERS.spitter.damage, a.x, a.z); } }
+    this.acids = this.acids.filter(a => a.pool >= 0);
+  }
+}

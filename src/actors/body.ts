@@ -8,7 +8,7 @@ export const BONES = meta.bones as string[];
 export const PARENTS = meta.parents as number[];
 export const boneId = (n: string) => BONES.indexOf(n);
 let data: ArrayBuffer | null = null;
-export const loadBodies = async () => { data ??= await (await fetch(url)).arrayBuffer(); };
+export const loadBodies = async () => { if (data) return; if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); data = u.buffer; } else data = await (await fetch(url)).arrayBuffer(); };
 
 const u16 = ([o, n]: number[]) => new Uint16Array(data!, o, n), u8 = ([o, n]: number[]) => new Uint8Array(data!, o, n);
 type V3 = [number, number, number];

@@ -7,7 +7,7 @@ import type { Gun } from '../weapons/kit';
 
 /** 槍身座標（mm）：握把由扳機推得，其餘逐槍指定 */
 interface Hold { half: number; trig: [number, number]; support: [number, number]; pistol?: boolean; charge: [number, number, number]; pump?: boolean }
-const HOLD: Record<string, Hold> = {
+export const HOLD: Record<string, Hold> = {
   glock17: { half: 15, trig: [10, -42], support: [0, 0], pistol: true, charge: [-60, 6, -16] },
   deagle: { half: 17, trig: [-13, -46], support: [0, 0], pistol: true, charge: [-75, 4, -20] },
   m4a1: { half: 13, trig: [-117, -60], support: [104, -37], charge: [-62, -14, -20] },

@@ -15,14 +15,14 @@ const belly = spit.at('spine2'), throat = spit.at('neck'), gland = spit.at('neck
 export const STUMP = crawl.at('shinL').y + .02;
 
 /** 鎮暴頭盔：盔體、護頸與破裂的面罩 */
-function riotHelmet(A: Anatomy) {
-  const g = new THREE.Group(), c = new THREE.Vector3(0, A.eye.y + .035, A.at('head').z - .002).sub(A.at('head')), paint = new THREE.MeshStandardMaterial({ color: 0x14171b, roughness: .42, metalness: .3, side: THREE.DoubleSide });
+function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
+  const g = new THREE.Group(), c = new THREE.Vector3(0, A.eye.y + .035, A.at('head').z - .002).sub(A.at('head')), paint = new THREE.MeshStandardMaterial({ color, roughness: visor ? .42 : .85, metalness: .3, side: THREE.DoubleSide });
   paint.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\nfloat q=fbm(vB*60.),z=sm(.78,.86,ridge(vec3(vB.x*30.+vB.y*70.,vB.yz*30.)))*sm(.4,.6,fbm(vB*18.)); diffuseColor.rgb=mix(diffuseColor.rgb*(.7+q),vec3(.22),z*.7); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.005,.004),sm(.55,.65,fbm(vB*vec3(24.,9.,24.)+4.)));'); };
   const rx = .1, ry = .125, rz = .125, P: number[] = [], I: number[] = [], U = 56, W = 30;
   for (let j = 0; j <= W; j++) for (let i = 0; i <= U; i++) { const a = i / U * Math.PI * 2, face = ss(Math.cos(a), .15, .55), end = THREE.MathUtils.lerp(2.12, 1.16, face), t = j / W * end, k = 1 + .05 * ss(j, W - 3, W) + .03 * (1 - face) * ss(t, 1.5, 2.1); P.push(Math.sin(a) * Math.sin(t) * rx * k, Math.cos(t) * ry, Math.cos(a) * Math.sin(t) * rz * k); if (i < U && j < W) { const o = j * (U + 1) + i; I.push(o, o + U + 1, o + 1, o + 1, o + U + 1, o + U + 2); } }
   const shell = new THREE.BufferGeometry(); shell.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); shell.setIndex(I); shell.computeVertexNormals(); g.add(new THREE.Mesh(shell, paint));
   const vis = new THREE.CylinderGeometry(.112, .104, .13, 40, 1, true, -1.15, 2.3); vis.scale(1, 1, 1.22); const vm = new THREE.MeshPhysicalMaterial({ color: 0x9aa29a, roughness: .22, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false }); vm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\nif(fbm(vB*vec3(26.))+vB.y*1.6+vB.x*1.4>.66)discard; float z=sm(.8,.88,ridge(vB*45.)),bl=sm(.52,.6,fbm(vB*vec3(40.,14.,40.)+2.)); diffuseColor=mix(diffuseColor,vec4(.6,.62,.6,.75),z*.8); diffuseColor=mix(diffuseColor,vec4(.05,.004,.003,.93),bl);'); };
-  const v = new THREE.Mesh(vis, vm); v.position.set(0, -.032, .002); g.add(v); const hinge = new THREE.CylinderGeometry(.016, .016, .012, 20).rotateZ(Math.PI / 2); for (const s of [-1, 1]) { const h = new THREE.Mesh(hinge, paint); h.position.set(s * .106, .012, .03); g.add(h); }
+  const v = new THREE.Mesh(vis, vm); v.position.set(0, -.032, .002); if (visor) g.add(v); const hinge = new THREE.CylinderGeometry(.016, .016, .012, 20).rotateZ(Math.PI / 2); for (const s of [-1, 1]) { const h = new THREE.Mesh(hinge, paint); h.position.set(s * .106, .012, .03); g.add(h); }
   g.position.copy(c); return g;
 }
 /** 暴君：骨刺、利爪與外露的心臟（弱點） */
@@ -74,4 +74,8 @@ export const LOOKS: Record<string, Look> = {
     attach: A => mutations(A),
     extra: `float wm=sm(.02,-.25,P.x)*sm(1.1,1.7,P.y); col=mix(col,vec3(.13,.03,.028),wm*sm(.4,.65,fbm(P*9.))*.8); height+=wm*ridge(P*vec3(26.,60.,26.))*.004; rough=mix(rough,.38,wm);` },
 };
+/** 隊友：迷彩服、防彈背心與頭盔 */
+export const SOLDIER: Look = { kind: 'soldier', seed: 3.3, pale: 0xd0a98c, sallow: 0xc09678, livor: 0xb08068, vein: 0xb08a78, veins: 0, hair: .9, hairColor: 0x1c1510, blood: 0, iris: 0x4a3626, wounds: [],
+  shirt: { color: 0x565a3c, color2: 0x3a3e2a, pattern: 0, sleeve: .93, tear: .1 }, pants: { color: 0x4a4c36, end: .1, tear: .1 }, shoes: 0x2a2118,
+  armor: (p, t, A) => { const w = A.at('spine1').y, n = A.at('neck').y; return p.y > w && t < .16 ? Math.min(p.y - w - .02, n - .07 - p.y, (.0 - t) * .7) : 0; }, attach: A => [['head', riotHelmet(A, 0x4a4b38, false)]] };
 export const EXTRA_UNIFORMS = { spitB: belly, spitT: throat };

@@ -1,0 +1,21 @@
+export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'brute' | 'tyrant';
+export type Part = 'head' | 'torso' | 'limb' | 'heart';
+export interface MonsterSpec { id: MonsterId; name: string; intro: string; hp: number; speed: number; damage: number; reach: number; /** 攻擊動作秒數 */ attack: number; cooldown: number; radius: number; height: number; /** 護甲部位 */ armor?: Part[]; tier: '一般' | '菁英' | 'Boss'; weak: string }
+export const MONSTERS: Record<MonsterId, MonsterSpec> = {
+  walker: { id: 'walker', name: '感染者', intro: '數量最多，走得慢但會成群包圍', hp: 100, speed: 1.35, damage: 14, reach: 1.25, attack: 1.1, cooldown: .5, radius: .34, height: 1.73, tier: '一般', weak: '頭部' },
+  runner: { id: 'runner', name: '奔跑者', intro: '發現目標後全速衝刺，血量低', hp: 70, speed: 5.4, damage: 11, reach: 1.3, attack: .7, cooldown: .35, radius: .34, height: 1.77, tier: '一般', weak: '頭部' },
+  crawler: { id: 'crawler', name: '爬行者', intro: '貼地爬行，容易在車輛旁漏看', hp: 60, speed: 1.3, damage: 12, reach: 1.35, attack: .9, cooldown: .5, radius: .4, height: .75, tier: '一般', weak: '頭部' },
+  spitter: { id: 'spitter', name: '噴吐者', intro: '從遠處吐出酸液，落地後會持續腐蝕', hp: 170, speed: 1.15, damage: 18, reach: 1.4, attack: 1.4, cooldown: 2.6, radius: .5, height: 1.73, tier: '一般', weak: '頭部、腹部膿包' },
+  brute: { id: 'brute', name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 520, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.11, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲' },
+  tyrant: { id: 'tyrant', name: '暴君', intro: '守在逃生點附近，會蓄力衝撞', hp: 4200, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.46, tier: 'Boss', weak: '左胸外露的心臟' },
+};
+/** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
+export function damage(energy: number, part: Part, m: MonsterSpec) {
+  let d = .9 * Math.pow(energy, .55) * { head: 4, torso: 1, limb: .6, heart: 3 }[part]; if (m.id === 'tyrant' && part === 'head') d *= .5; if (m.armor?.includes(part)) d *= Math.min(1, energy / 2500); return d;
+}
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'hell';
+export const DIFFICULTY: Record<Difficulty, { name: string; note: string; hp: number; dmg: number; count: number; speed: number; elite: number; special: number }> = {
+  easy: { name: '簡單', note: '怪物少且血量低', hp: .75, dmg: .6, count: 10, speed: .9, elite: 2, special: .15 }, normal: { name: '普通', note: '標準強度', hp: 1, dmg: 1, count: 15, speed: 1, elite: 3, special: .28 },
+  hard: { name: '困難', note: '怪物更強壯，特殊怪變多', hp: 1.35, dmg: 1.4, count: 20, speed: 1.08, elite: 5, special: .42 }, hell: { name: '地獄', note: '菁英成群出沒', hp: 1.8, dmg: 1.9, count: 25, speed: 1.15, elite: 8, special: .55 },
+};
+export const ELITE_DROPS = ['deagle', 'mp5a3', 'rem870', 'akm', 'm4a1'], BOSS_DROPS = ['m249', 'm82a1'];
