@@ -97,7 +97,7 @@ export class Range {
     }
   }
   private on(evs: string[]) { for (const e of evs) { if (e === 'fire') this.fire(); if (e === 'dry') sfx.click(0, 2600, .35); if (e === 'boltLock' && this.spec.holdOpen) sfx.click(.05, 1800, .4); if (e === 'mode') sfx.click(0, 4200, .35);
-      if (e === 'reloadStart') { const r = this.weapon.reload!; sfx.click(r.dur * .16, 2400); sfx.slide(r.dur * .18); sfx.slide(r.dur * .5); sfx.clack(r.dur * .62); if (r.empty) { if (!this.spec.holdOpen) sfx.slide(r.dur * .74); sfx.clack(r.dur * .86); } } } if (evs.length) this.hud(); }
+      if (e === 'reloadStart') { const r = this.weapon.reload!; sfx.click(r.dur * .16, 2400); sfx.slide(r.dur * .18); sfx.slide(r.dur * .5); sfx.clack(r.dur * .62); if (r.empty) { if (!this.spec.holdOpen) sfx.slide(r.dur * (this.spec.boltFirst ? .03 : .74)); sfx.clack(r.dur * .86); } } } if (evs.length) this.hud(); }
   private fire() {
     const S = this.spec;
     const hip = 1 - this.ads, still = this.keys.has('ShiftLeft') ? .8 : 1;
@@ -150,7 +150,7 @@ export class Range {
     this.sway.rotation.set(this.back * (inv * 1.1 + g.view.flip * 1.6) + rl * .28 - ly * inv, inv * .03 - lx * inv + rl * .18, this.roll * inv - rl * .42 - inv * .02);
     // 零件動作
     this.boltT += dt; const cyc = this.boltT / .062; pose.bolt = w.boltLocked && this.spec.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下一行處理
-    if (r?.empty) pose.bolt = this.spec.holdOpen ? .94 * (1 - smooth(rt, .855, .875)) : smooth(rt, .73, .82) * (1 - smooth(rt, .85, .875)); pose.trigger = k && (w as unknown as { held: boolean }).held ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode];
+    if (r?.empty) pose.bolt = this.spec.boltFirst ? smooth(rt, .02, .12) * (1 - smooth(rt, .86, .875)) : this.spec.holdOpen ? .94 * (1 - smooth(rt, .855, .875)) : smooth(rt, .73, .82) * (1 - smooth(rt, .85, .875)); pose.charge = r?.empty && !this.spec.holdOpen ? pose.bolt : 0; pose.trigger = k && (w as unknown as { held: boolean }).held ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode];
     pose.mag = r ? smooth(rt, .15, .32) * (1 - smooth(rt, .45, .64)) : 0; pose.magVisible = !(r && rt > .34 && rt < .44); pose.rounds = r && rt > .4 ? 2 : Math.min(w.mag, 2); g.update();
     // 槍口焰
     this.flashT -= dt; const fa = this.flashT > 0 ? 1 : 0; this.viewScene.updateMatrixWorld(); g.muzzle.getWorldPosition(this.flash.position); this.flash.quaternion.copy(this.cam.quaternion); (this.flash.material as THREE.ShaderMaterial).uniforms.a.value = fa * (1 - a * .45); this.light.position.copy(this.sway.worldToLocal(this.flash.position.clone())); this.light.intensity = fa * .7; this.wlight.position.copy(this.flash.position); this.wlight.intensity = fa * 14;

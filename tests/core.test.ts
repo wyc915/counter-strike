@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AKM, GLOCK17, M4A1 } from '../src/data/weapons';
+import { AKM, GLOCK17, M4A1, MP5A3 } from '../src/data/weapons';
 import { at, zeroAngle } from '../src/core/ballistics';
 import { Weapon } from '../src/core/weapon';
 import { RECOIL } from '../src/data/weapons';
@@ -59,4 +59,9 @@ test('AKM：600 rpm，比 M4A1 上揚大、存速低', () => {
   const w = new Weapon(AKM); w.mode = 'auto'; w.trigger(true); const n = fires(run(w, .95)); expect(n).toBe(10);
   expect(climb(AKM, 1)).toBeGreaterThan(climb(M4A1, 1) * 1.3); expect(climb(AKM, 5)).toBeGreaterThan(climb(M4A1, 5));
   const v = at(300, AKM.muzzleVelocity, AKM.bcG7).speed; expect(v).toBeGreaterThan(410); expect(v).toBeLessThan(490);
+});
+test('MP5A3：打空不掛機，後座與上揚低於步槍', () => {
+  const w = new Weapon(MP5A3); w.mode = 'auto'; w.trigger(true); expect(fires(run(w, 5))).toBe(31);
+  expect(climb(MP5A3, 5)).toBeLessThan(climb(M4A1, 5)); expect(freeRecoil(MP5A3).energy).toBeLessThan(2.5);
+  const v = at(100, MP5A3.muzzleVelocity, MP5A3.bcG7).speed; expect(v).toBeGreaterThan(300); expect(v).toBeLessThan(350);
 });

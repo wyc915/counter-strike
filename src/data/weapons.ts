@@ -17,6 +17,7 @@ export interface WeaponSpec extends RecoilInput {
   bcG7: number;                // lb/in²
   effectiveRange: number;      // m（點目標）
   holdOpen: boolean;           // 打空後槍機是否停在後方
+  boltFirst?: boolean;         // 空倉換彈時先把拉柄鎖在後方，裝上彈匣再放開
   casing: number;              // mm，彈殼長
   length: [number, number];    // mm，托收／托伸；固定長度則兩值相同
   barrel: number;              // mm
@@ -58,13 +59,23 @@ export const AKM: WeaponSpec = {
   sightHeight: .047, zero: 200, moa: 4,
   reloadTactical: 2.5, reloadEmpty: 3.4,
 };
+/** 重量：不含彈匣 2.93 kg，加空彈匣 0.17 kg 與 30 發（每發約 12 g）。打空後不掛機。 */
+export const MP5A3: WeaponSpec = {
+  id: 'mp5a3', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，遊戲中由菁英怪掉落', cyclic: '約 800 發/分',
+  magSize: 30, rpm: 800, modes: ['semi', 'auto'],
+  muzzleVelocity: 400, bulletMass: .008, powderMass: .0004, bcG7: .11,
+  gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true,
+  effectiveRange: 200, weight: 3.46, casing: 19, length: [551, 700], barrel: 225,
+  sightHeight: .05, zero: 25, moa: 5,
+  reloadTactical: 2.2, reloadEmpty: 3,
+};
 const r = (bullet: number, powder: number, muzzleVelocity: number, weight: number, gasFactor: number, stocked = true, brake = 0, lift = stocked ? 1 : 1.6): RecoilInput =>
   ({ bulletMass: bullet / 1000, powderMass: powder / 1000, muzzleVelocity, weight, gasFactor, stocked, brake, lift });
 /** 全部槍枝的後座參數（彈頭 g、裝藥 g、初速、滿彈重）。其餘規格在各槍建模時補上。 */
 export const RECOIL: Record<string, RecoilInput> = {
   'Glock 17': GLOCK17,
   'Desert Eagle': r(19.4, 2, 470, 2.2, 1.5, false),
-  'MP5A3': r(8, .4, 400, 3.1, 1.5),
+  'MP5A3': MP5A3,
   'Remington 870': r(35, 2, 400, 3.6, 1.25),
   'AKM': AKM,
   'M4A1': M4A1,

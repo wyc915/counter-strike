@@ -62,9 +62,9 @@ export function round762(mats: GunMats, live = true) {
   return p.done();
 }
 /** 雷雕文字，貼在槍身側面。 */
-export function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30) {
+export function mark(lines: string[], w: number, h: number, x: number, y: number, z: number, left: boolean, size = 30, color = '#c9cac6') {
   const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
-  const g = c.getContext('2d')!; g.fillStyle = '#c9cac6'; g.font = `600 ${size}px Arial, sans-serif`; g.textBaseline = 'top';
+  const g = c.getContext('2d')!; g.fillStyle = color; g.font = `600 ${size}px Arial, sans-serif`; g.textBaseline = 'top';
   lines.forEach((l, i) => g.fillText(l, 4, 4 + i * size * 1.25));
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: .75, roughness: .6, metalness: .4, polygonOffset: true, polygonOffsetFactor: -2 }));
