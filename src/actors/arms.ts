@@ -24,7 +24,7 @@ export const HOLD: Record<string, Hold> = {
   vector: { half: 17, trig: [-176, -8], support: [120, -23], charge: [22, 21, -25], part: 'charge', hook: true },
   kar98k: { half: 17, trig: [-194, -76], support: [120, -36], charge: [-217, -42, 38], part: 'bolt', straight: true },
   awm: { half: 22, trig: [-42, -80], support: [212, -59], charge: [-43, -44, 47], part: 'bolt' },
-  mg3: { half: 16, trig: [-105, -57], support: [160, -26], charge: [-81, 6, 40], part: 'charge', lid: [-120, 48, -20], belt: [-11, 30, -44] },
+  mg3: { half: 16, trig: [-92, -57], support: [185, -26], charge: [-20, 6, 40], part: 'charge', lid: [-90, 46, -20], belt: [50, 30, -44] },
 };
 /** 各指往中指靠攏的角度 */
 const CLOSE = [.10, 0, -.03, -.08];
