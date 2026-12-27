@@ -157,7 +157,9 @@ export class Arms {
         return c; };
       /** 拇指由張開往閉合姿勢收，碰到槍身為止 */
       const press = (k: Grip, s: Side, to: number[][], only?: string) => { const { d, n, ax } = this.rest[s], u = ax.clone().multiplyScalar(s === 'L' ? -1 : 1), dir = (t: number) => OPEN.map((o, j) => V().addScaledVector(d, lerp(o[0], to[j][0], t)).addScaledVector(n, lerp(o[1], to[j][1], t)).addScaledVector(u, lerp(o[2], to[j][2], t)).normalize().applyQuaternion(k.q)), base = bone('f11', s).applyQuaternion(k.q).add(k.p);
-        let best = dir(1); for (let t = 1.2; t >= 0; t -= .05) { const D = dir(t); let p = base.clone(), hit = false; D.forEach((v, j) => { const e = v.clone().multiplyScalar(this.A.end(`f1${j + 1}${s}`).distanceTo(this.A.at(`f1${j + 1}${s}`))); if (j && touch(p, e, [.010, .0085, .0075][j], only)) hit = true; p = p.clone().add(e); }); if (!hit) { best = D; break; } } k.thumb = best; };
+        let best = dir(1); for (let t = 1.2; t >= 0; t -= .05) { const D = dir(t); let p = base.clone(), hit = false; D.forEach((v, j) => { const e = v.clone().multiplyScalar(this.A.end(`f1${j + 1}${s}`).distanceTo(this.A.at(`f1${j + 1}${s}`))); if (j && touch(p, e, [.010, .0085, .0075][j], only)) hit = true; p = p.clone().add(e); }); if (!hit) { best = D; break; } } if (H.pistol && only) { // 手槍彈匣窄：由張開往內收到碰到為止，才不會懸空
+          for (let t = 0; t <= 2.2; t += .05) { const D = dir(t); let p = base.clone(), hit = false; D.forEach((v, j) => { const e = v.clone().multiplyScalar(this.A.end(`f1${j + 1}${s}`).distanceTo(this.A.at(`f1${j + 1}${s}`))); if (j && touch(p, e, [.010, .0085, .0075][j], only)) hit = true; p = p.clone().add(e); }); if (hit) break; best = D; } }
+        k.thumb = best; };
       for (const [name, k] of Object.entries(g)) { const s = RIGHT.has(name) ? 'R' as const : 'L' as const, held = k.follow === 'magazine' ? 'magazine' : undefined;
         if (k.follow === 'charge') continue;
         press(k, s, THUMB[name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
