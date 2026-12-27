@@ -33,6 +33,7 @@ const OPEN = [[.45, .45, .77], [.62, .42, .66], [.72, .42, .55]];
 const THUMB: Record<string, number[][]> = {
   grip: [[.42, .74, .52], [.80, .58, .12], [.97, .24, -.05]], // 繞過握把後方，貼著左側朝前
   side: [[.42, .48, .77], [.42, .36, .83], [.45, .22, .87]], // 托護木：貼著側面朝槍口
+  along: [[.55, .32, .77], [.80, .14, .58], [.93, .10, .36]], // 直槍托：沿右上側平放朝前
   wrap: [[.42, .74, .52], [.62, .78, .05], [.55, .78, -.30]], // 與四指對握
   rest: [[.48, .62, .62], [.74, .52, .42], [.88, .42, .22]], // 放鬆
 };
@@ -159,7 +160,7 @@ export class Arms {
         let best = dir(1); for (let t = 1.2; t >= 0; t -= .05) { const D = dir(t); let p = base.clone(), hit = false; D.forEach((v, j) => { const e = v.clone().multiplyScalar(this.A.end(`f1${j + 1}${s}`).distanceTo(this.A.at(`f1${j + 1}${s}`))); if (j && touch(p, e, [.010, .0085, .0075][j], only)) hit = true; p = p.clone().add(e); }); if (!hit) { best = D; break; } } k.thumb = best; };
       for (const [name, k] of Object.entries(g)) { const s = RIGHT.has(name) ? 'R' as const : 'L' as const, held = k.follow === 'magazine' ? 'magazine' : undefined;
         if (k.follow === 'charge') continue;
-        press(k, s, THUMB[name === 'R' ? 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
+        press(k, s, THUMB[name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
         if (LOOSE[name]) k.c = [0, 1, 2, 3].flatMap(f => LOOSE[name].map(v => v * (1 + f * .07))); else k.c = bend(k, s, H.pistol && name === 'support' ? .015 : 0, held);
         if (H.pistol && name === 'support') k.c = k.c.map((v, i) => Math.max(v, [.62, .95, .50][i % 3])); } // 疊在右手三指外
       this.grips.set(id, g);
