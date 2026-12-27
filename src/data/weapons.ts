@@ -38,7 +38,7 @@ export interface WeaponSpec extends RecoilInput {
 /** M855 由 14.5 吋槍管射出約 2887 ft/s（880 m/s）；重量為含 30 發的公開值，不含瞄準鏡。
  * 三把槍的資料來源與核對結果見設計文件；散布、換彈時間與 lift 皆為遊戲用估計值。 */
 export const M4A1: WeaponSpec = {
-  id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，遊戲中由菁英怪掉落', cyclic: '700–970 發/分',
+  id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，由菁英怪掉落', cyclic: '700–970 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 880, bulletMass: 0.00402, powderMass: 0.0017, bcG7: 0.151,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: true,
@@ -60,7 +60,7 @@ export const GLOCK17: WeaponSpec = {
 /** 7.62×39 M43（57-N-231）。槍托低於槍管軸線，上揚比直托的 M4A1 明顯；打空後槍機不會掛機。
  * 重量：含空彈匣約 3.1 kg，加 30 發（每發 16.3 g）約 3.6 kg。 */
 export const AKM: WeaponSpec = {
-  id: 'akm', name: 'AKM', caliber: '7.62×39 mm M43', intro: '蘇聯制式突擊步槍，遊戲中由菁英怪掉落', cyclic: '約 600 發/分',
+  id: 'akm', name: 'AKM', caliber: '7.62×39 mm M43', intro: '蘇聯制式突擊步槍，由菁英怪掉落', cyclic: '約 600 發/分',
   magSize: 30, rpm: 600, modes: ['semi', 'auto'],
   muzzleVelocity: 715, bulletMass: .0079, powderMass: .0016, bcG7: .14,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1.35, holdOpen: false,
@@ -70,7 +70,7 @@ export const AKM: WeaponSpec = {
 };
 /** 重量：不含彈匣 2.93 kg，加空彈匣 0.17 kg 與 30 發（每發約 12 g）。打空後不掛機。 */
 export const MP5A3: WeaponSpec = {
-  id: 'mp5a3', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，遊戲中由菁英怪掉落', cyclic: '約 800 發/分',
+  id: 'mp5a3', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，由菁英怪掉落', cyclic: '約 800 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 400, bulletMass: .008, powderMass: .0004, bcG7: .11,
   gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true, boom: .65,
@@ -80,7 +80,7 @@ export const MP5A3: WeaponSpec = {
 };
 /** .50 AE 300 gr。重量：含空彈匣 1.99 kg，加 7 發約 2.21 kg。有效射程沒有可靠來源，為遊戲用值。 */
 export const DEAGLE: WeaponSpec = {
-  id: 'deagle', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，遊戲中由菁英怪掉落', cyclic: '半自動',
+  id: 'deagle', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，由菁英怪掉落', cyclic: '半自動',
   magSize: 7, rpm: 300, modes: ['semi'], muzzleVelocity: 450, bulletMass: .01944, powderMass: .002, bcG7: .07,
   gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true, boom: .95,
   effectiveRange: 50, weight: 2.21, casing: 33, length: [273, 273], barrel: 152,
@@ -88,7 +88,7 @@ export const DEAGLE: WeaponSpec = {
 };
 /** 12 號 00 鹿彈，9 顆、1325 ft/s。bulletMass 為彈丸加彈杯；重量為空槍 3.4 kg 加 6 發。BC 為球形彈丸的估計。 */
 export const REM870: WeaponSpec = {
-  id: 'rem870', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，遊戲中由菁英怪掉落', cyclic: '泵動',
+  id: 'rem870', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，由菁英怪掉落', cyclic: '泵動',
   magSize: 6, rpm: 75, modes: ['semi'], muzzleVelocity: 404, bulletMass: .0345, powderMass: .0022, bcG7: .028,
   gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
   pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
@@ -97,7 +97,7 @@ export const REM870: WeaponSpec = {
 };
 /** 200 發彈箱，開膛待擊，只有全自動。滿彈重 10 kg 為公開值。 */
 export const M249: WeaponSpec = {
-  id: 'm249', name: 'M249', caliber: '5.56×45 mm M855', intro: '彈鏈供彈輕機槍，遊戲中由 Boss 掉落', cyclic: '約 850 發/分',
+  id: 'm249', name: 'M249', caliber: '5.56×45 mm M855', intro: '彈鏈供彈輕機槍，由 Boss 掉落', cyclic: '約 850 發/分',
   magSize: 200, rpm: 850, modes: ['auto'], muzzleVelocity: 915, bulletMass: .00402, powderMass: .0017, bcG7: .151,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: false, openBolt: true, reserve: 400,
   effectiveRange: 800, weight: 10, casing: 45, length: [1035, 1035], barrel: 465,
@@ -105,7 +105,7 @@ export const M249: WeaponSpec = {
 };
 /** .50 BMG。Barrett 稱制退器約減少 70% 後座；槍重 14.8 kg 加滿彈匣約 16 kg。 */
 export const M82A1: WeaponSpec = {
-  id: 'm82a1', name: 'M82A1', caliber: '.50 BMG（12.7×99 mm）', intro: '反器材狙擊步槍，遊戲中由 Boss 掉落', cyclic: '半自動',
+  id: 'm82a1', name: 'M82A1', caliber: '.50 BMG（12.7×99 mm）', intro: '反器材狙擊步槍，由 Boss 掉落', cyclic: '半自動',
   magSize: 10, rpm: 100, modes: ['semi'], muzzleVelocity: 853, bulletMass: .0428, powderMass: .015, bcG7: .34,
   gasFactor: 1.75, brake: .7, stocked: true, lift: 1, holdOpen: true, boom: 1.7, scope: 10, reserve: 30,
   effectiveRange: 1800, weight: 16, casing: 99, length: [1448, 1448], barrel: 737,

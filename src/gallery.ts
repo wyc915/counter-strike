@@ -19,10 +19,10 @@ const el = (tag: string, text: string) => { const e = document.createElement(tag
 function specRows(S: WeaponSpec): [string, string][] {
   const rec = freeRecoil(S), auto = S.modes.includes('auto');
   return [
-    ['口徑', S.caliber], ['彈匣容量', `${S.magSize} 發`], [auto ? '理論射速' : '動作方式', S.cyclic], ...(auto ? [['遊戲射速', `${S.rpm} 發/分`] as [string, string]] : []),
+    ['口徑', S.caliber], ['彈匣容量', `${S.magSize} 發`], auto ? ['射速', `${S.rpm} 發/分`] : ['動作方式', S.cyclic],
     ['槍口初速', `${S.muzzleVelocity} m/s`], ['有效射程', `${S.effectiveRange} m`], ['射擊模式', S.modes.map(m => ({ safe: '保險', semi: '單發', auto: '全自動' })[m]).join('、')], ['槍管長', `${S.barrel} mm`],
     ['全長', S.length[0] === S.length[1] ? `${S.length[0]} mm` : `${S.length[0]}–${S.length[1]} mm`], ['滿彈重', `約 ${S.weight < 1 ? `${Math.round(S.weight * 1000)} g` : `${S.weight} kg`}`],
-    ['後座力', `${rec.energy.toFixed(1)} J（${recoilLevel(rec.energy)}）`], ['後座衝量', `${rec.impulse.toFixed(1)} N·s`], ['單發槍口上揚', `${climb(S).toFixed(2)}°`], ...(auto ? [['連射 5 發上揚', `${climb(S, 5).toFixed(2)}°`] as [string, string]] : []),
+    ['後座力', `${rec.energy.toFixed(1)} J（${recoilLevel(rec.energy)}）`], ['單發槍口上揚', `${climb(S).toFixed(2)}°`], ...(auto ? [['連射 5 發上揚', `${climb(S, 5).toFixed(2)}°`] as [string, string]] : []),
   ];
 }
 
@@ -68,7 +68,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
     const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = '正在載入模型…'; C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height)); $('loading').hidden = true;
-      $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...([['等級', S.tier], ['生命值', `${S.hp}`], ['移動速度', `${S.speed} m/s`], ['近戰傷害', `${S.damage}`], ['身高', `${S.height.toFixed(2)} m`], ['弱點', S.weak], ['掉落物', S.tier === '一般' ? '彈藥、醫療包' : S.tier === '菁英' ? '步槍、手槍等五種槍' : 'M249、M82A1']] as const).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+      $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...([['等級', S.tier], ['生命值', `${S.hp}`], ['移動速度', `${S.speed} m/s`], ['近戰傷害', `${S.damage}`], ['身高', `${S.height.toFixed(2)} m`], ['弱點', S.weak], ['掉落物', S.tier === '一般' ? '彈藥、醫療包' : S.tier === '菁英' ? '步槍、衝鋒槍、手槍等十種槍' : 'M249、M82A1、MG3、AWM']] as const).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = '模型載入失敗，請重新整理後再試一次'; });
   }
   function select(id: string) {
@@ -76,7 +76,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
     gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
     const S = gun.spec; $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
-    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
+    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').textContent = id === 'm4a1' ? '紅點瞄準鏡' : '全像瞄準鏡'; $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
     $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : S.pump ? '推拉護木' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', p.name); $('labels').append(s); return { id: pid, s }; });
