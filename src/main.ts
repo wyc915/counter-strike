@@ -15,7 +15,7 @@ function start() {
   const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
-  const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; await game.compile(r); $('loading').hidden = true; };
+  const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; $('loading').classList.remove('busy'); await game.compile(r); $('loading').hidden = true; };
   const shown = game.loaded.then(() => warm('正在點亮城市…')); shown.then(() => game.creatures.prefetch());
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || '玩家', state = (t: string) => { $('net-state').textContent = t; };
 
@@ -31,7 +31,7 @@ function start() {
 
   // ── 切換畫面 ──
   function home() { document.exitPointerLock?.(); if (game.active) game.exit(); gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
-  const wait = (t: string) => new Promise<void>(ok => { $('loading').textContent = t; $('loading').hidden = !t; requestAnimationFrame(() => setTimeout(ok, 0)); });
+  const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
   const load = () => ready ??= (async () => { await wait('正在載入模型…'); await shown; const steps = 16; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
@@ -59,7 +59,7 @@ function start() {
   $('join').onclick = () => { const c = $<HTMLInputElement>('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) { state('房號是 5 個英文字母或數字'); $('code').focus(); return; } room(c, false); };
   $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
   $('lobby-start').onclick = () => { unlock(); launch(); }; $('lobby-leave').onclick = $('end-home').onclick = $('quit').onclick = () => leave();
-  game.onOver = won => { document.exitPointerLock?.(); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end-title').textContent = won ? '成功撤離' : q.team.length > 1 ? '全員陣亡' : '你死了'; $('end-text').textContent = won ? `${q.team.length > 1 ? '你們' : '你'}從${game.sim.exit.name}離開了廢城` : '暴君守在逃生點旁，先收集重武器再靠近'; const rows: [string, string][] = [['存活時間', q.time], ['你的擊殺', String(q.kills)], ['命中率', `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [`${p.name} 的擊殺`, String(p.kills)] as [string, string]) : [])];
+  game.onOver = won => { document.exitPointerLock?.(); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end').classList.toggle('won', won); $('end-title').textContent = won ? '成功撤離' : q.team.length > 1 ? '全員陣亡' : '你死了'; $('end-text').textContent = won ? `${q.team.length > 1 ? '你們' : '你'}從${game.sim.exit.name}離開了廢城` : '暴君守在逃生點旁，先收集重武器再靠近'; const rows: [string, string][] = [['存活時間', q.time], ['你的擊殺', String(q.kills)], ['命中率', `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [`${p.name} 的擊殺`, String(p.kills)] as [string, string]) : [])];
     $('end-stats').replaceChildren(...rows.flatMap(([a, b]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = b; return [d, e]; })); $('again').hidden = !link?.host; if (!link?.host) $('end-text').textContent += '。等待房主再開一局'; }, won ? 900 : 2200); };
   $('again').onclick = () => { unlock(); launch(); };
 

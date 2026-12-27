@@ -6,7 +6,7 @@
 <meta name="claude:search" content="廢城撤離：網頁版寫實第一人稱射擊遊戲，可單人或多人合作。從廢棄城市的隨機出生點殺出感染者包圍，抵達逃生點撤離；含八把寫實槍枝、六種怪物的展示間與試射場。First-person co-op survival shooter in the browser.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700;900&family=Iansui&display=swap">
 </head>
 <body>
 <canvas id="gl" aria-label="槍枝 3D 模型，拖曳旋轉，滾輪縮放"></canvas>
@@ -16,36 +16,41 @@
 
 <main id="home" hidden>
   <header>
-    <h1>廢城撤離</h1>
+    <h1><img src="/src/assets/ui/title.webp" width="1960" height="640" alt="廢城撤離"></h1>
     <p>從街口殺出一條路，抵達綠煙標示的逃生點。單人或和朋友一起都能玩。</p>
     <dl class="how">
-      <dt>WASD</dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
-      <dt>滑鼠</dt><dd>左鍵射擊，右鍵瞄準，滾輪或 1–4 換槍</dd>
-      <dt>R／B／E</dt><dd>換彈／切換單發與全自動／撿槍、救隊友</dd>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
+      <dt><kbd>滑鼠</kbd></dt><dd>左鍵射擊，右鍵瞄準，滾輪或 1–4 換槍</dd>
+      <dt><kbd>R</kbd><kbd>B</kbd><kbd>E</kbd></dt><dd>換彈／切換單發與全自動／撿槍、救隊友</dd>
     </dl>
   </header>
+  <div id="board">
   <form id="setup" autocomplete="off">
-    <label class="field" for="nick">你的名字<input id="nick" maxlength="10" placeholder="玩家"></label>
-    <fieldset>
-      <legend>難度</legend>
-      <div id="levels" class="seg"></div>
-      <p id="level-note"></p>
-    </fieldset>
-    <button id="solo" type="button" class="go">單人開始</button>
-    <div class="co">
-      <button id="make" type="button">建立多人房間</button>
-      <div class="join"><label for="code">或輸入房號</label><input id="code" maxlength="5" placeholder="例如 K7M2P" autocapitalize="characters"><button id="join" type="button">加入</button></div>
+    <div class="sheet">
+      <h2>撤離登記</h2>
+      <label class="field" for="nick">姓名<input id="nick" maxlength="10" placeholder="玩家"></label>
+      <fieldset>
+        <legend>難度</legend>
+        <div id="levels"></div>
+        <p id="level-note"></p>
+      </fieldset>
     </div>
+    <button id="solo" type="button" class="go">單人開始</button>
+    <button id="make" type="button">建立多人房間</button>
+    <div class="join"><label for="code">房號</label><input id="code" maxlength="5" placeholder="例如 K7M2P" autocapitalize="characters"><button id="join" type="button">加入</button></div>
     <p id="net-state" role="status"></p>
     <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button id="quality" type="button"></button></div>
   </form>
   <section id="lobby" hidden>
-    <h2>房號 <b id="lobby-code"></b></h2>
-    <p id="lobby-hint"></p>
-    <ul id="lobby-list"></ul>
+    <div class="sheet">
+      <h2>房號 <b id="lobby-code"></b></h2>
+      <p id="lobby-hint"></p>
+      <ul id="lobby-list" aria-label="隊員"></ul>
+    </div>
     <button id="lobby-start" type="button" class="go">開始遊戲</button>
     <button id="lobby-leave" type="button">離開房間</button>
   </section>
+  </div>
 </main>
 
 <main id="show" hidden>
@@ -54,7 +59,7 @@
     <p id="intro"></p>
   </header>
   <aside>
-    <dl id="spec"></dl>
+    <div class="sheet"><dl id="spec"></dl></div>
     <fieldset>
       <legend>要加進遊戲嗎？</legend>
       <div class="verdict">
@@ -117,9 +122,8 @@
   <p id="room-tag"></p>
 </section>
 <section id="end" hidden>
-  <h2 id="end-title"></h2><p id="end-text"></p>
-  <dl id="end-stats"></dl>
-  <div><button id="again" type="button" class="go">再玩一次</button><button id="end-home" type="button">回主選單</button></div>
+  <div class="sheet"><h2 id="end-title"></h2><p id="end-text"></p><dl id="end-stats"></dl></div>
+  <div class="row"><button id="again" type="button" class="go">再玩一次</button><button id="end-home" type="button">回主選單</button></div>
 </section>
 
 <section id="range" hidden>

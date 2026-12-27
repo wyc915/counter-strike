@@ -17,6 +17,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
 
+選單貼圖（`src/assets/ui/`）由 `tools/ui_textures.py` 以上述場景素材合成；標題用 Noto Sans TC（SIL OFL）。
+
 效能：電腦較慢時在首頁把畫質切為低，或網址加 `?low`。
 
 檢視握槍與動作：主選單「槍枝與怪物展示間」→ 選槍 →「握持與動作」，可射擊、換彈、拖曳換彈進度、慢動作與切換第一人稱；怪物分頁可看走動、攻擊、倒地。
