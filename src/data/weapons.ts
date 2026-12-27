@@ -122,12 +122,12 @@ export const SCARL: WeaponSpec = {
   effectiveRange: 600, weight: 4.5, casing: 51, length: [954, 980], barrel: 413, boom: 1.1,
   sightHeight: .085, zero: 300, moa: 2.5, reloadTactical: 2.3, reloadEmpty: 2.9,
 };
-/** 無托步槍，407 mm 槍管。空槍 3.6 kg 加滿彈匣；導軌上為機械瞄具。原廠以扳機深淺切換單發與連發，遊戲中改用快慢機鍵。 */
+/** 無托步槍，508 mm 槍管加可摺前握把。空槍約 3.8 kg 加滿彈匣；初速為同長槍管發射 M855 的約略值；導軌上為機械瞄具。原廠以扳機深淺切換單發與連發，遊戲中改用快慢機鍵。 */
 export const AUG: WeaponSpec = {
-  id: 'aug', kind: '突擊步槍', name: 'AUG A3', caliber: '5.56×45 mm M855', intro: '奧地利無托步槍，全槍短、上揚小，由菁英怪掉落', cyclic: '680–750 發/分',
-  magSize: 30, rpm: 715, modes: ['semi', 'auto'], muzzleVelocity: 900, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  id: 'aug', kind: '突擊步槍', name: 'AUG A3', caliber: '5.56×45 mm M855', intro: '奧地利無托步槍，槍管長但全槍短、上揚小，由菁英怪掉落', cyclic: '680–750 發/分',
+  magSize: 30, rpm: 715, modes: ['semi', 'auto'], muzzleVelocity: 940, bulletMass: .00402, powderMass: .0017, bcG7: .151,
   gasFactor: 1.75, brake: .05, stocked: true, lift: .9, holdOpen: true, boltFirst: true, clearMag: true,
-  effectiveRange: 500, weight: 4.1, casing: 45, length: [690, 690], barrel: 407,
+  effectiveRange: 500, weight: 4.3, casing: 45, length: [790, 790], barrel: 508,
   sightHeight: .055, zero: 300, moa: 2.5, reloadTactical: 2.5, reloadEmpty: 3.4,
 };
 /** OTs-14-4A：以 AKS-74U 機匣改成的無托步槍，使用 AKM 彈匣。240 mm 短槍管初速低、火焰大；打空後不掛機。 */

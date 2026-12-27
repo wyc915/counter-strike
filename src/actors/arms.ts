@@ -19,7 +19,7 @@ export const HOLD: Record<string, Hold> = {
   m249: { half: 15, trig: [-170, -84], support: [66, -80], charge: [-46, -2, 44], part: 'charge', lid: [-120, 44, -20], belt: [-96, 38, -46] },
   m82a1: { half: 16, trig: [-368, -74], support: [4, -36], charge: [-160, 8, 44] },
   scarl: { half: 16, trig: [-135, -72], support: [219, -62], charge: [54, 27, -34], part: 'charge', hook: true, vert: true },
-  aug: { half: 16, trig: [-6, -42], support: [160, -39], charge: [118, 14, -29], part: 'charge', hook: true, bull: true },
+  aug: { half: 16, trig: [-6, -42], support: [158, -84], charge: [118, 14, -27], part: 'charge', hook: true, vert: true, bull: true },
   groza: { half: 15, trig: [113, -37], support: [233, -56], charge: [-81, 19, 27], part: 'carrier', vert: true, bull: true },
   vector: { half: 17, trig: [-176, -8], support: [120, -23], charge: [22, 21, -25], part: 'charge', hook: true },
   kar98k: { half: 17, trig: [-194, -76], support: [120, -36], charge: [-217, -42, 38], part: 'bolt', straight: true },
