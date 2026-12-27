@@ -13,6 +13,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 素材：人體網格與骨架為 MakeHuman CC0 資產；皮膚、衣服、鞋、頭髮、牙齒照片來自 npm 套件 `ara3d-data` 收錄的 MakeHuman CC0 資產。兩者由 `python3 tools/bake_humans.py <makehuman 的 data 目錄> <ara3d-data 的 assets 目錄>` 轉成 `src/assets/`。
 
+噴吐者模型：[Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04)，作者 LxNazarov，[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/)。已修改：重新對應骨架、加上可動下顎、重繪貼圖（酸液、血跡、髒污），不使用原附動畫。由 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head` 轉入 `src/assets/ext/`。
+
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。

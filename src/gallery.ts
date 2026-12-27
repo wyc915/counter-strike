@@ -68,7 +68,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
     const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = '正在載入模型…'; C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height)); $('loading').hidden = true;
-      $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...([['等級', S.tier], ['生命值', `${S.hp}`], ['移動速度', `${S.speed} m/s`], ['近戰傷害', `${S.damage}`], ['身高', `${S.height.toFixed(2)} m`], ['弱點', S.weak], ['掉落物', S.tier === '一般' ? '彈藥、醫療包' : S.tier === '菁英' ? '步槍、衝鋒槍、手槍等十種槍' : 'M249、M82A1、MG3、AWM']] as const).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+      $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...([['等級', S.tier], ['生命值', `${S.hp}`], ['移動速度', `${S.speed} m/s`], ['近戰傷害', `${S.damage}`], ['身高', `${S.height.toFixed(2)} m`], ['弱點', S.weak], ['掉落物', S.tier === '一般' ? '彈藥、醫療包' : S.tier === '菁英' ? '步槍、衝鋒槍、手槍等十種槍' : 'M249、M82A1、MG3、AWM'], ...(S.credit ? [['模型作者', S.credit]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = '模型載入失敗，請重新整理後再試一次'; });
   }
   function select(id: string) {

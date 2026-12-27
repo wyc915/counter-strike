@@ -2,6 +2,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Look, Surf } from './skins';
 import { noise3 } from './skins';
 import { type Anatomy, anatomy, NOISE } from './body';
+import type { Model } from './imported';
 import * as THREE from 'three';
 
 const ss = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
@@ -67,6 +68,26 @@ function bulk(tyr: Anatomy, p: THREE.Vector3, both = false) {
   if (y > hip - .1 && y < neck + .12 && x < aL.x + .1) { const u = ss(y, hip - .1, w + .1) * (1 - ss(y, neck, neck + .12)), up = ss(y, w, neck - .15), z0 = tyr.at('spine2').z; const face = y > neck - .02 ? 1 - ss(p.z, tyr.at('neck').z + .03, tyr.at('neck').z + .07) : 1; p.x *= 1 + u * .10 * face * (1 - ss(x, aL.x - .04, aL.x + .1)); p.z = z0 + (p.z - z0) * (1 + face * u * (.10 + .16 * up)); if (p.z < z0) p.z -= up * .05 * (1 - ss(x, .08, .26)) * u; const trap = ss(y, neck - .16, neck - .03) * (1 - ss(y, neck, neck + .12)) * (1 - ss(x, .05, .2)); p.x *= 1 + trap * .35 * face; }
   if (p.x > 0 || both) { limb(aL, tyr.at('foreL'), .34, .2); limb(tyr.at('foreL'), tyr.at('handL'), .42, .16); } limb(tyr.at('thighL'), tyr.at('shinL'), .16, .24); limb(tyr.at('shinL'), tyr.at('footL'), .22, .18);
 }
+/** 噴吐者：防護衣殭屍（LxNazarov，CC BY 4.0） */
+const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.30, thick: 1.12,
+  chin: p => { const a = -Math.atan2(p.y - 1.612, p.z + .012); return p.z > -.005 ? ss(a, .20, .46) * ss(p.y, 1.50, 1.545) * ss(p.z, -.005, .02) : 0; },
+  skin: `vec3 ph=pow(texture(photoT,T).rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); float L=dot(ph,vec3(.33)),D=clamp((L-dot(lo,vec3(.33)))*5.,-1.,1.); float g=sm(.02,.12,ph.g-max(ph.r,ph.b)*.98);
+   col=mix(vec3(L),ph,.92)*(.38+.24*fbm(P*60.))*(1.+D*.35); height=D*.0016+(vn(P*800.)-.5)*.0002+(fbm(P*150.)-.5)*.0005; rough=.62+.2*fbm(P*90.);
+   float vr=sm(.86,.95,ridge(P*22.+fbm(P*9.)*1.5)); col=mix(col,vec3(.05,.045,.075),vr*.45); height+=vr*.0005; float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,col*vec3(.42,.24,.26),sm(.034,.022,de)*sm(.010,.017,de)*.8);
+   vec3 m=P-mouth; float in0=sm(.05,.02,length(m*vec3(1.,1.,.8))); rough=mix(rough,.34,in0); col*=mix(1.,.72,in0);
+   float dr=sm(.44,.56,vn(vec3(P.x*120.,P.y*9.,3.)))*sm(.01,-.012,m.y)*(1.-sm(.028,.044,abs(m.x)))*step(.02,P.z); float bile=max(dr,in0*sm(.45,.62,fbm(P*70.))); col=mix(col,mix(vec3(.055,.062,.010),vec3(.17,.175,.05),fbm(P*110.)),bile*.7); rough=mix(rough,.30,bile); height+=bile*.0009;`,
+  suit: `vec4 q=texture(photoT,T); alpha=q.a; vec3 ph=pow(q.rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); float L=dot(ph,vec3(.33)),D=clamp((L-dot(lo,vec3(.33)))*6.,-1.,1.), sat=(max(ph.r,ph.g)-ph.b)/(max(ph.r,ph.g)+.01), cloth=sm(.35,.62,sat), n1=fbm(P*7.+seed),n2=fbm(P*26.+seed),n3=fbm(P*95.);
+   vec3 m=P-mouth; float vis=sm(1.485,1.51,P.y)*step(.0,P.z)*(1.-sm(.13,.17,length(m.xy-vec2(0.,.035))))*(1.-sm(.40,.55,sat));
+   col=mix(vec3(L),ph,.80)*(.62+.5*n3)*(1.+D*.45); height=D*.0024+(n2-.5)*.0016; rough=.62+.22*n3;
+   float wv=(sin((P.x+P.z)*1500.)*sin(P.y*1500.))*.5+.5; float hw=cloth*(wv-.5)*.00009; float cr=sm(.80,.95,ridge(P*vec3(15.,11.,15.)+n1*2.))*cloth; height-=cr*.0010; col*=1.-cr*.28;
+   col=mix(col,vec3(.050,.040,.024)*(.6+.8*n3),clamp(sm(.42,.70,n1*.6+n2*.45)*.72+.55*sm(.62,.05,P.y)*sm(.3,.6,n2),0.,.86)*(1.-vis)); col*=mix(vec3(.85),vec3(.50,.50,.44),cloth);
+   float bf=fbm(P*vec3(12.,7.,12.)+4.)+(n2-.5)*.22+(n3-.5)*.10, bl=sm(.56,.68,bf)*(1.-vis); col=mix(col,mix(col*vec3(.34,.10,.07),mix(vec3(.036,.005,.004),vec3(.010,.003,.002),n3),sm(.62,.74,bf)),bl*.92); rough=mix(rough,.45,bl*sm(.62,.7,bf));
+   float fr=step(-.02,P.z), wob=(fbm(vec3(P.x*16.,P.y*7.,1.))-.5)*.05, X=P.x+wob, run=vn(vec3(X*58.+seed,P.y*2.2,2.))*.62+vn(vec3(X*150.,P.y*4.,5.))*.38, w=.050+.045*sm(0.,-.35,m.y), dr=fr*sm(-.045,-.08,m.y)*(1.-sm(w*.5,w+.07,abs(X)))*sm(-.66,-.06,m.y+(vn(vec3(X*52.,1.,1.))-.5)*.62);
+   float bz=run*.75+.36*dr-.10+(n3-.5)*.07, soak=sm(.22,.52,bz)*sm(.02,.4,dr), bile=sm(.50,.60,bz)*sm(.10,.35,dr), core=sm(.60,.76,bz);
+   float ds=vn(P*85.+seed)*.8+vn(P*230.)*.2, sp=sm(.80,.84,ds)*fr*sm(-.62,-.1,m.y)*(1.-sm(.06,.20,abs(P.x)))*step(m.y,-.05); bile=max(bile,sp);
+   col=mix(col,col*vec3(.30,.31,.16)+vec3(.006,.008,.001),soak*.9); rough=mix(rough,.46,soak); height+=hw*(1.-min(1.,soak*2.)); height-=soak*.0005;
+   vec3 bc=mix(vec3(.050,.056,.008),vec3(.115,.115,.032),core*sm(.3,.7,fbm(P*vec3(90.,30.,90.)))); bc=mix(bc,vec3(.30,.29,.13),sm(.80,.88,vn(P*330.))*core*.6); col=mix(col,mix(col*vec3(.9,1.,.35),bc,.45+.5*core),bile); rough=mix(rough,.24,bile); height+=bile*(.0005+.0014*core);
+   vec3 gl=mix(vec3(.016,.020,.016),vec3(.046,.044,.028),n2)*(.8+2.2*sm(.25,.9,D)); gl=mix(gl,vec3(.045,.052,.010),sm(.50,.62,fbm(P*vec3(40.,14.,40.)))*sm(.05,-.05,m.y)*.8); gl=mix(gl,vec3(.05,.005,.004),sm(.56,.70,fbm(P*31.+8.)+(n3-.5)*.2)*.85); col=mix(col,gl,vis); rough=mix(rough,.42+.3*sm(.4,.7,n2),vis); height=mix(height,D*.0006,vis);` };
 export const LOOKS: Record<string, Look> = {
   walker: { kind: 'walker', seed: 1.3, pale: 0x918b80, sallow: 0x736a58, livor: 0x4e3c48, vein: 0x23273a, veins: .9, gaunt: 1, cheek: [1, .021], bald: .5, hair: .7, hairColor: 0x3d332a, blood: .7, iris: 0x7d8a86,
     wounds: [['head', [-.045, .085, .06], .026], ['foreL', [.03, -.02, .06], .035], ['chest', [-.07, -.02, .12], .05]],
@@ -81,11 +102,7 @@ export const LOOKS: Record<string, Look> = {
     wounds: [['shinL', [0, .05, 0], .10], ['shinR', [0, .05, 0], .10], ['spine2', [-.06, .02, -.1], .06], ['chest', [.05, .04, -.13], .05], ['head', [0, .13, .02], .04]],
     skin: 'skin_crawler', hairTex: 'hair4', bald: .56, brow: 'brow3', wear: { tex: 'vest', nrm: 'vest_n', sat: .6, lum: .8, tear: .36, tearPants: .36, end: STUMP + .08 }, attach: A => entrails(A),
     sculpt: (p, _n, part) => { const c = p.x > 0 ? crawl.at('shinL') : crawl.at('shinR'); if (p.y < STUMP && part === 'body') { const k = Math.min(1, (STUMP - p.y) / .06); p.x += (c.x - p.x) * k; p.z += (c.z - p.z) * k; p.y = STUMP - .03 * Math.sin(k * 1.57) - .02 * noise3(p.x * 60, 1, p.z * 60); } } },
-  spitter: { kind: 'spitter', seed: 21.9, pale: 0x938a80, sallow: 0x786a58, livor: 0x5c4246, vein: 0x26321c, veins: 1.5, cheek: [-1, .022], hair: .12, hairColor: 0x2b261c, blood: .35, iris: 0xc0b040, eyeGlow: 0xb8c820,
-    wounds: [['foreR', [-.02, 0, .03], .04], ['spine2', [.12, -.04, .12], .05]], skin: 'skin_spitter', brow: 'brow3', wear: { tex: 'work', nrm: 'work_n', shoe: 'shoe2', sat: .5, lum: .26, tear: .36, tearPants: .3 },
-    attach: (A, surf) => blisters(A, surf, [['neck', [0, -.03, 0], [.9, .1, .35], .026], ['neck', [0, -.05, 0], [-.75, .0, .7], .032], ['neck', [0, .0, -.0], [.3, .0, -1], .024], ['chest', [0, .09, .02], [.75, .75, .35], .034], ['chest', [0, .08, 0], [-.8, .8, -.3], .038], ['chest', [0, .02, .02], [-.3, .1, 1], .026], ['head', [0, .06, .02], [-.9, .35, -.1], .020], ['head', [0, .03, .02], [.75, -.35, .15], .017], ['foreR', [0, -.06, .04], [-.4, .5, .5], .021], ['armL', [.04, -.05, 0], [.7, .7, .3], .026]]),
-    sculpt: (p, _n, part) => { if (part === 'teeth' || part.startsWith('shoes')) return 0; const low = 1 - ss(p.y, throat.y - .09, throat.y - .03), w = Math.max(1 - ss(p.distanceTo(belly), .2, .42), 1 - ss(p.distanceTo(throat), .07, .2)) * (p.z > -.02 ? 1 : .55) * low; const g = (1 - ss(p.distanceTo(gland), .03, .13)) * low; p.z += g * .06; p.y -= g * .02; return w * (cells(p, 15, 3) * .028 + cells(p, 34, 7) * .010); },
-    extra: `float cb=max(1.-sm(.2,.42,distance(P,spitB)),1.-sm(.07,.18,distance(P,spitT))); float pus=sm(.35,.6,fbm(P*28.)); col=mix(col,vec3(.125,.108,.045),cb*pus*.5); col=mix(col,vec3(.16,.05,.03),cb*sm(.72,.86,ridge(P*21.))*.6); rough=mix(rough,.22,cb*pus); vec3 b2=P-mouth; float bile=sm(.45,.6,vn(vec3(P.x*60.,P.y*5.,2.)))*sm(.03,-.02,b2.y)*sm(-.5,-.05,b2.y)*(1.-sm(.03,.1,abs(b2.x)))*step(0.,P.z); float br2=1.-sm(.013,.026,length(b2*vec3(.8,.8,.6)+vec3(0.,.008,0.))+(fbm(P*60.)-.5)*.035); bile=max(bile,br2*step(0.,P.z)); col=mix(col,mix(vec3(.040,.042,.010),vec3(.135,.135,.050),sm(.3,.75,fbm(P*vec3(150.,40.,150.)))),bile*.82); rough=mix(rough,.10,bile); height+=bile*.0012;` },
+  spitter: { kind: 'spitter', seed: 21.9, pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: 'spitter_head', wear: { tex: 'spitter_suit', nrm: '', sat: 1, lum: 1, tear: 0 }, model: HAZMAT },
   brute: { kind: 'brute', seed: 33.1, pale: 0x86796c, sallow: 0x685a48, livor: 0x4a3238, vein: 0x2b1c2a, veins: 1, hair: 0, hairColor: 0x1a1512, blood: .8, iris: 0xa03018,
     wounds: [['foreL', [.04, -.04, .05], .05], ['armR', [-.05, -.03, .05], .05]],
     skin: 'skin_runner', brow: 'brow1', cheek: [1, .022], sculpt: (p, _n, part) => { if (!part.startsWith('teeth') && !part.startsWith('shoes')) bulk(brute, p, true); }, wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 1, color: 0x20252d, tear: .30, tearPants: .28, sleeve: .62 },

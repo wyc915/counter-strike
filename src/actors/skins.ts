@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Anatomy, anatomy, bakedMaterial, maps, bodyGeometry, hidden, type Kind, photo, type Sculpt, worn } from './body';
+import { buildModel, type Model } from './imported';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 /** CPU 端雜訊，供幾何起伏使用 */
@@ -11,7 +12,7 @@ export function noise3(x: number, y: number, z: number) {
 const ss = THREE.MathUtils.smoothstep;
 
 export interface Look {
-  kind: Kind; seed: number;
+  kind: Kind; seed: number; /** 改用外部模型 */ model?: Model;
   pale: number; sallow: number; livor: number; vein: number; veins: number;
   /** 0 光頭，1 全髮 */ hair: number; hairColor: number;
   blood: number; iris: number; eyeGlow?: number;
@@ -96,7 +97,8 @@ function hairOf(L: Look) {
   const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .64, bumpMap: map, bumpScale: 1.4, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
   return { geo, mat };
 }
-export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}, name = '') {
+export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}, name = ''): Built {
+  if (L.model) return buildModel(r, L, L.model, size, name);
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
   const eyeL = A.eye, jaw = A.at('jaw'), jt = A.end('jaw'), mouth = V(0, THREE.MathUtils.lerp(jaw.y, jt.y, .42) - .004, A.eye.z + .005);
   const G = L.gaunt ?? 0, spineZ = A.at('chest').z + .01, ribs = V(A.at('spine2').y + .02, A.at('armL').y - .02, A.at('armL').x * .80), tear = new THREE.Vector4((L.cheek?.[0] ?? 0) * .034, mouth.y + .004, eyeL.z - .010, L.cheek?.[1] ?? 0);
@@ -143,4 +145,5 @@ function surface(g: THREE.BufferGeometry): Surf {
   const P = g.attributes.position, I = g.index!, a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), h = V(0, 0, 0), body = g.attributes.part;
   return (from, dir) => { const ray = new THREE.Ray(from, dir.clone().normalize()); let best = 0, out: { p: THREE.Vector3; n: THREE.Vector3 } | null = null; for (let i = 0; i < I.count; i += 3) { if (body.getX(I.getX(i)) > .5) continue; a.fromBufferAttribute(P, I.getX(i)); if (a.distanceToSquared(from) > .5) continue; b.fromBufferAttribute(P, I.getX(i + 1)); c.fromBufferAttribute(P, I.getX(i + 2)); if (!ray.intersectTriangle(a, b, c, false, h)) continue; const t = h.distanceTo(from); if (t > best && t < .45) { best = t; out = { p: h.clone(), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize() }; } } return out; };
 }
-export type Built = ReturnType<typeof buildLook>;
+export interface Mesh { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }
+export interface Built { A: Anatomy; armor: Mesh | null; cloth: Mesh | null; hair: Mesh | null; skin: Mesh; attach: [string, THREE.Object3D][]; mouth: THREE.Vector3 }

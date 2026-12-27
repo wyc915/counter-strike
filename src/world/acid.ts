@@ -104,8 +104,8 @@ diffuseColor.rgb=mix(burn,liq,wet); diffuseColor.a=mix(scar*.86,mix(.50,.95,min(
   private mouths(dt: number, views: Iterable<View>, eye: THREE.Vector3) {
     for (const v of views) { if (v.type !== 'spitter' || v.m.dead >= 0 || !v.group.visible) continue; const a = v.m.attack, far = Math.hypot(v.x - eye.x, v.z - eye.z); if (a < 0) this.fired.delete(v); if (far > 26) continue;
       const wind = a >= 0 && a < .45, blow = a >= .45 && a < .62; let k = (this.drool.get(v) ?? 0) + dt * (wind ? 46 : blow ? 85 : a >= 0 ? 16 : .9); if (k < 1) { this.drool.set(v, k); continue; }
-      const h = v.rig.sk.getBoneByName('jaw') ?? v.rig.sk.getBoneByName('head')!, p = h.getWorldPosition(new THREE.Vector3()), fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); p.x += fx * .12; p.z += fz * .12; p.y -= .03;
-      if (a >= .45 && !this.fired.has(v)) { this.fired.add(v); for (let i = 0; i < 5; i++) this.puff(p.x + fx * i * .09, p.y, p.z + fz * i * .09, rnd(.22, .42), .22, .1, .8); }
+      const h = v.rig.sk.getBoneByName('jaw') ?? v.rig.sk.getBoneByName('head')!, p = h.getWorldPosition(new THREE.Vector3()), fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); p.x += fx * .15; p.z += fz * .15; p.y -= .03;
+      if (a >= .45 && !this.fired.has(v)) { this.fired.add(v); for (let i = 0; i < 5; i++) this.puff(p.x + fx * i * .09, p.y, p.z + fz * i * .09, rnd(.16, .32), .13, -.1, .6); }
       for (; k >= 1; k--) { const s = blow ? rnd(2.5, 8.5) : rnd(0, wind ? .45 : .12); this.drop(p.x + rnd(-.025, .025), p.y + rnd(-.02, .01), p.z + rnd(-.025, .025), fx * s + rnd(-.5, .5) * s * .3, blow ? rnd(.2, 2.4) : rnd(-.5, 0), fz * s + rnd(-.5, .5) * s * .3, blow ? rnd(.005, .020) : rnd(.004, .010)); } this.drool.set(v, k); }
   }
 

@@ -20,9 +20,12 @@ export const boneId = (n: string) => BONES.indexOf(n);
 let data: ArrayBuffer | null = null;
 /** 單檔版的素材是 data: 網址，預覽頁不允許對它 fetch，改為自行解碼 */
 const bytes = async (u: string) => { if (!u.startsWith('data:')) return (await fetch(u)).arrayBuffer(); const s = atob(u.slice(u.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
+const EXT_URLS = import.meta.glob('../assets/ext/*.bin', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, EXT = new Map<string, ArrayBuffer>();
+/** 外部模型的網格資料 */
+export const extData = (n: string) => EXT.get(n)!;
 let loading: Promise<void> | null = null;
 /** 載入網格、頭髮照片與手臂貼圖；重複呼叫只會載一次 */
-export const loadBodies = () => loading ??= Promise.all([bytes(url).then(b => { data = b; }), loadMaps('arms'), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });
+export const loadBodies = () => loading ??= Promise.all([bytes(url).then(b => { data = b; }), loadMaps('arms'), ...Object.entries(EXT_URLS).map(async ([k, u]) => { EXT.set(k.split('/').pop()!.replace('.bin', ''), await bytes(u)); }), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });
 /** 烘焙工具（dev/bake.ts）提供原始照片 */
 export const setPhoto = (n: string, t: THREE.Texture) => TEX.set(n, t);
 
@@ -55,7 +58,7 @@ export function maps(name: string, r: THREE.WebGLRenderer, geo: THREE.BufferGeom
 
 const u16 = ([o, n]: number[]) => new Uint16Array(data!, o, n), u8 = ([o, n]: number[]) => new Uint8Array(data!, o, n);
 type V3 = [number, number, number];
-export interface Anatomy { height: number; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
+export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 軀幹粗細倍率 */ thick?: number; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
 export function anatomy(kind: Kind): Anatomy {
   const k = meta.kinds[kind], rest = k.rest.map(a => new THREE.Vector3(...a as V3)), tip = k.tip.map(a => new THREE.Vector3(...a as V3));
   return { height: k.height, eye: new THREE.Vector3(...k.eyeC as V3), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() };
