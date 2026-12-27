@@ -59,7 +59,7 @@ export function maps(name: string, r: THREE.WebGLRenderer, geo: THREE.BufferGeom
 
 const u16 = ([o, n]: number[]) => new Uint16Array(data!, o, n), u8 = ([o, n]: number[]) => new Uint8Array(data!, o, n);
 type V3 = [number, number, number];
-export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
+export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 攻擊時張開的角度 */ gape?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
 export function anatomy(kind: Kind): Anatomy {
   const k = meta.kinds[kind], rest = k.rest.map(a => new THREE.Vector3(...a as V3)), tip = k.tip.map(a => new THREE.Vector3(...a as V3));
   return { height: k.height, eye: new THREE.Vector3(...k.eyeC as V3), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() };

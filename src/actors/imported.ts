@@ -9,7 +9,7 @@ export interface ModelInfo extends Packed { height: number; rest: number[][]; ti
 const INFO = import.meta.glob('../assets/ext/*.json', { eager: true, import: 'default' }) as Record<string, ModelInfo>;
 export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];
-  /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number;
+  /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
   /** 命中範圍的軀幹粗細 */ thick?: number; /** 駝背程度倍率：模型本身已駝背時調低 */ hunch?: number;
   /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型 */ skin: string; suit?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 有硬殼護具網格 */ plates?: boolean;
 }
@@ -32,7 +32,7 @@ const BASE = `vec4 q=texture(photoT,T); alpha=q.a; vec3 ph=pow(q.rgb,vec3(2.2)),
 /** 建立外部模型的外觀，輸出格式與 buildLook 相同 */
 export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: number, name: string): Built {
   const I = INFO[`../assets/ext/${name}.json`], rest = I.rest.map(V), tip = I.tip.map(V); rest[boneId('jaw')].fromArray(M.jaw); rest[boneId('eyeL')].fromArray(M.eye); rest[boneId('eyeR')].fromArray(M.eye).x *= -1;
-  const A: Anatomy = { height: I.height, bite: M.bite, thick: M.thick, hunch: M.hunch, eye: V(M.eye), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
+  const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, eye: V(M.eye), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
   const u = (o: Record<string, string>): Record<string, THREE.IUniform> => ({ ...Object.fromEntries(Object.entries(o).map(([k, t]) => [k, { value: photo(`${name}_${t}`) }])), seed: { value: L.seed }, mouth: { value: mouth }, eyeL: { value: V(M.eye) }, eyeR: { value: V(M.eye).setX(-M.eye[0]) } });
   const out: Built = { A, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
   if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin, u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit, u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }

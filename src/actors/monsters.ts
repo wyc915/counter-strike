@@ -16,8 +16,10 @@ function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
   const v = new THREE.Mesh(vis, vm); v.position.set(0, -.032, .002); if (visor) g.add(v); const hinge = new THREE.CylinderGeometry(.016, .016, .012, 20).rotateZ(Math.PI / 2); if (visor) for (const s of [-1, 1]) { const h = new THREE.Mesh(hinge, paint); h.position.set(s * .106, .012, .03); g.add(h); }
   g.position.copy(c); return g;
 }
+/** 下顎活動範圍：從轉軸往前看，低於嘴線的部分。[轉軸 y, 轉軸 z, 嘴線俯角起, 訖, 最低 y, 臉中線 x, 半寬] */
+const chin = (y: number, z: number, a0: number, a1: number, low: number, x = 0, w = .08) => (p: THREE.Vector3) => p.z > z ? ss(Math.atan2(y - p.y, p.z - z), a0, a1) * ss(p.y, low, low + .03) * ss(p.z, z + .005, z + .035) * (1 - ss(Math.abs(p.x - x), w * .8, w)) : 0;
 /** 噴吐者：防護衣殭屍（LxNazarov，CC BY 4.0） */
-const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.30, thick: 1.12,
+const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.30, gape: .27, thick: 1.12,
   chin: p => { const a = -Math.atan2(p.y - 1.612, p.z + .012); return p.z > -.005 ? ss(a, .20, .46) * ss(p.y, 1.50, 1.545) * ss(p.z, -.005, .02) : 0; },
   skin: `vec3 ph=pow(texture(photoT,T).rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); float L=dot(ph,vec3(.33)),D=clamp((L-dot(lo,vec3(.33)))*5.,-1.,1.); float g=sm(.02,.12,ph.g-max(ph.r,ph.b)*.98);
    col=mix(vec3(L),ph,.92)*(.38+.24*fbm(P*60.))*(1.+D*.35); height=D*.0016+(vn(P*800.)-.5)*.0002+(fbm(P*150.)-.5)*.0005; rough=.62+.2*fbm(P*90.);
@@ -39,28 +41,28 @@ const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.
 const NONE = { kind: 'soldier', pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: '' } as const;
 const look = (seed: number, model: Model, o: Partial<Look> = {}): Look => ({ ...NONE, wounds: [], seed, model, ...o });
 /** 感染者 A：Aiden Studios；褲子為另外加上 */
-const ROTTEN: Model = { jaw: [0, 1.545, .02], mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
+const ROTTEN: Model = { jaw: [0, 1.60, .035], bite: -.20, gape: .16, chin: chin(1.60, .035, .42, .62, 1.462), mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
   skin: `col=mix(vec3(L),col,.86)*vec3(.80,.77,.70)*(.34+.24*n1); col=mix(col,col*vec3(.72,.62,.60),sm(.45,.68,n2)*.6); rough=clamp(rough*.6+.34,.5,.9);
    float de=min(distance(P,eyeL),distance(P,eyeR)), hd=sm(.62,.70,abs(P.x)); col=mix(col,col*vec3(.55,.42,.38),hd*.7); col*=mix(1.,.55,sm(.034,.016,de)); 
    float bl=sm(.56,.64,fbm(P*vec3(13.,6.,13.)+seed*3.)+.12*sm(.20,.04,length(m*vec3(1.,.8,.8)))); col=mix(col,mix(vec3(.060,.007,.005),vec3(.018,.004,.003),n2),bl*.8); rough=mix(rough,.42,bl*.7);` };
 /** 感染者 B：Sho 80 */
-const OFFICE: Model = { jaw: [0, 1.57, .02], mouth: [0, 1.53, .12], eye: [.037, 1.622, .10],
+const OFFICE: Model = { jaw: [0, 1.575, .03], bite: -.17, gape: .20, chin: chin(1.575, .03, .38, .55, 1.44), mouth: [0, 1.53, .12], eye: [.037, 1.622, .10],
   skin: `col=mix(vec3(L),col,.80)*vec3(.74,.70,.66)*(.36+.26*n1)*mix(1.,.72,sm(.35,.7,L)); rough=clamp(rough*.55+.40,.55,.92); col=mix(col,vec3(.045,.036,.024),sm(.46,.74,n1*.6+n2*.42)*.45);` };
 /** 奔跑者：shedmon */
-const SKULL: Model = { jaw: [0, 1.77, .10], mouth: [0, 1.72, .17], eye: [.034, 1.80, .165], hunch: .75, thick: .85,
+const SKULL: Model = { jaw: [0, 1.70, .075], gape: -.95, chin: p => p.y < 1.715 && p.y > 1.505 && Math.abs(p.x) < .019 && (p.y > 1.60 || p.z > .125) ? ss(p.z + (p.y - 1.70) * .15, .066, .082) * ss(1.712 - p.y, 0, .05) : 0, mouth: [0, 1.72, .17], eye: [.034, 1.80, .165], hunch: .75, thick: .85,
   skin: `col=mix(vec3(L),col,.9)*(.42+.28*n1)*mix(1.,.72,sm(.35,.7,L)); rough=clamp(rough*.55+.34,.44,.85); height+=D*.0006; col=mix(col,vec3(.030,.006,.005),sm(.52,.66,n1*.7+n2*.32)*.55);` };
 /** 爬行者：LasquetiSpice；衣領內補上髒汙的內衣，破口加深 */
-const CRAWL: Model = { jaw: [0, 1.50, -.01], mouth: [0, 1.475, .075], eye: [.032, 1.545, .06], cut: true,
+const CRAWL: Model = { jaw: [0, 1.50, 0], bite: -.16, gape: .24, chin: chin(1.50, 0, .24, .44, 1.405, 0, .055), mouth: [0, 1.475, .075], eye: [.032, 1.545, .06], cut: true,
   skin: `float face=1.-sm(.07,.12,length(P-vec3(0.,1.51,.05))), chest=sm(1.345,1.325,P.y+.6*P.x*P.x)*step(1.0,P.y)*step(-.01,P.z)*(1.-sm(.10,.135,abs(P.x)));
    col=mix(vec3(L),col,.78)*vec3(.74,.72,.68)*(.62+.45*n1); rough=clamp(rough*.35+.56,.6,.95);
    vec3 vest=vec3(.17,.16,.14)*(.55+.7*n2); col=mix(col,vest,chest); nm=normalize(mix(nm,vec3(0.,0.,1.),chest*.85)); height=mix(height,(n2-.5)*.003,chest); rough=mix(rough,.9,chest);
    col=mix(col,vec3(.050,.040,.028)*(.6+.8*n3),sm(.42,.74,n1*.62+n2*.42)*.66*(1.-face*.8)); float bl=sm(.55,.65,fbm(P*vec3(11.,7.,11.)+seed)+chest*.03)*(1.-face*.8); col=mix(col,mix(vec3(.055,.007,.005),vec3(.015,.003,.003),n2),bl*.8);
    float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,vec3(.42,.38,.28),sm(.013,.009,de)*.55);` };
 /** 裝甲巨漢：ItsKrish7；護具與頭盔為另外加上 */
-const BERSERK: Model = { jaw: [0, 1.80, .4], mouth: [0, 1.7, .6], eye: [.035, 1.85, .6], thick: 1.25, hunch: .35, plates: true,
+const BERSERK: Model = { jaw: [-.05, 1.92, .48], bite: -.16, gape: .20, chin: chin(1.92, .48, .35, .50, 1.70, -.05, .125), mouth: [0, 1.7, .6], eye: [.035, 1.85, .6], thick: 1.25, hunch: .35, plates: true,
   skin: `col=mix(vec3(L),col,1.05)*vec3(.80,.76,.72)*(.62+.40*n1); rough=.62+.2*n2; height=D*.0022+(n3-.5)*.0009; float wet=sm(.04,.14,(ph.r-ph.g)/(ph.r+.03)*step(.02,ph.r))*sm(.45,.62,n2); rough=mix(rough,.36,wet*.7); float vr=sm(.88,.95,ridge(P*16.+n1*1.5)); col=mix(col,vec3(.05,.035,.05),vr*.35); height+=vr*.0007;` };
 /** 暴君：KIFIR（CC BY-NC 4.0） */
-const HUNTER: Model = { jaw: [0, 2.0, .28], mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
+const HUNTER: Model = { jaw: [0, 2.01, .22], bite: -.10, gape: .34, chin: p => ss(1.956 - p.y, 0, .007) * ss(p.y, 1.835, 1.865) * ss(p.z, .22, .31) * (1 - ss(Math.abs(p.x), .12, .15)), mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
   skin: `col=mix(vec3(L),col,.92)*vec3(.74,.70,.68)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
 /** 暴君的弱點：腹部裂口中跳動的核心 */
 function core(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {

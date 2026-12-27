@@ -105,6 +105,8 @@ def straighten(P, ids, W, R, T, pose):
     w = W / W.sum(1, keepdims=True); N = np.zeros_like(P)
     for k, i in enumerate(ids): N += w[:, k:k + 1] * ((P - R[i]) @ Q[i].T + R1[i])
     return N, R1, T1
+# 頭部範圍（完成後的座標）：中心、半徑、漸變到幾倍半徑
+SKULL = {'brute': ([-.052, 1.94, .53], [.15, .20, .16], 1.3), 'tyrant': ([0, 2.06, .33], [.17, .21, .17], 1.5)}
 # 硬殼護具：沿骨軸包覆的弧形板，半徑取體表外緣後抹平，有厚度與導角。(名稱, 骨頭, 起點, 終點, 角度範圍°（0 為正面、正值朝角色左側）, 軸向範圍, 厚度, 間隙, 圓角)
 PLATES = {'brute': [
     ('胸板', 'chest', 'spine1', 'chest', (-56, 34), (.62, 1.30), .018, .006, .30), ('背板', 'chest', 'spine1', 'chest', (128, 232), (.55, 1.30), .018, .004, .30),
@@ -261,6 +263,8 @@ def build(who, folder):
         from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components # 清除與身體脫離的碎片
         q = np.unique((P / .0008).round().astype(int), axis=0, return_inverse=True)[1].ravel(); lab = connected_components(coo_matrix((np.ones(len(F) * 2), (q[F[:, [0, 1]]].ravel(), q[F[:, [1, 2]]].ravel())), shape=(q.max() + 1,) * 2))[1][q]; cnt = np.bincount(lab[F[:, 0]], minlength=lab.max() + 1); print('  塊', np.sort(cnt)[::-1][:14].tolist()); F = F[cnt[lab[F[:, 0]]] > cnt.max() * .02]
         lo, hi = P.min(0), P.max(0); k = C['tall'] / (hi[1] - lo[1]); c = A3([0, lo[1], R[0][2] + .02]); P, R, T = (P - c) * k, (R - c) * k, (T - c) * k; N = vnormals(P, F); H = C['tall']; print('  關節', {x: R[ID[x]].round(3).tolist() for x in ('head', 'eyeL', 'neck', 'chest', 'spine1', 'hips', 'thighL', 'shinL', 'footL', 'footR', 'handL', 'handR')})
+    if who in SKULL: # 自動權重會把臉分給肩膀與胸口，扭身時臉會被拉歪；頭部範圍改為只跟著頭骨
+        c, rad, soft = SKULL[who]; q = np.linalg.norm((P - A3(c)) / A3(rad), axis=1); k = np.clip((soft - q) / (soft - 1), 0, 1); k = (k * k * (3 - 2 * k))[:, None]; j = list(ids).index(ID['head']); W = W / W.sum(1, keepdims=True) * (1 - k); W[:, j] += k[:, 0]
     b, w = pack(ids, W); parts = {'skin': (P, N, U * [1, -1] + [0, 1], F, b, w)}
     for slot, kind, s, rad, gap in C.get('wear', []): parts[slot] = garment(kind, s, R, T, H, (P, vnormals(P, F)), rad, gap)
     if who in PLATES: parts['plates'] = plates(who, P, b, w, R, H)

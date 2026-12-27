@@ -79,7 +79,7 @@ export class Sim {
       if (u >= 1) { m.state = 'chase'; m.t = 0; m.cd = S.cooldown * (.8 + this.R() * .5); if (m.dash < 0) m.dash = 7 + this.R() * 4; } return;
     }
     // 追擊
-    const sees = m.cd <= 0 && d < 18 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, m.type === 'crawler' ? .5 : 1.2), go = (dash = false) => { m.state = 'attack'; m.t = 0; m.done = false; m.style = this.R() < .5 ? 0 : 1; m.speed = 0; if (dash) { m.dash = -1; m.style = 0; } };
+    const sees = m.cd <= 0 && d < 18 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, m.type === 'crawler' ? .5 : 1.2), go = (dash = false) => { m.state = 'attack'; m.t = 0; m.done = false; const heavy = S.tier !== '一般', u = this.R(); m.style = heavy && u < .4 ? 2 : u < (heavy ? .7 : .5) ? 0 : 1; m.speed = 0; if (dash) { m.dash = -1; m.style = 2; } };
     if (m.type === 'tyrant') { if (m.dash > 0) m.dash -= dt; if (sees && m.dash <= 0 && m.dash > -1 && d > 4 && d < 13) { this.events.push({ e: 'growl', type: 'tyrant', x: m.x, z: m.z }); return go(true); } }
     if (sees && d < S.reach && tgt.y < 1.9) return go(); if (sees && m.type === 'spitter' && d > 4 && d < 15) return go();
     let [ux, uz] = d < 7 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, .5) ? [dx / d, dz / d] : this.nav.dir(this.flow(tgt), m.x, m.z); if (!ux && !uz) { ux = dx / d; uz = dz / d; }
