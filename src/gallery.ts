@@ -15,7 +15,6 @@ import type { Creatures, View } from './world/creatures';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; return e; };
-const verdictOf = (id: string) => store.get(`verdict:${id}`) || ARSENAL.find(a => a.spec.id === id)?.verdict || '';
 
 function specRows(S: WeaponSpec): [string, string][] {
   const rec = freeRecoil(S), auto = S.modes.includes('auto');
@@ -27,7 +26,7 @@ function specRows(S: WeaponSpec): [string, string][] {
   ];
 }
 
-/** 展示間：槍枝與怪物逐一檢視、審核，並可進入試射場 */
+/** 展示間：槍枝與怪物逐一檢視，並可進入試射場 */
 export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement, armory: Armory, creatures: () => Creatures, lock: () => void, resize: () => void) {
   const scene = new THREE.Scene(); scene.environment = studioEnv(r);
   const cam = new THREE.PerspectiveCamera(24, 1, .05, 20); cam.position.set(.62, .22, 1.78);
@@ -39,12 +38,11 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const stage = new THREE.Group(), range = new Range(r); let open = false; scene.add(stage);
 
   // ── 選槍 ──
-  const demos = new Map<string, THREE.Group>(); let beast: View | null = null, act = -1, subject = '', title = ''; let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
-  const radios = [...document.querySelectorAll<HTMLInputElement>('input[name=v]')], modes = [...document.querySelectorAll<HTMLInputElement>('input[name=mode]')], note = $<HTMLTextAreaElement>('note');
+  const demos = new Map<string, THREE.Group>(); let beast: View | null = null, act = -1; let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
+  const modes = [...document.querySelectorAll<HTMLInputElement>('input[name=mode]')];
   const mode = () => modes.find(m => m.checked)!.value as FireMode, showMode = () => { gun.pose.mode = mode() === 'auto' || !gun.spec.modes.includes('semi') ? 2 : 1; };
   const press = (id: string, on: boolean) => $(id).setAttribute('aria-pressed', String(on));
   const seat = () => { const { scale, center } = gun.show; gun.root.rotation.set(0, 0, 0); gun.root.scale.setScalar(1); gun.root.position.set(-center[0] / 1000, -center[1] / 1000, 0); stage.add(gun.root); return scale; };
-  const paintVerdict = () => { const id = subject, v = verdictOf(id); radios.forEach(x => x.checked = x.value === v); $('fix').hidden = v !== '修改'; $('copy').hidden = !v; $(`state-${id}`).textContent = v || '待審'; };
   const tools = (g: boolean, k = g ? 'gun' : 'beast') => { for (const q of document.querySelectorAll<HTMLElement>('nav [data-for]')) q.hidden = !q.dataset.for!.split(' ').includes(k); $('labels').hidden = !g; $('show').classList.toggle('beast', !g); floor.position.y = g ? -.33 : -.2; };
   // ── 握持檢視 ──
   let held = false, fire = 0, paused = false; const holdCam = new THREE.PerspectiveCamera(), M = new THREE.Matrix4(), S3 = new THREE.Vector3();
@@ -69,22 +67,22 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
 
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
-    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = '正在載入模型…'; C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; subject = id; title = S.name; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height)); $('loading').hidden = true;
+    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = '正在載入模型…'; C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height)); $('loading').hidden = true;
       $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...([['等級', S.tier], ['生命值', `${S.hp}`], ['移動速度', `${S.speed} m/s`], ['近戰傷害', `${S.damage}`], ['身高', `${S.height.toFixed(2)} m`], ['弱點', S.weak], ['掉落物', S.tier === '一般' ? '彈藥、醫療包' : S.tier === '菁英' ? '步槍、手槍等五種槍' : 'M249、M82A1']] as const).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
-      note.value = store.get(`note:${id}`); $('saved').textContent = ''; paintVerdict(); }).catch(() => { $('loading').textContent = '模型載入失敗，請重新整理後再試一次'; });
+      }).catch(() => { $('loading').textContent = '模型載入失敗，請重新整理後再試一次'; });
   }
   function select(id: string) {
     const was = held; hold(false); want = id; $('loading').hidden = true;
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
-    gun = g; demo = demos.get(id)!; beast = null; subject = id; title = g.spec.name; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
+    gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
     const S = gun.spec; $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
     explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
-    $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : S.pump ? '推拉護木' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode(); note.value = store.get(`note:${id}`); $('saved').textContent = ''; paintVerdict();
+    $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : S.pump ? '推拉護木' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', p.name); $('labels').append(s); return { id: pid, s }; });
   }
   const LIST = [...ARSENAL.map(a => ({ id: a.spec.id, name: a.spec.name, gun: true })), ...Object.values(MONSTERS).map(m => ({ id: m.id as string, name: m.name, gun: false }))];
-  const fill = (guns: boolean) => { $('guns').replaceChildren(...LIST.filter(q => q.gun === guns).map(({ id, name }) => { const l = document.createElement('label'), i = document.createElement('input'), s = el('span', name), st = el('small', verdictOf(id) || '待審'); st.id = `state-${id}`; i.type = 'radio'; i.name = 'gun'; i.value = id; i.id = `gun-${id}`; i.onchange = () => { unlock(); sfx.click(); if (guns) select(id); else selectBeast(id as MonsterId); }; s.append(st); l.append(i, s); return l; })); };
+  const fill = (guns: boolean) => { $('guns').replaceChildren(...LIST.filter(q => q.gun === guns).map(({ id, name }) => { const l = document.createElement('label'), i = document.createElement('input'), s = el('span', name); i.type = 'radio'; i.name = 'gun'; i.value = id; i.id = `gun-${id}`; i.onchange = () => { unlock(); sfx.click(); if (guns) select(id); else selectBeast(id as MonsterId); }; l.append(i, s); return l; })); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
   $('do-walk').onclick = () => { act = -1; if (beast) beast.m.dead = -1; }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; beast.m.style = beast.m.style ? 0 : 1; sfx.growl(beast.type, 0, 0); } }; $('do-die').onclick = () => { act = -1; if (beast) beast.m.dead = 0; };
@@ -103,11 +101,6 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     let id = ''; for (let o = h?.object ?? null; o; o = o.parent) if (o.name in gun.info) { id = o.name; break; }
     $('tip').hidden = !id; if (id) $('tip').replaceChildren(el('b', gun.info[id].name), gun.info[id].note);
   };
-
-  // ── 審核 ──
-  radios.forEach(x => { x.onchange = () => { store.set(`verdict:${subject}`, x.value); $('saved').textContent = `已記下：${x.value}`; paintVerdict(); }; });
-  note.oninput = () => store.set(`note:${subject}`, note.value);
-  $('copy').onclick = async () => { const v = verdictOf(subject), t = `${title}：${v}${v === '修改' && note.value.trim() ? `。${note.value.trim()}` : ''}`; try { await navigator.clipboard.writeText(t); $('saved').textContent = '已複製，貼到對話中即可'; } catch { $('saved').textContent = t; } };
 
   // ── 試射場 ──
   { // 密位點瞄準鏡：座標單位為 mil，10 倍時畫面高 84.8 mil
