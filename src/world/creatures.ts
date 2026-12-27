@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { flame } from '../fx';
 import { HOLD } from '../actors/arms';
 import { loadBodies, loadMaps } from '../actors/body';
-import { EXTRA_UNIFORMS, LOOKS, SOLDIER } from '../actors/monsters';
+import { LOOKS, SOLDIER } from '../actors/monsters';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
 import { type Built, buildLook } from '../actors/skins';
 import { ground } from '../core/city';
@@ -24,7 +24,7 @@ export class Creatures {
   constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string) => THREE.Object3D | undefined) {}
   static readonly names = [...Object.keys(LOOKS), 'soldier'];
   /** 下載貼圖並建好外觀 */
-  async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, EXTRA_UNIFORMS, name)); }
+  async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, name)); }
   /** 先在背景下載，進場時就不必等 */
   prefetch() { for (const n of Creatures.names) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
@@ -37,8 +37,8 @@ export class Creatures {
     const skin = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => { const s = new THREE.SkinnedMesh(g, m); s.bind(rig.sk, new THREE.Matrix4()); s.castShadow = cast; s.receiveShadow = true; s.boundingSphere = sph; group.add(s); return s; };
     [B.skin, B.cloth, B.armor].forEach((q, i) => { if (!q) return; near.push(skin(q.geo, q.mat, true)); const f = skin(L[i]!, q.mat, true); f.visible = false; far.push(f); }); if (B.hair) hair = skin(B.hair.geo, B.hair.mat, false);
     let heart: THREE.Object3D | undefined; const bone = (n: string) => rig.sk.getBoneByName(n)!; for (const [b, o] of B.attach) { const c = o.clone(); c.traverse(x => { x.castShadow = true; }); bone(b).add(c); if (c.name === 'heart') heart = c; }
-    const thick = B.A.thick ?? ({ brute: 1.35, tyrant: 1.25 }[type as string] ?? 1), bones: Bone[] = [{ a: bone('hips'), b: bone('neck'), r: .165 * k * thick, part: 'torso', ext: 0 }, { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' ? 1.1 : 1), part: 'head', ext: .085 * k }];
-    for (const s of ['L', 'R']) { const big = type === 'tyrant' && s === 'R' ? 1.9 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0 }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0 }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k, part: 'limb', ext: 0 }); if (type !== 'crawler') bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k, part: 'limb', ext: 0 }); }
+    const thick = B.A.thick ?? 1, bones: Bone[] = [{ a: bone('hips'), b: bone('chest'), r: .155 * k * thick, part: 'torso', ext: 0 }, { a: bone('armL'), b: bone('armR'), r: .10 * k * Math.min(thick, 1.3), part: 'torso', ext: 0 }, { a: bone('neck'), b: bone('head'), r: .06 * k, part: 'head', ext: 0 }, { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' ? 1.1 : 1), part: 'head', ext: .085 * k }];
+    for (const s of ['L', 'R']) { const big = type === 'tyrant' ? 1.9 : type === 'brute' ? 1.35 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0 }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0 }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k, part: 'limb', ext: 0 }); bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k, part: 'limb', ext: 0 }); }
     group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75 };
   }
   private drop(v: View) { v.group.visible = false; v.group.removeFromParent(); const k = v.group.userData.look as string; const l = this.free.get(k); if (l) l.push(v); else this.free.set(k, [v]); }

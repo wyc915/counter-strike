@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Arms } from '../src/actors/arms';
 import { baker, loadBodies, setPhoto } from '../src/actors/body';
-import { EXTRA_UNIFORMS, LOOKS, SOLDIER } from '../src/actors/monsters';
+import { LOOKS, SOLDIER } from '../src/actors/monsters';
 import { buildLook } from '../src/actors/skins';
 const r = new THREE.WebGLRenderer(), src = import.meta.glob('../tools/tex/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 await loadBodies(); await Promise.all(Object.entries(src).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; setPhoto(k.split('/').pop()!.replace('.webp', ''), t); }));
@@ -18,6 +18,6 @@ const run = (who: string) => {
     const q = v.slice().sort(), lo = q[Math.floor(N * .0005)], hi = Math.max(lo + 1e-4, q[Math.floor(N * .9995)]); for (let i = 0; i < N; i++) gray[i] = Math.max(0, Math.min(255, Math.round((v[i] - lo) / (hi - lo) * 255)));
     out.push({ name, hash, size: n, span: +((hi - lo) * .012).toFixed(6), layers: { c: b64(px(0)), r: b64(rough), h: b64(gray), ...(t.textures[3] ? { n: b64(px(3)) } : {}) } });
   };
-  if (who === 'arms') new Arms(r); else buildLook(r, who === 'soldier' ? SOLDIER : LOOKS[who], 1024, EXTRA_UNIFORMS, who); return out;
+  if (who === 'arms') new Arms(r); else buildLook(r, who === 'soldier' ? SOLDIER : LOOKS[who], 1024, who); return out;
 };
 Object.assign(window, { bake: run, names: ['arms', ...Object.keys(LOOKS), 'soldier'] });

@@ -1,21 +1,10 @@
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Look, Surf } from './skins';
 import { noise3 } from './skins';
-import { type Anatomy, anatomy, NOISE } from './body';
+import { type Anatomy, NOISE } from './body';
 import type { Model } from './imported';
 import * as THREE from 'three';
 
-const ss = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
-/** 細胞狀瘤包：每格一顆，回傳 0–1 的圓丘 */
-function cells(p: THREE.Vector3, f: number, seed: number) {
-  const x = p.x * f, y = p.y * f, z = p.z * f, i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let best = 9;
-  for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const X = i + a, Y = j + b, Z = k + c, r = (q: number) => { const s = Math.sin(X * 12.9 + Y * 78.2 + Z * 37.7 + q * 9.1 + seed) * 43758.5; return s - Math.floor(s); }; if (r(4) < .35) continue; const d = Math.hypot(X + r(1) - x, Y + r(2) - y, Z + r(3) - z) / (.35 + .5 * r(5)); best = Math.min(best, d); }
-  return best < 1 ? Math.sqrt(1 - best * best) : 0;
-}
-const spit = anatomy('spitter'), tyr = anatomy('tyrant'), crawl = anatomy('crawler'), brute = anatomy('brute');
-const belly = spit.at('spine2'), throat = spit.at('neck'), gland = spit.at('neck').add(new THREE.Vector3(0, -.13, .10)), armR = tyr.at('armR'), handR = tyr.at('handR'), axis = handR.clone().sub(armR), axisL = axis.length(); axis.normalize();
-export const STUMP = crawl.at('shinL').y + .02;
-
+const ss = THREE.MathUtils.smoothstep;
 /** 鎮暴頭盔：盔體、護頸與破裂的面罩 */
 function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
   const g = new THREE.Group(), c = new THREE.Vector3(0, A.eye.y + .035, A.at('head').z - .002).sub(A.at('head')), paint = new THREE.MeshStandardMaterial({ color, roughness: visor ? .42 : .85, metalness: .3, side: THREE.DoubleSide });
@@ -26,47 +15,6 @@ function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
   const vis = new THREE.CylinderGeometry(.112, .104, .13, 40, 1, true, -1.15, 2.3); vis.scale(1, 1, 1.22); const vm = new THREE.MeshPhysicalMaterial({ color: 0x2a302c, roughness: .16, transparent: true, opacity: .42, side: THREE.DoubleSide, depthWrite: false }); vm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\nvec2 ip=vec2(atan(vB.x,vB.z)*.115,vB.y)-vec2(.050,.012); float ia=atan(ip.y,ip.x),ir=length(ip); if(ir<.034+.022*vn(vec3(ia*2.6,3.,1.))+.010*vn(vec3(ia*9.,1.,5.)))discard; float cr=sm(.007,.0,abs(fract(ia*2.2+vn(vec3(ir*60.,ia*2.,2.))*.22)-.5)*ir*9.)*sm(.15,.05,ir),haze=sm(.4,.75,fbm(vB*60.)),bl=sm(.615,.64,fbm(vB*vec3(75.,34.,75.)+2.))+sm(.80,.84,vn(vB*330.))*sm(.45,.6,vn(vB*30.+4.)); bl=min(bl,1.); diffuseColor=mix(diffuseColor,vec4(.20,.19,.165,.55),haze*.5); diffuseColor=mix(diffuseColor,vec4(.30,.32,.31,.6),cr*.7); diffuseColor=mix(diffuseColor,vec4(.030,.003,.002,.86),bl);'); };
   const v = new THREE.Mesh(vis, vm); v.position.set(0, -.032, .002); if (visor) g.add(v); const hinge = new THREE.CylinderGeometry(.016, .016, .012, 20).rotateZ(Math.PI / 2); if (visor) for (const s of [-1, 1]) { const h = new THREE.Mesh(hinge, paint); h.position.set(s * .106, .012, .03); g.add(h); }
   g.position.copy(c); return g;
-}
-/** 暴君：骨刺、利爪與外露的心臟（弱點） */
-function mutations(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
-  const bone = new THREE.MeshStandardMaterial({ color: 0x8d8061, roughness: .5 }); bone.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=.35+.8*fbm(vB*vec3(60.,14.,60.)); diffuseColor.rgb=mix(vec3(.05,.006,.005),diffuseColor.rgb,sm(.0,.06,vB.y+(fbm(vB*50.)-.5)*.06));'); };
-  const spike = (len: number, r: number, bend: number) => { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -.03, 0), new THREE.Vector3(0, len * .4, bend * .25), new THREE.Vector3(0, len, bend)]), g = new THREE.TubeGeometry(c, 14, r, 9), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const q = Math.floor(i / 10) / 14, o = c.getPoint(q), k = Math.pow(1 - q, .75) * (1 + .12 * Math.sin(i * 7)); p.setXYZ(i, o.x + (p.getX(i) - o.x) * k, o.y + (p.getY(i) - o.y) * k, o.z + (p.getZ(i) - o.z) * k); } g.computeVertexNormals(); return new THREE.Mesh(g, bone); };
-  const out: [string, THREE.Object3D][] = [], up = new THREE.Vector3(0, 1, 0), put = (b: string, o: THREE.Object3D, x: number, y: number, z: number, d: THREE.Vector3) => { o.position.set(x, y, z); o.quaternion.setFromUnitVectors(up, d.clone().normalize()); out.push([b, o]); };
-  for (let f = 2; f <= 5; f++) { const tip = A.end(`f${f}3R`).sub(A.at(`f${f}3R`)); put(`f${f}3R`, spike(.2, .022, .03), 0, 0, 0, tip); }
-  put('f13R', spike(.13, .02, .02), 0, 0, 0, A.end('f13R').sub(A.at('f13R')));
-  const sp: [string, V3, V3, number, number][] = [['armR', [-.03, .10, -.03], [-.5, 1, -.35], .24, .03], ['armR', [-.09, .06, -.05], [-.9, .8, -.4], .19, .026], ['clavR', [-.10, .06, -.05], [-.2, 1, -.4], .2, .028], ['foreR', [-.02, .07, -.03], [-.2, 1, -.7], .17, .022], ['chest', [-.06, .06, -.15], [-.15, .7, -1], .2, .028], ['chest', [-.02, -.05, -.15], [0, .5, -1], .16, .024], ['spine2', [0, .04, -.13], [0, .45, -1], .13, .022]];
-  for (const [b, o, d, l, r] of sp) put(b, spike(l, r, -.03), ...o, new THREE.Vector3(...d));
-  const hm = new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: .2, emissive: 0xff3a10, emissiveIntensity: .5 }); hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float q=1.-abs(2.*vn(vB*38.+vn(vB*24.)*2.)-1.),e=sm(.62,.95,q); diffuseColor.rgb*=.5+vn(vB*140.); totalEmissiveRadiance*=.05+e*e*1.1;'); }; const hg = new THREE.IcosahedronGeometry(.062, 12), hp = hg.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < hp.count; i++) { v.fromBufferAttribute(hp, i); v.multiplyScalar(1 + (noise3(v.x * 45, v.y * 45, v.z * 45) - .5) * .5); v.y *= 1.15; v.toArray(hp.array, i * 3); } hg.computeVertexNormals();
-  const at = surf(A.at('chest').add(new THREE.Vector3(.075, .0, .02)), new THREE.Vector3(0, 0, 1)), hz = at ? at.p.z - A.at('chest').z : .16, heart = new THREE.Mesh(hg, hm); heart.name = 'heart'; put('chest', heart, .075, 0, hz - .006, up);
-  // 撐開胸腔的斷肋，環抱心臟
-  for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, y = .062 - Math.floor(i / 2) * .055; put('chest', spike(.10 + .02 * (i % 3), .013, -.035), .075 + s * .088, y, hz - .03, new THREE.Vector3(-s * .75, .1, 1)); }
-  // 頭顱右側與後腦的骨突
-  const H = A.at('head'); for (const [x, y, z, l, r] of [[-.9, .7, -.2, .12, .019], [-.8, 1.1, .25, .085, .015], [-.45, 1, -.8, .14, .02], [-1, .15, -.6, .10, .017], [.2, .9, -1, .09, .015]]) { const d = new THREE.Vector3(x, y, z).normalize(), o = H.clone().add(new THREE.Vector3(0, .07, .02)), q = surf(o, d); if (q) put('head', spike(l, r, -.02), ...q.p.sub(H).toArray() as V3, d); }
-  return out;
-}
-type V3 = [number, number, number];
-/** 在皮膚表面長出一叢瘤包，依骨頭合併成一個網格 */
-function blisters(A: Anatomy, surf: Surf, list: [string, V3, V3, number][]): [string, THREE.Object3D][] {
-  const m = new THREE.MeshStandardMaterial({ color: 0x5e5838, roughness: .17, metalness: 0 }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float fc=saturate(dot(normal,normalize(vViewPosition))),ve=sm(.80,.92,1.-abs(2.*vn(vB*55.+vn(vB*30.)*2.)-1.)); diffuseColor.rgb=mix(vec3(.13,.045,.03),diffuseColor.rgb,sm(.25,.8,fc)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.012,.015),ve*.75); totalEmissiveRadiance+=vec3(.085,.088,.022)*pow(fc,2.2)*(1.-ve*.8)*(.5+vn(vB*38.));'); };
-  const by = new Map<string, THREE.BufferGeometry[]>(); let k = 0;
-  for (const [b, o, d, r] of list) { const c = A.at(b), q = surf(c.clone().add(new THREE.Vector3(...o)), new THREE.Vector3(...d)); if (!q) continue; for (let i = 0; i < 4; i++) { const R = r * [1, .62, .5, .36][i], a = k * 2.4 + i * 2.1, t = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), q.n)).multiplyScalar(i ? r * 1.15 : 0), g = new THREE.IcosahedronGeometry(R, 4), p = g.attributes.position, v = new THREE.Vector3(); for (let j = 0; j < p.count; j++) { v.fromBufferAttribute(p, j); v.multiplyScalar(1 + (noise3(v.x * 60 + k, v.y * 60, v.z * 60) - .5) * .35); p.setXYZ(j, v.x, v.y, v.z); } g.deleteAttribute('uv'); g.computeVertexNormals(); const w = q.p.clone().add(t).addScaledVector(q.n, -R * .42).sub(c); g.translate(w.x, w.y, w.z); by.set(b, [...by.get(b) ?? [], g]); } k++; }
-  return [...by].map(([b, g]) => [b, new THREE.Mesh(smooth(mergeGeometries(g)!), m)]);
-}
-/** 重新計算平滑法線（多面體展開後每面獨立） */
-function smooth(g: THREE.BufferGeometry) { const p = g.attributes.position, n = g.attributes.normal, m = new Map<string, THREE.Vector3>(), key = (i: number) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { const k = key(i), o = m.get(k) ?? new THREE.Vector3(); m.set(k, o.add(v.fromBufferAttribute(n, i))); } for (let i = 0; i < p.count; i++) { const o = m.get(key(i))!.clone().normalize(); n.setXYZ(i, o.x, o.y, o.z); } return g; }
-/** 爬行者：拖在身後的腸子與斷腿露出的骨頭。骨盆座標，-y 為身後、+z 為地面 */
-function entrails(A: Anatomy): [string, THREE.Object3D][] {
-  const wet = new THREE.MeshStandardMaterial({ color: 0x5a1a16, roughness: .16 }); wet.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\nfloat q=vn(vB*45.),w=vn(vB*vec3(160.)); diffuseColor.rgb=mix(diffuseColor.rgb*(.5+w),vec3(.055,.004,.005),sm(.45,.62,q)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.13,.07),sm(.66,.78,vn(vB*70.+5.))*.6);'); };
-  const tubes: THREE.BufferGeometry[] = []; for (const [x0, len, r, sd] of [[-.05, .62, .017, 1], [.04, .84, .015, 5], [.0, .42, .021, 9], [.08, .5, .012, 14]]) { const pts: THREE.Vector3[] = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector3(x0 + (noise3(t * 7, sd, 1) - .5) * .34 * ss(t, 0, .3), .10 - t * len, lerp(.02, .128 - r, ss(t, 0, .25)) - noise3(t * 9, sd, 7) * .02)); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, r, 9), p = g.attributes.position, c = new THREE.Vector3(), cv = new THREE.CatmullRomCurve3(pts); for (let i = 0; i < p.count; i++) { const u = Math.floor(i / 10) / 90; cv.getPointAt(u, c); const k = (.72 + .4 * Math.abs(Math.sin(u * len * 60 + sd))) * (1 - ss(u, .9, 1) * .7); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k); } g.computeVertexNormals(); tubes.push(g); }
-  const out: [string, THREE.Object3D][] = [['hips', new THREE.Mesh(mergeGeometries(tubes)!, wet)]], bone = new THREE.MeshStandardMaterial({ color: 0x9a8a68, roughness: .42 });
-  for (const s of ['L', 'R']) { const g = new THREE.CylinderGeometry(.012, .017, .10, 12, 6, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < -.045) p.setY(i, y - noise3(p.getX(i) * 190, 3, p.getZ(i) * 190) * .035); } g.computeVertexNormals(); const m = new THREE.Mesh(g, bone); bone.side = THREE.DoubleSide; m.position.set(0, -.055, 0); out.push([`shin${s}`, m]); } void A; return out;
-}
-
-/** 暴君體格：以各骨頭為軸向外加粗 */
-function bulk(tyr: Anatomy, p: THREE.Vector3, both = false) {
-  const y = p.y, neck = tyr.at('neck').y, w = tyr.at('spine1').y, hip = tyr.at('thighL').y, x = Math.abs(p.x), aL = tyr.at('armL'), limb = (a: THREE.Vector3, b: THREE.Vector3, k: number, r: number) => { const q = p.clone(); q.x = x; const d = b.clone().sub(a), l = d.lengthSq(), t = q.clone().sub(a).dot(d) / l; if (t < 0 || t > 1.05) return; const c = a.clone().addScaledVector(d, t), o = q.clone().sub(c); if (o.length() > r) return; const m = c.addScaledVector(o, 1 + k * ss(t, 0, .2) * (1 - ss(t, .85, 1.05))); p.set(Math.sign(p.x) * m.x, m.y, m.z); };
-  if (y > hip - .1 && y < neck + .12 && x < aL.x + .1) { const u = ss(y, hip - .1, w + .1) * (1 - ss(y, neck, neck + .12)), up = ss(y, w, neck - .15), z0 = tyr.at('spine2').z; const face = y > neck - .02 ? 1 - ss(p.z, tyr.at('neck').z + .03, tyr.at('neck').z + .07) : 1; p.x *= 1 + u * .10 * face * (1 - ss(x, aL.x - .04, aL.x + .1)); p.z = z0 + (p.z - z0) * (1 + face * u * (.10 + .16 * up)); if (p.z < z0) p.z -= up * .05 * (1 - ss(x, .08, .26)) * u; const trap = ss(y, neck - .16, neck - .03) * (1 - ss(y, neck, neck + .12)) * (1 - ss(x, .05, .2)); p.x *= 1 + trap * .35 * face; }
-  if (p.x > 0 || both) { limb(aL, tyr.at('foreL'), .34, .2); limb(tyr.at('foreL'), tyr.at('handL'), .42, .16); } limb(tyr.at('thighL'), tyr.at('shinL'), .16, .24); limb(tyr.at('shinL'), tyr.at('footL'), .22, .18);
 }
 /** 噴吐者：防護衣殭屍（LxNazarov，CC BY 4.0） */
 const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.30, thick: 1.12,
@@ -88,42 +36,54 @@ const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.
    col=mix(col,col*vec3(.30,.31,.16)+vec3(.006,.008,.001),soak*.9); rough=mix(rough,.46,soak); height+=hw*(1.-min(1.,soak*2.)); height-=soak*.0005;
    vec3 bc=mix(vec3(.050,.056,.008),vec3(.115,.115,.032),core*sm(.3,.7,fbm(P*vec3(90.,30.,90.)))); bc=mix(bc,vec3(.30,.29,.13),sm(.80,.88,vn(P*330.))*core*.6); col=mix(col,mix(col*vec3(.9,1.,.35),bc,.45+.5*core),bile); rough=mix(rough,.24,bile); height+=bile*(.0005+.0014*core);
    vec3 gl=mix(vec3(.016,.020,.016),vec3(.046,.044,.028),n2)*(.8+2.2*sm(.25,.9,D)); gl=mix(gl,vec3(.045,.052,.010),sm(.50,.62,fbm(P*vec3(40.,14.,40.)))*sm(.05,-.05,m.y)*.8); gl=mix(gl,vec3(.05,.005,.004),sm(.56,.70,fbm(P*31.+8.)+(n3-.5)*.2)*.85); col=mix(col,gl,vis); rough=mix(rough,.42+.3*sm(.4,.7,n2),vis); height=mix(height,D*.0006,vis);` };
-export const LOOKS: Record<string, Look> = {
-  walker: { kind: 'walker', seed: 1.3, pale: 0x918b80, sallow: 0x736a58, livor: 0x4e3c48, vein: 0x23273a, veins: .9, gaunt: 1, cheek: [1, .021], bald: .5, hair: .7, hairColor: 0x3d332a, blood: .7, iris: 0x7d8a86,
-    wounds: [['head', [-.045, .085, .06], .026], ['foreL', [.03, -.02, .06], .035], ['chest', [-.07, -.02, .12], .05]],
-    skin: 'skin_walker', hairTex: 'hair2', brow: 'brow1', wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe1', sat: .55, lum: .55, tear: .33, tearPants: .33 } },
-  walker2: { kind: 'walkerf', seed: 4.7, pale: 0x918a80, sallow: 0x74694f, livor: 0x543844, vein: 0x2a2438, veins: 1, gaunt: .9, cheek: [1, .019], bald: .36, hair: .8, hairColor: 0x3a2618, blood: .9, iris: 0x8a9a9a,
-    wounds: [['neck', [.05, .0, .02], .04], ['foreR', [-.02, 0, .03], .04], ['spine2', [.08, .0, .09], .05], ['shinL', [.0, -.1, .04], .04]],
-    skin: 'skin_walkerf', hairTex: 'bob2', brow: 'brow2', wear: { tex: 'fem', nrm: 'fem_n', shoe: 'shoe2', sat: .35, lum: .5, tear: .34, tearPants: .34, patch: [.68, .64, .91, .88, -.5, 0] } },
-  runner: { kind: 'runner', seed: 8.2, pale: 0x857a6c, sallow: 0x64533f, livor: 0x4d2c30, vein: 0x331a28, veins: 1.1, gaunt: 1.25, cheek: [-1, .024], bald: .5, hair: .5, hairColor: 0x3a322c, blood: 1, iris: 0xc8a040,
-    wounds: [['chest', [.07, -.1, .11], .06], ['armR', [-.03, -.04, .03], .045], ['head', [-.045, .09, .07], .035], ['spine1', [-.09, .06, .07], .05], ['foreL', [.06, -.05, .05], .035]],
-    skin: 'skin_runner', hairTex: 'hair4', brow: 'brow4', wear: { tex: 'tee', nrm: 'tee_n', sat: .45, lum: .42, tear: .34, end: .22 }, sculpt: (p, n, part) => part === 'body' ? -.004 * ss(noise3(p.x * 30, p.y * 60, p.z * 30), .5, .8) : 0 },
-  crawler: { kind: 'crawler', seed: 12.4, pale: 0x87857b, sallow: 0x5f6052, livor: 0x3d3038, vein: 0x1f2230, veins: 1.2, gaunt: 1.2, cheek: [1, .023], hair: .5, hairColor: 0x4a443c, blood: 1, iris: 0xa8a59a,
-    wounds: [['shinL', [0, .05, 0], .10], ['shinR', [0, .05, 0], .10], ['spine2', [-.06, .02, -.1], .06], ['chest', [.05, .04, -.13], .05], ['head', [0, .13, .02], .04]],
-    skin: 'skin_crawler', hairTex: 'hair4', bald: .56, brow: 'brow3', wear: { tex: 'vest', nrm: 'vest_n', sat: .6, lum: .8, tear: .36, tearPants: .36, end: STUMP + .08 }, attach: A => entrails(A),
-    sculpt: (p, _n, part) => { const c = p.x > 0 ? crawl.at('shinL') : crawl.at('shinR'); if (p.y < STUMP && part === 'body') { const k = Math.min(1, (STUMP - p.y) / .06); p.x += (c.x - p.x) * k; p.z += (c.z - p.z) * k; p.y = STUMP - .03 * Math.sin(k * 1.57) - .02 * noise3(p.x * 60, 1, p.z * 60); } } },
-  spitter: { kind: 'spitter', seed: 21.9, pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: 'spitter_head', wear: { tex: 'spitter_suit', nrm: '', sat: 1, lum: 1, tear: 0 }, model: HAZMAT },
-  brute: { kind: 'brute', seed: 33.1, pale: 0x86796c, sallow: 0x685a48, livor: 0x4a3238, vein: 0x2b1c2a, veins: 1, hair: 0, hairColor: 0x1a1512, blood: .8, iris: 0xa03018,
-    wounds: [['foreL', [.04, -.04, .05], .05], ['armR', [-.05, -.03, .05], .05]],
-    skin: 'skin_runner', brow: 'brow1', cheek: [1, .022], sculpt: (p, _n, part) => { if (!part.startsWith('teeth') && !part.startsWith('shoes')) bulk(brute, p, true); }, wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 1, color: 0x20252d, tear: .30, tearPants: .28, sleeve: .62 },
-    // 背心、肩甲、前臂護板、大腿板、護膝與護脛；回傳離板緣的距離
-    armor: (p, t, A) => { const w = A.at('spine1').y, n = A.at('neck').y, knee = A.at('shinL').y, hip = A.at('thighL').y, x = Math.abs(p.x), arm = A.at('armL').x, leg = Math.abs(x - THREE.MathUtils.lerp(A.at('shinL').x, A.at('thighL').x, (p.y - knee) / (hip - knee)));
+const NONE = { kind: 'soldier', pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: '' } as const;
+const look = (seed: number, model: Model, o: Partial<Look> = {}): Look => ({ ...NONE, wounds: [], seed, model, ...o });
+const ARMOR_SHAPE: Look['armor'] = (p, t, A) => { const w = A.at('spine1').y, n = A.at('neck').y, knee = A.at('shinL').y, hip = A.at('thighL').y, x = Math.abs(p.x), arm = A.at('armL').x, leg = Math.abs(x - THREE.MathUtils.lerp(A.at('shinL').x, A.at('thighL').x, (p.y - knee) / (hip - knee)));
       if (p.y > w - .02 && x < arm * .93) return Math.min(p.y - w + .01, n - .075 - p.y + Math.max(0, x - .06) * .9, arm * .93 - x);
       if (p.y > w) { const out = p.y - THREE.MathUtils.lerp(A.at('armL').y, A.at('handL').y, t); return t < .36 ? Math.min((t - .03) * .7, (.32 - t) * .7, out + .035) : Math.min((t - .56) * .7, (.92 - t) * .7, out + .03); }
-      const f = p.z - A.at('shinL').z; return p.y > knee + .13 ? Math.min(p.y - knee - .15, hip - .10 - p.y, .075 - leg, f + .02) : p.y > knee - .065 ? Math.min(knee + .10 - p.y, p.y - knee + .055, .075 - leg, f + .01) : Math.min(knee - .085 - p.y, p.y - .16, .065 - leg, f + .02); },
-    attach: A => [['head', riotHelmet(A)]] },
-  tyrant: { kind: 'tyrant', seed: 45.7, pale: 0x7f7871, sallow: 0x5f5650, livor: 0x452a30, vein: 0x3a1218, veins: 1.6, hair: 0, hairColor: 0, blood: .8, iris: 0xd8c8a0, eyeGlow: 0xff5020,
-    wounds: [['chest', [.075, -.03, .19], .085], ['armR', [-.06, -.06, .06], .08], ['foreR', [-.04, -.02, .07], .07], ['chest', [-.13, .05, -.13], .08], ['head', [.05, .1, .07], .045], ['spine1', [.1, .05, .1], .06]],
-    skin: 'skin_walker', wear: { tex: 'jean', nrm: 'jean_n', sat: .15, lum: .28, tear: .37, end: .45 },
-    sculpt: (p, _n, part) => { if (part.startsWith('teeth')) return 0; bulk(tyr, p); if (part !== 'body') return 0; const t = p.x < 0 ? p.clone().sub(armR).dot(axis) / axisL : -1; // 右臂異變：越往末端越粗大
-      const rad = p.x < 0 ? p.distanceTo(armR.clone().addScaledVector(axis, t * axisL)) : 9; if (t > -.12 && rad < (t < .5 ? .2 : .3)) { const c = armR.clone().addScaledVector(axis, t * axisL), w = ss(t, -.12, .3) * (t < .5 ? 1 - ss(rad, .12, .19) : 1), k = 1 + w * (.75 + .25 * ss(t, .5, 1)); p.sub(c).multiplyScalar(k).add(c); return w * (cells(p, 9, 5) * .035 + noise3(p.x * 14, p.y * 14, p.z * 14) * .02); }
-      return cells(p, 13, 9) * .014 * ss(p.y, 1.5, 1.9) * (p.x < .02 ? 1 : .2) * (p.y > tyr.at('neck').y ? ss(tyr.at('head').z + .01 - p.z, 0, .05) : 1); },
-    cheek: [-1, .032], attach: (A, surf) => mutations(A, surf),
-    extra: `float wm=sm(.10,-.16,P.x+(fbm(P*7.)-.5)*.35)*sm(1.35,1.75,P.y+(fbm(P*8.+3.)-.5)*.3); float mf=vn(vec3(dot(P,vec3(190.,40.,60.)),dot(P,vec3(20.,34.,-20.)),2.)); float me=wm*sm(.36,.50,fbm(P*9.)); vec3 mc=mix(vec3(.035,.004,.004),vec3(.15,.030,.022),mf); mc=mix(mc,vec3(.24,.15,.09),sm(.62,.8,vn(P*vec3(40.,90.,40.)))*.45); col=mix(col,mc,me*.92); height+=me*(mf-.5)*.0034+wm*ridge(P*vec3(26.,60.,26.))*.003; rough=mix(rough,mix(.42,.17,mf),me);` },
+      const f = p.z - A.at('shinL').z; return p.y > knee + .13 ? Math.min(p.y - knee - .15, hip - .10 - p.y, .075 - leg, f + .02) : p.y > knee - .065 ? Math.min(knee + .10 - p.y, p.y - knee + .055, .075 - leg, f + .01) : Math.min(knee - .085 - p.y, p.y - .16, .065 - leg, f + .02); };
+/** 感染者 A：Aiden Studios；褲子為另外加上 */
+const ROTTEN: Model = { jaw: [0, 1.545, .02], mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
+  skin: `col=mix(vec3(L),col,.86)*vec3(.80,.77,.70)*(.34+.24*n1); col=mix(col,col*vec3(.72,.62,.60),sm(.45,.68,n2)*.6); rough=clamp(rough*.6+.34,.5,.9);
+   float de=min(distance(P,eyeL),distance(P,eyeR)), hd=sm(.62,.70,abs(P.x)); col=mix(col,col*vec3(.55,.42,.38),hd*.7); col*=mix(1.,.55,sm(.034,.016,de)); 
+   float bl=sm(.56,.64,fbm(P*vec3(13.,6.,13.)+seed*3.)+.12*sm(.20,.04,length(m*vec3(1.,.8,.8)))); col=mix(col,mix(vec3(.060,.007,.005),vec3(.018,.004,.003),n2),bl*.8); rough=mix(rough,.42,bl*.7);` };
+/** 感染者 B：Sho 80 */
+const OFFICE: Model = { jaw: [0, 1.57, .02], mouth: [0, 1.53, .12], eye: [.037, 1.622, .10],
+  skin: `col=mix(vec3(L),col,.80)*vec3(.74,.70,.66)*(.36+.26*n1)*mix(1.,.72,sm(.35,.7,L)); rough=clamp(rough*.55+.40,.55,.92); col=mix(col,vec3(.045,.036,.024),sm(.46,.74,n1*.6+n2*.42)*.45);` };
+/** 奔跑者：shedmon */
+const SKULL: Model = { jaw: [0, 1.77, .10], mouth: [0, 1.72, .17], eye: [.034, 1.80, .165], hunch: .75, thick: .85,
+  skin: `col=mix(vec3(L),col,.9)*(.42+.28*n1)*mix(1.,.72,sm(.35,.7,L)); rough=clamp(rough*.55+.34,.44,.85); height+=D*.0006; col=mix(col,vec3(.030,.006,.005),sm(.52,.66,n1*.7+n2*.32)*.55);` };
+/** 爬行者：LasquetiSpice；衣領內補上髒汙的內衣，破口加深 */
+const CRAWL: Model = { jaw: [0, 1.50, -.01], mouth: [0, 1.475, .075], eye: [.032, 1.545, .06], cut: true,
+  skin: `float face=1.-sm(.07,.12,length(P-vec3(0.,1.51,.05))), chest=sm(1.345,1.325,P.y+.6*P.x*P.x)*step(1.0,P.y)*step(-.01,P.z)*(1.-sm(.10,.135,abs(P.x)));
+   col=mix(vec3(L),col,.78)*vec3(.74,.72,.68)*(.62+.45*n1); rough=clamp(rough*.35+.56,.6,.95);
+   vec3 vest=vec3(.17,.16,.14)*(.55+.7*n2); col=mix(col,vest,chest); nm=normalize(mix(nm,vec3(0.,0.,1.),chest*.85)); height=mix(height,(n2-.5)*.003,chest); rough=mix(rough,.9,chest);
+   col=mix(col,vec3(.050,.040,.028)*(.6+.8*n3),sm(.42,.74,n1*.62+n2*.42)*.66*(1.-face*.8)); float bl=sm(.55,.65,fbm(P*vec3(11.,7.,11.)+seed)+chest*.03)*(1.-face*.8); col=mix(col,mix(vec3(.055,.007,.005),vec3(.015,.003,.003),n2),bl*.8);
+   float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,vec3(.42,.38,.28),sm(.013,.009,de)*.55);` };
+/** 裝甲巨漢：Luka25876；壓低紅色，改為屍斑膚色與暗色血痂 */
+const MUTANT: Model = { jaw: [0, 1.86, .02], mouth: [0, 1.83, .135], eye: [.035, 1.915, .12], thick: 1.35,
+  skin: `ph=pow(textureLod(photoT,T,2.2).rgb,vec3(2.2)); L=dot(ph,vec3(.33)); D=clamp((L-dot(lo,vec3(.33)))*4.,-1.,1.); nm=textureLod(nrmT,T,1.6).xyz*2.-1.; height=D*.0008+(vn(P*800.)-.5)*.00016;
+   float red=sm(.30,.80,(ph.r-ph.g)/(ph.r+.01)), l2=dot(ph,vec3(.45,.4,.15)); vec3 fl=mix(vec3(.105,.085,.070),vec3(.25,.215,.175),sm(.02,.45,ph.r))*(.55+.7*n1), sc=mix(vec3(.022,.006,.005),vec3(.105,.030,.022),sm(.05,.6,ph.r))*(.6+.7*n2);
+   col=mix(fl,sc,red*sm(.34,.60,n1*.65+n2*.4+red*.12)); col*=1.+D*.35; float vr=sm(.87,.95,ridge(P*15.+n1*1.5)); col=mix(col,vec3(.05,.040,.055),vr*.5); height+=vr*.0008; rough=.60+.22*n2; col=mix(col,vec3(.045,.036,.026),sm(.45,.72,fbm(P*9.+3.))*.5);` };
+/** 暴君：KIFIR（CC BY-NC 4.0） */
+const HUNTER: Model = { jaw: [0, 2.0, .28], mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
+  skin: `col=mix(vec3(L),col,.92)*vec3(.74,.70,.68)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
+/** 暴君的弱點：腹部裂口中跳動的核心 */
+function core(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
+  const hm = new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: .2, emissive: 0xff3a10, emissiveIntensity: .5 }); hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float q=1.-abs(2.*vn(vB*34.+vn(vB*24.)*2.)-1.),e=sm(.62,.95,q); diffuseColor.rgb*=.5+vn(vB*140.); totalEmissiveRadiance*=.05+e*e*1.1;'); };
+  const g = new THREE.IcosahedronGeometry(.085, 12), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + (noise3(v.x * 38, v.y * 38, v.z * 38) - .5) * .5); v.y *= 1.25; v.z *= .7; v.toArray(p.array, i * 3); } g.computeVertexNormals();
+  const c = A.at('spine2'), q = surf(c.clone().add(new THREE.Vector3(0, -.08, .02)), new THREE.Vector3(0, 0, 1)), heart = new THREE.Mesh(g, hm); heart.name = 'heart'; heart.position.set(0, -.08, (q?.p.z ?? c.z + .2) - c.z - .03); return [['spine2', heart]];
+}
+export const LOOKS: Record<string, Look> = {
+  walker: look(1.3, ROTTEN, { blood: .7, wear: { tex: 'jean', nrm: 'jean_n', sat: .15, lum: .24, tear: .3, end: .17 } }),
+  walker2: look(4.7, OFFICE), runner: look(8.2, SKULL), crawler: look(12.4, CRAWL), spitter: look(21.9, HAZMAT),
+  brute: look(33.1, MUTANT, { blood: .8, wear: { tex: 'jean', nrm: 'jean_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 1, color: 0x20252d, tear: .2, end: .075 },
+    // 背心、肩甲、前臂護板、大腿板、護膝與護脛；回傳離板緣的距離
+    armor: ARMOR_SHAPE, attach: A => { const h = riotHelmet(A); h.scale.setScalar(1.06); return [['head', h]]; } }),
+  tyrant: look(45.7, HUNTER, { attach: core }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */
 export const SOLDIER: Look = { kind: 'soldier', seed: 3.3, pale: 0xb8947a, sallow: 0xa98468, livor: 0x9a705c, vein: 0xb08a78, veins: 0, hair: .9, hairColor: 0x7a6048, blood: 0, iris: 0x4a3626, wounds: [],
   skin: 'skin_runner', brow: 'brow1', wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 2, color: 0x5c5a40, color2: 0x33381f, tear: 0, rough: .92 },
   plate: 0x35372a, armor: (p, _t, A) => Math.min(p.y - A.at('spine1').y - .0, A.at('neck').y - .06 - p.y + (Math.abs(p.x) - .07) * .5, (A.at('armL').x * .93 - Math.abs(p.x)) * .8),
   extra: 'float gd=min(distance(P,handL),distance(P,handR)); float gl=1.-sm(.165,.17,gd); col=mix(col,vec3(.022,.021,.018)*(.7+.6*fbm(P*90.)),gl); rough=mix(rough,.75,gl); height+=gl*ridge(P*60.)*.0006;', attach: A => [['head', riotHelmet(A, 0x4a4b38, false)]] };
-export const EXTRA_UNIFORMS = { spitB: belly, spitT: throat };

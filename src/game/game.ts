@@ -143,7 +143,7 @@ export class Game extends Shooter {
       else if (e.e === 'kill') { if (e.by === me.id) { sfx.kill(); this.hudx.kill(); } const who = this.sim.players.get(e.by)?.name ?? '隊友'; this.hudx.feed(`${e.by === me.id ? '你' : who} 擊倒 ${MONSTERS[e.type].name}${e.head ? '（爆頭）' : ''}`, e.by === me.id); this.decals.splat(e.x, e.z, .6); if (e.type === 'tyrant') this.hudx.banner('暴君已倒下', '重武器掉在地上，拿了就走'); }
       else if (e.e === 'growl') sfx.growl(e.type ?? 'walker', e.x, e.z); else if (e.e === 'swing') sfx.swing(e.x, e.z); else if (e.e === 'spit') sfx.spit(e.x, e.z); else if (e.e === 'splash') { sfx.splash(e.x, e.z); if (!me.gone && this.feet < 1.8 && Math.hypot(e.x - me.x, e.z - me.z) < 1.5) this.hudx.acid(11); }
       else if (e.e === 'slam') { sfx.slam(e.x, e.z); const d = Math.hypot(e.x - me.x, e.z - me.z); if (d < 9) this.hurtKick += (Math.random() - .5) * .08 * (1 - d / 9); }
-      else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { sfx.growl('tyrant', e.x, e.z); this.hudx.banner('暴君發現你了', '瞄準左胸外露的心臟'); }
+      else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { sfx.growl('tyrant', e.x, e.z); this.hudx.banner('暴君發現你了', '瞄準腹部裂口中的核心'); }
       else if (e.e === 'down') { const p = this.sim.players.get(e.id); if (e.id === me.id) { this.weapon.trigger(false); this.weapon.reload = null; } else if (p) this.hudx.feed(`${p.name} 倒地，需要救援`, false); } else if (e.e === 'up') { if (e.id === me.id) this.hudx.note('你被救起來了'); else this.hudx.feed(`${this.sim.players.get(e.id)?.name ?? '隊友'} 站起來了`, false); }
       else if (e.e === 'over') { this.over = true; this.weapon.trigger(false); this.onOver(e.won); }
     }

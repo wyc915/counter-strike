@@ -11,9 +11,23 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 多人：建立房間後把 5 碼房號給朋友。遊戲資料由玩家之間以 WebRTC 直連；交換連線資訊預設使用 PeerJS 公用伺服器，可用環境變數 `VITE_PEER_HOST`、`VITE_PEER_PORT`、`VITE_PEER_PATH` 改成自架。本機測試可用兩個分頁開 `/?net=tab`。
 
-素材：人體網格與骨架為 MakeHuman CC0 資產；皮膚、衣服、鞋、頭髮、牙齒照片來自 npm 套件 `ara3d-data` 收錄的 MakeHuman CC0 資產。兩者由 `python3 tools/bake_humans.py <makehuman 的 data 目錄> <ara3d-data 的 assets 目錄>` 轉成 `src/assets/`。
+素材：人體網格與骨架為 MakeHuman CC0 資產；皮膚、衣服、鞋、頭髮、牙齒照片來自 npm 套件 `ara3d-data` 收錄的 MakeHuman CC0 資產。兩者由 `python3 tools/bake_humans.py <makehuman 的 data 目錄> <ara3d-data 的 assets 目錄>` 轉成 `src/assets/`，再用 `python3 tools/slim_humans.py` 只留遊戲用得到的部分。
 
-噴吐者模型：[Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04)，作者 LxNazarov，[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/)。已修改：重新對應骨架、加上可動下顎、重繪貼圖（酸液、血跡、髒污），不使用原附動畫。由 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head` 轉入 `src/assets/ext/`。
+怪物模型（皆已修改並重新對應骨架，不使用原附動畫）：
+
+| 怪物 | 原作 | 作者 | 授權 | 修改內容 |
+|---|---|---|---|---|
+| 感染者 A | [Zombie (Rigged & Animated)](https://sketchfab.com/3d-models/zombie-rigged-animated-131688807ad444609ed9b2ed572dc4aa) | Aiden Studios | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖、加上褲子 |
+| 感染者 B | [Terrifying Undead Zombie](https://sketchfab.com/3d-models/terrifying-undead-zombie-realistic-zombie-4f5bfee027d548839298d067a9181b68) | Sho 80 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、補上骨架 |
+| 奔跑者 | [ManThing](https://sketchfab.com/3d-models/manthing-afad51522f28489aa4ce7f50caf0cf66) | shedmon | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖 |
+| 爬行者 | [Animated Injured Zombie Crawling Loop](https://sketchfab.com/3d-models/animated-injured-zombie-crawling-loop-92e32f2303fa4a339590c243fd6c505a) | LasquetiSpice | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 重繪貼圖、修改衣著 |
+| 噴吐者 | [Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04) | LxNazarov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 加上可動下顎、重繪貼圖 |
+| 裝甲巨漢 | [Buffed Mutant](https://sketchfab.com/3d-models/buffed-mutant-c8ff306e9898424691ae516d2d151b28) | Luka25876 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、補上骨架、重繪貼圖、加上褲靴與護甲 |
+| 暴君 | [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708) | KIFIR | [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 補上骨架、重繪貼圖、加上弱點核心 |
+
+**暴君的模型限非商業使用**，若要營利（含廣告、販售）必須先換掉。
+
+轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後執行 `node tools/bake_maps.mjs [怪物…]`。
 
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 

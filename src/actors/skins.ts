@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Anatomy, anatomy, bakedMaterial, maps, bodyGeometry, hidden, type Kind, photo, type Sculpt, worn } from './body';
-import { buildModel, type Model } from './imported';
+import { buildModel, garment, geometry, type Model } from './imported';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 /** CPU 端雜訊，供幾何起伏使用 */
@@ -71,7 +71,7 @@ const MISC = `
 const CLOTH = `
  float arm=max(dot(P-armL,normalize(handL-armL)),dot(P-armR,normalize(handR-armR)))/distance(armL,handL); bool shoe=part>.5; float rag=fbm(P*42.+seed)-.5, fine=fbm(P*160.+seed)-.5; vec2 t0=T;
  if(!shoe&&T.x>patchA.x&&T.y>patchA.y&&T.x<patchB.x&&T.y<patchB.y)t0+=vec2(patchA.z,patchB.z);
- vec3 ph=pow(shoe?texture(shoeT,t0).rgb:texture(clothT,t0).rgb,vec3(2.2)); float L=dot(ph,vec3(.3,.5,.2)); nm=shoe?vec3(0.,0.,1.):texture(clothN,t0).xyz*2.-1.; nm.xy*=1.35; nm=normalize(nm); height=(shoe?L*.0016:0.)+(fbm(P*24.+seed)-.5)*.0008;
+ vec3 ph=pow(shoe?texture(shoeT,t0).rgb:texture(clothT,t0).rgb,vec3(2.2)); float L=dot(ph,vec3(.3,.5,.2)); if(shoe){ ph*=mix(1.,.12,sm(.18,.4,L)); L=min(L,.3); } nm=shoe?vec3(0.,0.,1.):texture(clothN,t0).xyz*2.-1.; nm.xy*=1.35; nm=normalize(nm); height=(shoe?L*.0016:0.)+(fbm(P*24.+seed)-.5)*.0008;
  col=mix(vec3(L),ph,sat)*lum; rough=shoe?.5+.3*fbm(P*30.):roughC; float wv=vn(P*1000.);
  if(!shoe&&dye>.5){ float tw=.5+.5*sin((P.x+P.y+P.z)*2400.); col=(dye>1.5?camo(P,dyeA,dyeB):dyeA*(.8+.4*fbm(P*18.)))*(.75+.35*wv+.15*tw); height+=(tw-.5)*.0002; }
  if(!shoe){ height+=(wv-.5)*.0003; bool up=P.y>waist; float tears=up?tearS:tearP; float t=vn(P*vec3(6.5,5.,6.5)+seed*9.)*.68+vn(P*vec3(15.,9.,15.)+seed*3.)*.32+rag*.10+fine*.04, cut=1.-tears; float e1=(sleeve-arm)*distance(armL,handL)+rag*.09+fine*.03, e2=up?1.:(P.y-pantEnd)+rag*.10+fine*.03, e3=(cut-t)*.16, e=min(min(up?e1:1.,e2),e3);
@@ -97,8 +97,27 @@ function hairOf(L: Look) {
   const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .64, bumpMap: map, bumpScale: 1.4, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
   return { geo, mat };
 }
-export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Record<string, THREE.Vector3> = {}, name = ''): Built {
-  if (L.model) return buildModel(r, L, L.model, size, name);
+/** 衣物貼圖；geo 的 part 為 1 的是鞋子 */
+function dress(r: THREE.WebGLRenderer, L: Look, A: Anatomy, mouth: THREE.Vector3, waist: number, geo: THREE.BufferGeometry, name: string, size: number): Mesh {
+  const w = L.wear!, pt = w.patch ?? [9, 9, 9, 9, 0, 0];
+  const cu: Record<string, THREE.IUniform> = { seed: { value: L.seed }, blood: { value: L.blood }, mouth: { value: mouth }, waist: { value: waist }, armL: { value: A.at('armL') }, armR: { value: A.at('armR') }, handL: { value: A.at('handL') }, handR: { value: A.at('handR') }, clothT: { value: photo(w.tex) }, clothN: { value: photo(w.nrm) }, shoeT: { value: photo(w.shoe ?? 'shoe4') }, sat: { value: w.sat }, lum: { value: w.lum }, dye: { value: w.dye ?? 0 }, dyeA: { value: C(w.color ?? 0) }, dyeB: { value: C(w.color2 ?? 0) },
+    tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
+  return { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
+}
+/** 外推的模壓護甲：邊緣收回貼身，形成厚度 */
+function plate(r: THREE.WebGLRenderer, L: Look, A: Anatomy, waist: number, geo: THREE.BufferGeometry, name: string, size: number): Mesh {
+  const armT = arms(A), P = geo.attributes.position as THREE.BufferAttribute, N = geo.attributes.normal, p = V(0, 0, 0), n = V(0, 0, 0), H = new Float32Array(P.count), I = geo.index!, keep: number[] = [];
+  for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); H[i] = L.armor!(p, armT(p), A); } for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some(q => H[q] > 0)) keep.push(...t); }
+  const Q = P.clone(); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).addScaledVector(n.fromBufferAttribute(N, i).normalize(), .004 + .020 * ss(H[i], .001, .013) + .006 * ss(H[i], .02, .08)); Q.setXYZ(i, p.x, p.y, p.z); } geo.setAttribute('position', Q); geo.setIndex(keep); geo.deleteAttribute('normal'); geo.computeVertexNormals();
+  return { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
+}
+export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = ''): Built {
+  if (L.model) {
+    const B = buildModel(r, L, L.model, size, name), k = .8, waist = B.A.at('spine1').y + .05;
+    if (L.wear) B.cloth = dress(r, L, B.A, B.mouth, waist, garment(name, L.wear.shoe ? ['cloth', 'shoes'] : ['cloth'], (n, x, y) => n === 'shoes' ? [k + .004 + x * (.992 - k), .004 + y * (.992 - k)] : [x * k, y * k]), name, size);
+    if (L.armor) B.armor = plate(r, L, B.A, waist, geometry(name, 'shell'), name, size);
+    if (L.attach) B.attach = L.attach(B.A, surface(B.skin.geo)); return B;
+  }
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
   const eyeL = A.eye, jaw = A.at('jaw'), jt = A.end('jaw'), mouth = V(0, THREE.MathUtils.lerp(jaw.y, jt.y, .42) - .004, A.eye.z + .005);
   const G = L.gaunt ?? 0, spineZ = A.at('chest').z + .01, ribs = V(A.at('spine2').y + .02, A.at('armL').y - .02, A.at('armL').x * .80), tear = new THREE.Vector4((L.cheek?.[0] ?? 0) * .034, mouth.y + .004, eyeL.z - .010, L.cheek?.[1] ?? 0);
@@ -113,16 +132,13 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, more: Re
     return d + (L.sculpt?.(p, n, part, i) || 0);
   };
   const u: Record<string, THREE.IUniform> = { skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) }, gaunt: { value: G }, spine: { value: V(0, 0, spineZ) }, ribs: { value: ribs }, tear: { value: tear },
-    wounds: { value: W }, mouth: { value: mouth }, head: { value: A.at('head') }, eyeL: { value: eyeL }, eyeR: { value: V(-eyeL.x, eyeL.y, eyeL.z) }, handL: { value: A.end('handL') }, handR: { value: A.end('handR') }, ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, { value: v }])) };
+    wounds: { value: W }, mouth: { value: mouth }, head: { value: A.at('head') }, eyeL: { value: eyeL }, eyeR: { value: V(-eyeL.x, eyeL.y, eyeL.z) }, handL: { value: A.end('handL') }, handR: { value: A.end('handR') } };
   const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size * 2);
   const out = { A, armor: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, attach: [] as [string, THREE.Object3D][], hair: hairOf(L), skin: { geo: skin, mat: bakedMaterial(baked, { ...(L.cheek ? { alphaTest: .5, side: THREE.DoubleSide } : {}), skin: true }) }, cloth: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, mouth };
   if (L.wear) {
-    const w = L.wear, shoes = w.shoe ? worn(L.kind, 'shoes') : [], K = .8, stump = L.kind === 'crawler' ? A.at('shinL').y - .02 : -1;
-    const geo = bodyGeometry(L.kind, [...worn(L.kind, 'cloth'), ...shoes], (p, n, part, i) => L.sculpt?.(p, n, part, i) || 0, stump > 0 ? p => p.y > stump : undefined, (n, x, y) => n.startsWith('shoes') ? [K + .004 + x * (.992 - K), .004 + y * (.992 - K)] : [x * K, y * K]);
-    const t = geo.attributes.part, all = worn(L.kind, 'cloth').length; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) >= all ? 1 : 0); const pt = w.patch ?? [9, 9, 9, 9, 0, 0];
-    const cu: Record<string, THREE.IUniform> = { seed: u.seed, blood: u.blood, mouth: u.mouth, waist: { value: waist }, armL: { value: A.at('armL') }, armR: { value: A.at('armR') }, handL: { value: A.at('handL') }, handR: { value: A.at('handR') }, clothT: { value: photo(w.tex) }, clothN: { value: photo(w.nrm) }, shoeT: { value: photo(w.shoe ?? 'shoe4') }, sat: { value: w.sat }, lum: { value: w.lum }, dye: { value: w.dye ?? 0 }, dyeA: { value: C(w.color ?? 0) }, dyeB: { value: C(w.color2 ?? 0) },
-      tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
-    out.cloth = { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
+    const w = L.wear, shoes = w.shoe ? worn(L.kind, 'shoes') : [], K = .8;
+    const geo = bodyGeometry(L.kind, [...worn(L.kind, 'cloth'), ...shoes], (p, n, part, i) => L.sculpt?.(p, n, part, i) || 0, undefined, (n, x, y) => n.startsWith('shoes') ? [K + .004 + x * (.992 - K), .004 + y * (.992 - K)] : [x * K, y * K]);
+    const t = geo.attributes.part, all = worn(L.kind, 'cloth').length; for (let i = 0; i < t.count; i++) t.setX(i, t.getX(i) >= all ? 1 : 0); out.cloth = dress(r, L, A, mouth, waist, geo, name, size);
   }
   if (L.armor) { // 外推的模壓護甲：邊緣收回貼身，形成厚度
     const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], (p, n, part, i) => { const q = h(p); return .004 + .020 * ss(q, .001, .013) + .006 * ss(q, .02, .08) + (L.sculpt?.(p, n, part, i) || 0); }, p => h(p) > 0), uv = geo.attributes.uv;
