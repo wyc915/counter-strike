@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { type Anatomy, bakedMaterial, boneId, extData, maps, photo } from './body';
 import type { Built, Look } from './skins';
+import type { Packed } from './unpack';
 
 /** 由 tools/import_monster.mjs 轉入的外部模型（來源與授權見 README） */
 export interface PartInfo { lo: number[]; hi: number[]; pos: number[]; nrm: number[]; uv: number[]; bone: number[]; weight: number[]; index: number[] }
-export interface ModelInfo { height: number; rest: number[][]; tip: number[][]; parts: Record<string, PartInfo> }
+export interface ModelInfo extends Packed { height: number; rest: number[][]; tip: number[][]; parts: Record<string, PartInfo> }
 const INFO = import.meta.glob('../assets/ext/*.json', { eager: true, import: 'default' }) as Record<string, ModelInfo>;
 export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];

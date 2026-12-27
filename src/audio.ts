@@ -1,4 +1,5 @@
 import url from './assets/snd/guns.mp3?url';
+import { bytes } from './core/bytes';
 import index from './assets/snd/guns.json';
 
 /** 槍聲與換彈聲取自真槍錄音（CC0，見 tools/gun_sounds.py），其餘由程式合成。 */
@@ -9,7 +10,7 @@ const CLIPS = index as unknown as Record<string, [number, number][]>, lastTake: 
 const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
 let data: Promise<ArrayBuffer> | null = null;
 /** 先下載音效檔；解碼要等使用者第一次點擊 */
-export const fetchSounds = () => data ??= fetch(url).then(r => r.arrayBuffer());
+export const fetchSounds = () => data ??= bytes(url);
 async function decode(c: BaseAudioContext): Promise<Bank> {
   const buf = await c.decodeAudioData((await fetchSounds()).slice(0)), d = buf.getChannelData(0), n = buf.sampleRate * .17; let k = 0; // 檔頭的對齊脈衝，抵銷各瀏覽器不同的 mp3 解碼延遲
   for (let i = 1; i < n; i++) if (Math.abs(d[i]) > Math.abs(d[k])) k = i;

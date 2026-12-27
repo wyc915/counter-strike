@@ -27,7 +27,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 **暴君的模型限非商業使用**，若要營利（含廣告、販售）必須先換掉。
 
-轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後執行 `node tools/bake_maps.mjs [怪物…]`。
+轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後依序執行 `node tools/pack_ext.mjs`（無損壓縮網格）與 `node tools/bake_maps.mjs [怪物…]`。
 
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 

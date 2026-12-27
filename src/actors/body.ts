@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import meta from '../assets/humans.json';
 import url from '../assets/humans.bin?url';
+import { bytes } from '../core/bytes';
+import { type Packed, unpack } from './unpack';
 import mapInfo from '../assets/maps.json';
 
 export type Kind = keyof typeof meta.kinds;
@@ -18,14 +20,13 @@ export const BONES = meta.bones as string[];
 export const PARENTS = meta.parents as number[];
 export const boneId = (n: string) => BONES.indexOf(n);
 let data: ArrayBuffer | null = null;
-/** 單檔版的素材是 data: 網址，預覽頁不允許對它 fetch，改為自行解碼 */
-const bytes = async (u: string) => { if (!u.startsWith('data:')) return (await fetch(u)).arrayBuffer(); const s = atob(u.slice(u.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; };
 const EXT_URLS = import.meta.glob('../assets/ext/*.bin', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, EXT = new Map<string, ArrayBuffer>();
+const EXT_INFO = import.meta.glob('../assets/ext/*.json', { eager: true, import: 'default' }) as Record<string, Packed>;
 /** 外部模型的網格資料 */
 export const extData = (n: string) => EXT.get(n)!;
 let loading: Promise<void> | null = null;
 /** 載入網格、頭髮照片與手臂貼圖；重複呼叫只會載一次 */
-export const loadBodies = () => loading ??= Promise.all([bytes(url).then(b => { data = b; }), loadMaps('arms'), ...Object.entries(EXT_URLS).map(async ([k, u]) => { EXT.set(k.split('/').pop()!.replace('.bin', ''), await bytes(u)); }), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });
+export const loadBodies = () => loading ??= Promise.all([bytes(url).then(b => { data = b; }), loadMaps('arms'), ...Object.entries(EXT_URLS).map(async ([k, u]) => { EXT.set(k.split('/').pop()!.replace('.bin', ''), await unpack(EXT_INFO[k.replace('.bin', '.json')], await bytes(u))); }), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });
 /** 烘焙工具（dev/bake.ts）提供原始照片 */
 export const setPhoto = (n: string, t: THREE.Texture) => TEX.set(n, t);
 
