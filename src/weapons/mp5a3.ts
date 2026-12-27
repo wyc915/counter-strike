@@ -36,7 +36,7 @@ export function buildMP5A3(): Gun {
   G.barrel = part().add('steel', barrel, ...lugs).add('dark', rod(118, 200, 4.45, .1, 16)).done();
 
   // ── 準星座 ── 護圈中心與照門同高 55.5
-  let hood = alongX(holed(circle(13.4, 0, 55.5), new THREE.Path(circle(11, 0, 55.5).getPoints(32))), 170.5, 187, .8, 2, 24);
+  let hood = alongX(holed(circle(14.2, 0, 55.5), new THREE.Path(circle(11, 0, 55.5).getPoints(32))), 170.5, 187, .8, 2, 24);
   hood = cut(hood, plate(poly([[180, 72], [188, 46], [200, 46], [200, 72]]), 40, 0));
   const tower = loft([[171, 44, 187, 44, 6, 5], [171, 30, 188.5, 30, 8, 5], [171, 14, 188, 14, 8.2, 5], [171, 2, 186, 2, 9, 5]], .6, 4);
   G.frontSight = part().add('steel', hood, tower, move(rod(170.5, 188.5, 9.6, 1, 40), 0, TUBE, 0), rod(171, 186, 11.2, 1, 40), box(177.2, 179, 42, 55.5, -1, 1, .15), pin(179.5, 10.5, 2.8, -9.8, 9.8, .5), pin(182, 21.5, 2, -9.2, 9.2, .4))
@@ -48,7 +48,7 @@ export function buildMP5A3(): Gun {
   tube = cut(tube, aroundTube(box(END - TRAVEL - 5, END + 5, 3, 12, -2.8, 2.8, .8), A));
   tube = cut(tube, aroundTube(box(END - TRAVEL - 5, END - TRAVEL + 4.5, 4, 12, -2.8, 2.8, .8), A - .55)); // 後端的鎖定缺口
   G.tube = part().add('steel', tube, move(rod(151, 165, 8.9, .8, 36), 0, TUBE, 0), box(151, 166, 24, 31, -5, 5, 1)).add('dark', move(rod(0, 149, 5.7, .1, 24), 0, TUBE, 0)).done();
-  const knob = merge([box(-3, 3, 4, 13, -2.2, 2.2, .8), loft([[-5, 0, 5, 0, 3.6, 3], [-5.4, 8, 5.4, 8, 4, 3], [-5, 16, 5, 16, 3.6, 3]], 1.6, 3).translate(0, 11, 0)]);
+  const knob = merge([box(-3, 3, 4, 13, -2.2, 2.2, .8), loft([[-5.4, 0, 5.4, 0, 4.4, 2.4], [-8, 3.4, 8, 3.4, 6, 2.3], [-8.8, 8, 8.8, 8, 6.8, 2.2], [-8, 13, 8, 13, 6.2, 2.2], [-5.6, 16.6, 5.6, 16.6, 4.6, 2.2]], 2, 6, 40).translate(0, 10, 0)]);
   G.handle = part().add('steel', rot(knob, 'x', -A)).done(); G.handle.position.set(END, TUBE, 0);
 
   // ── 護木 ── 上緣平直、下緣往前收
@@ -67,7 +67,7 @@ export function buildMP5A3(): Gun {
   well = cut(well, plate(poly([[-50, -80], [-49.6, -5], [-16, -5], [-16, -40], [-14.6, -56], [-4, -80]]), 22.4, .8)); // 彈匣口
   const wellPad = [1, -1].map(s => plate(poly([[-50, -20, 2], [-46, -45, 3], [-24, -37, 3], [-23, -20, 3]]), 1.8, .8, s * 14.3, 2));
   G.receiver = part().add('steel', rec, ...press, well, ...wellPad, plate(poly([[-14.6, -10], [-14.4, -20, 2], [-10, -20.5, 2], [-4, -22, 1], [-4, -10]]), 18, 1.4), plate(poly([[-112, 14.4, 1], [-112, 19.8, 1], [-86, 19.8, 1], [-86, 14.4, 1]]), 3, .8, 12.6, 2)).done();
-  G.receiver.add(mark(['MP5 A3   Kal. 9 mm×19', 'C 328104   3/87'], 46, 7.5, -122, 17, -12.8, true, 40));
+  G.receiver.add(mark(['MP5 A3   Kal. 9 mm×19', 'C 328104   3/87'], 46, 9.4, -122, 17, -12.8, true, 38), mark(['Cal. 9 mm x 19'], 25, 4, -33, -14.4, -14.5, true, 68));
 
   // ── 槍機組 ──（須小於機匣內腔；後退終點仍在後蓋之內）
   const carrier = alongX(sym([[10, -10, 3], [13, -4, 4], [13, 7, 3], [10.4, 12, 3], [10, 20, 3], [7.2, 24, 2], [7.2, 32, 4], [3, 36, 2]]), -166, -42, 1.4, 3, 10);
@@ -95,8 +95,8 @@ export function buildMP5A3(): Gun {
   const panel = [1, -1].flatMap(s => [plate(poly([[-147, -18, 14], [-157.5, -30, 10], [-157.5, -46, 12], [-143, -59, 8], [-70, -58, 4], [-60, -50, 4], [-63, -17, 3]]), 2, .9, s * 15, 3), plate(poly([[-205, -16, 1], [-205, -40, 2], [-171, -40, 4], [-171, -16, 1]]), 1.6, .7, s * 15, 2), plate(poly([[-137, -22, 3], [-134, -25, 2], [-74, -54, 2], [-74, -49.5, 2]]), 1.4, .6, s * 16.2, 2)]);
   G.lower = part().add('polymer', house, grip, guard, ...panel).add('steel', pin(-61, -38, 4.8, -17.4, 17.4, .9), pin(-61, -55, 4, -16.8, 16.8, .7), plate(poly([[-57, -60], [-60, -68, 2], [-65, -80.5, 1], [-67, -80, 1], [-62, -60]]), 14, .8)).done();
   for (const left of [true, false]) for (const [t, a] of [['S', .75], ['E', 0], ['F', -.75]] as const)
-    G.lower.add(mark([t], 7, 7, -138 - 10.5 * Math.cos(a), -37 + 11 * Math.sin(a), left ? -16.2 : 16.2, left, 430, t === 'S' ? '#e6e6e2' : '#d8402c'));
-  G.selector = part().add('steel', pin(-138, -37, 5.4, -19, 17.4, .8, 32), box(-141.5, -134.5, -37.8, -36.2, 16.8, 17.9, .3), plate(poly([[-143, -32, 4], [-143, -42, 4], [-134, -41.4, 3], [-117, -39, 2], [-117, -34.6, 2], [-134, -32.6, 3]]), 3.4, .9, -18, 3)).done(-138, -37, 0);
+    G.lower.add(mark([t], 7, 7, -138 - 13.6 * Math.cos(a), -37 + 13.6 * Math.sin(a), left ? -16.2 : 16.2, left, 430, t === 'S' ? '#e6e6e2' : '#d8402c'));
+  G.selector = part().add('steel', pin(-138, -37, 7.6, -20, 17.4, 1.2, 36), box(-141.5, -134.5, -37.8, -36.2, 16.8, 17.9, .3), plate(poly([[-146, -30, 6], [-146, -44, 6], [-132, -43.6, 5], [-114, -41, 3], [-112, -33.6, 3], [-132, -30.4, 5]]), 5, 1.6, -19, 4, 1.4)).done(-138, -37, 0);
   G.trigger = part().add('steel', plate(poly([[-114, -58], [-118, -66, 4], [-121, -76, 10], [-119, -88, 8], [-113.5, -97, 1], [-117, -96, 2], [-126, -88, 8], [-128.6, -74, 8], [-128, -58]]), 9, 2, 0, 4)).done(-121, -58, 0);
 
   // ── 彈匣 ── 前後緣為照片上量得的弧線
@@ -104,8 +104,8 @@ export function buildMP5A3(): Gun {
   const B = smooth2(back), F = smooth2(front), mix = (i: number, k: number): Pt => [B[i][0] + (F[i][0] - B[i][0]) * k, B[i][1] + (F[i][1] - B[i][1]) * k];
   const strip = (k0: number, k1: number, i0: number, i1: number) => { const a: Pt[] = [], b: Pt[] = []; for (let i = i0; i <= i1; i++) { a.push(mix(i, k0)); b.push(mix(i, k1)); } return poly([...a, ...b.reverse()]); };
   let body = plate(strip(0, 1, 0, 24), 20.4, 2.2, 0, 4); body = cut(body, box(-41, -20, -24, -8, -7, 7, .5));
-  const ribs = [strip(.44, .52, 7, 22), strip(.66, .76, 7, 22)].map(s => plate(s, 21.8, .7, 0, 2)), fa = Math.atan2(15, 30);
-  const floor = move(rot(box(-17.4, 17.6, -4, 1.4, -10.8, 10.8, 1.2), 'z', fa), 18.4, -199, 0);
+  const ribs = [strip(.3, .37, 6, 23), strip(.45, .66, 6, 23)].map(s => plate(s, 21.8, .7, 0, 2)), fa = Math.atan2(15, 30);
+  const floor = move(rot(box(-17.4, 17.6, -4, 4, -10.8, 10.8, 1.2), 'z', fa), 18.4, -199, 0);
   const rounds = new THREE.Group(); for (let i = 0; i < 2; i++) { const c = round9(mats); c.position.set(-45, -13 - i * 7.6, i ? -3.4 : 3.4); rounds.add(c); }
   G.magazine = part().add('magazine', body, ...ribs, floor).done(); G.magazine.add(rounds);
 

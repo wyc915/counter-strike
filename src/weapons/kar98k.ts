@@ -24,7 +24,7 @@ const T = (x: number, y: number) => y + 3.4 - .0297 * x;
 
 export function buildKar98k(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.walnut.color.set(0x55311a); mats.steel.color.set(0x232427);
+  mats.walnut.color.set(0x64391b); mats.steel.color.set(0x232427);
 
   // ── 槍管 ──
   G.barrel = part().add('steel', cut(lathe([[-14, 15], [6, 15], [10, 14], [34, 13.4], [120, 12.6], [124, 10.6], [300, 9.6], [540, 8.2], [556, 8.2], [559, 7]], 48), rod(500, 580, 3.96, .1, 20)), cut(rod(520, 546, 11, 1.4, 36), rod(500, 560, 8, .1, 30)), plate(poly([[522, 9, 1], [524, 17, 3], [530, 20, 2], [546, 20, 1], [546, 9, 1]]), 9, 1, 0, 3), plate(poly([[528, 19], [540, 30.6, 1], [543, 30.6, 1], [543, 19]]), 2.6, .4, 0, 2)).add('dark', rod(498, 555, 3.9, .1, 16)).done();

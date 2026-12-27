@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { REM870 } from '../data/weapons';
 import { alongX, band, box, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, type Geo, type Sec } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { assemble, mark, newPose, Part, round12, sym, type Gun, type PartInfo } from './kit';
+import { assemble, mark, newPose, Part, pebbles, round12, sym, type Gun, type PartInfo } from './kit';
 
 /** Remington 870：依正側面照描出輪廓（木製槍托、加長彈倉）。原點為槍管軸線；槍管 457 mm、全長 978 mm。 */
 const INFO: Record<string, PartInfo> = {
@@ -20,7 +20,7 @@ const P = Math.PI, TY = -30, TRAVEL = 84;
 
 export function buildRem870(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.steel.color.set(0x232326); mats.steel.roughness = .44; mats.bolt.color.set(0x2c2c2e);
+  mats.steel.color.set(0x232326); mats.steel.roughness = .44; mats.bolt.color.set(0x2c2c2e); mats.walnut.color.offsetHSL(.006, -.06, .004);
 
   // ── 槍管 ──
   const brl = cut(lathe([[-54, 13], [-30, 13], [20, 11.6], [90, 10.6], [413, 10], [414, 9.6]], 48), rod(200, 440, 8.9, .1, 36));
@@ -28,14 +28,13 @@ export function buildRem870(): Gun {
 
   // ── 管狀彈倉 ──
   const knurl: Geo[] = []; for (let i = 0; i < 28; i++) knurl.push(rot(box(214.5, 233.5, 12.6, 14.2, -.8, .8, .3), 'x', i / 28 * P * 2)); for (const k of knurl) k.translate(0, TY, 0);
-  const clamp = [1, -1].map(s => plate(poly([[352, 9, 3], [352, -9, 2], [349, -12, 2], [349, TY - 13.6, 3], [377, TY - 13.6, 3], [377, 9, 3]]), 4.4, 1.2, s * 11.4, 3));
+  const clamp = [1, -1].map(s => plate(poly([[354, 7, 3], [354, -9, 2], [352, -12, 2], [352, TY - 12.6, 3], [374, TY - 12.6, 3], [374, -12, 2], [372, -9, 2], [372, 7, 3]]), 4.4, 1.2, s * 11.4, 3));
   G.tube = part().add('steel', move(lathe([[-60, 11.6], [212, 11.6], [213, 13.3], [235, 13.3], [236, 11.8], [406, 11.8], [407, 12.6], [417, 12.6], [420, 11], [423, 7.5], [424, 4]], 44), 0, TY, 0), ...knurl, ...clamp, pin(363, -16, 3.6, -16, 16, .8), box(361.8, 364.2, -16.5, -15.5, 15.6, 16.4, .2)).done();
 
-  // ── 護木 ── 環狀溝槽，胡桃木
-  const F: Sec[] = [[34, -7, 34, -47, 18.4, 2.8], [40, -5.4, 40, -50, 20.4, 2.8], [57, -5, 57, -51, 21, 2.8]];
-  for (let x = 60; x < 186; x += 4.7) F.push([x, -5, x, -51, 21, 2.8], [x + 2.2, -5, x + 2.2, -51, 21, 2.8], [x + 2.9, -5, x + 2.9, -49, 19.4, 2.8], [x + 4, -5, x + 4, -49, 19.4, 2.8]);
-  F.push([190, -5, 190, -51, 21, 2.8], [205, -5.4, 205, -50, 20.4, 2.8], [213, -7, 213, -46.5, 18, 2.8]);
-  let fe = loft(F, 1.4, 1, 56); fe = cut(fe, move(rod(20, 230, 12, .1, 36), 0, TY, 0)); fe = cut(fe, rod(20, 230, 12.3, .1, 36));
+  // ── 護木 ── 平滑胡桃木，上緣平直、下緣微鼓，兩側有指槽
+  const F: Sec[] = [[34, -7.4, 34, -46.4, 17.6, 3.2], [38, -5.4, 38, -49.4, 20, 3.2], [46, -4.6, 46, -51.2, 21, 3.2], [80, -4.4, 80, -52, 21.4, 3.2], [125, -4.4, 125, -52.2, 21.4, 3.2], [170, -4.6, 170, -51.6, 21, 3.2], [198, -5, 198, -50, 20.2, 3.2], [208, -6, 208, -48, 19, 3.2], [213, -8.4, 213, -45, 17, 3.2]];
+  let fe = loft(F, 2, 6, 64); fe = cut(fe, move(rod(20, 230, 12, .1, 36), 0, TY, 0)); fe = cut(fe, rod(20, 230, 12.3, .1, 36));
+  for (const s of [1, -1]) fe = cut(fe, ...[0, 1, 2].map(i => rot(rod(62, 186, 1.5, 1.2, 14), 'x', 0).translate(0, -22 - i * 6.4, s * 21.9) as Geo));
   G.forend = part().add('walnut', fe).add('bolt', ...[1, -1].map(s => box(-120, 60, -24.5, -14.5, s > 0 ? 11.2 : -13, s > 0 ? 13 : -11.2, .4))).done();
 
   // ── 機匣 ── 頂面圓弧，後段弧線下降
@@ -66,7 +65,7 @@ export function buildRem870(): Gun {
   const st = loft([[-236.6, -1, -227, -43, 13.6, 3], [-251, -6, -246, -46.4, 14, 2.6], [-270, -15, -268, -54, 15.4, 2.3], [-284, -21, -283, -66, 16.4, 2.2], [-295, -25.6, -292, -85, 16.6, 2.2], [-305, -27, -301, -94.4, 16.4, 2.2], [-322, -26.4, -320, -90, 16.6, 2.2], [-342, -25, -342, -85.4, 17.6, 2.2], [-362, -27, -362, -90.6, 18.8, 2.2], [-400, -30, -400, -107, 20.4, 2.3], [-450, -35, -450, -127, 21.6, 2.3], [-522, -42.4, -512, -152, 22.2, 2.4]], 1, 6, 52);
   const pad = cut(plate(poly([[-505, -40], [-538, -44, 5], [-546, -56, 14], [-550.6, -78, 30], [-546, -112, 30], [-540, -148, 12], [-533, -161, 4], [-505, -151]]), 43, 6, 0, 5, 5, 12), plate(poly([[-490, -20], [-524, -30], [-522.6, -42], [-512, -153], [-509, -180], [-490, -180]]), 70, 0));
   const vents: Geo[] = []; for (let i = 0; i < 8; i++) { const y = -58 - i * 11.6, x = -536.5 + Math.abs(i - 2.6) * 1.1; vents.push(plate(poly([[x - 3.6, y - 4, .8], [x + 3.6, y - 4, .8], [x, y + 3.4, .8]]), 60, 0)); }
-  G.stock = part().add('walnut', st).add('rubber', cut(pad, ...vents)).done();
+  G.stock = part().add('walnut', st, ...pebbles(st, [[-262, -24], [-280, -34], [-300, -52], [-318, -84], [-304, -86], [-294, -74], [-284, -58], [-264, -46]], 1.7, .95, .45)).add('rubber', cut(pad, ...vents)).done();
 
   const pose = newPose(), a = assemble(INFO, G, 415, [-100, -3, 17]);
   const update = () => {

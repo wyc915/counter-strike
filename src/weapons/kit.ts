@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponSpec } from '../data/weapons';
-import { lathe, merge, poly, shade, type Geo, type Pt, type Sec } from '../render/geo';
+import { clean, lathe, merge, poly, shade, type Geo, type Pt, type Sec } from '../render/geo';
 import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
@@ -97,3 +97,17 @@ export const tracer = (px: number, py: number, X: number, k: number) => {
   const x = (u: number) => X + (u - px) * k, y = (v: number) => (py - v) * Math.abs(k);
   return { x, y, p: (l: Pt[]): Pt[] => l.map(([u, v, r]) => [x(u), y(v), r]), s: (l: Sec[]): Sec[] => l.map(([a, b, c, d, ...w]) => [x(a), y(b), x(c), y(d), ...w] as Sec) };
 };
+/** 顆粒防滑面：在輪廓 l 內錯落撒上小凸點，並投射貼合 g 的兩側曲面。 */
+export function pebbles(g: Geo, l: Pt[], step = 1.6, r = .85, h = .5, sides = [1, -1]): Geo[] {
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(), out: Geo[] = [], xs = l.map(p => p[0]), ys = l.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  m.updateMatrixWorld(); const z = new THREE.Vector3(0, 0, 1);
+  for (let b = 0; b * step < Math.max(...ys) - y0; b++) for (let a = 0; a * step < Math.max(...xs) - x0; a++) {
+    const n = Math.sin(b * 12.99 + a * 78.23) * 43758.5, j = n - Math.floor(n), k = (j * 57.3) % 1, x = x0 + (a + (b % 2) / 2 + (j - .5) * .55) * step, y = y0 + (b + (k - .5) * .55) * step;
+    let c = false; for (let i = 0, p = l.length - 1; i < l.length; p = i++) { const [xi, yi] = l[i], [xj, yj] = l[p]; if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } if (!c) continue;
+    for (const q of sides) {
+      ray.set(new THREE.Vector3(x, y, q * 90), new THREE.Vector3(0, 0, -q)); const f = ray.intersectObject(m)[0]; if (!f || f.point.z * q < 1) continue;
+      const e = new THREE.ConeGeometry(r * (.85 + k * .3), h, 5, 1, false); e.rotateX(q * Math.PI / 2); e.rotateZ(j * 6); e.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(z, f.face!.normal.clone().multiplyScalar(Math.sign(f.face!.normal.z * q || 1) * q))); out.push(clean(e).translate(f.point.x, f.point.y, f.point.z + q * .1));
+    }
+  }
+  return out;
+}

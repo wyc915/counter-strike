@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLOCK17 } from '../data/weapons';
-import { alongX, box, clean, cut, lathe, loft, move, pin, plate, poly, rod, rot, type Geo } from '../render/geo';
+import { alongX, box, clean, cut, lathe, loft, move, pin, plate, poly, rod, rot, smooth2, wire, type Geo, type Pt, type Sec } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { assemble, holed, mark, newPose, Part, round9, type Gun, type PartInfo } from './kit';
+import { assemble, holed, mark, newPose, Part, round9, tracer, type Gun, type PartInfo } from './kit';
 
 /** Glock 17：原點在膛室後端的槍管軸線；滑套 186 mm、槍管 114 mm、含彈匣高約 139 mm。 */
 const INFO: Record<string, PartInfo> = {
@@ -14,7 +14,9 @@ const INFO: Record<string, PartInfo> = {
   controls: { name: '滑套卡榫與彈匣釋放鈕', note: '位於左側', explode: [0, -20, -46] },
   magazine: { name: '17 發彈匣', note: '9×19 mm，雙排彈匣', explode: [-24, -62, 0] },
 };
-const P = Math.PI, T = 22 * P / 180; // 握把後傾角
+const P = Math.PI, T = 22 * P / 180, AX = -18.4; // 握把後傾角、彈匣中軸
+/** 依第三代側面照描點：滑套前緣 111 mm、槍管軸線在圖上 v=118。 */
+const S = tracer(54, 118, 111, -.2831);
 
 export function buildGlock17(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
@@ -30,7 +32,7 @@ export function buildGlock17(): Gun {
   slide = cut(slide, box(0, 33, -3.6, 24, -7.4, 24, .8));         // 拋殼口：右側與上方
   slide = cut(slide, box(.1, 86, -9, 8, -7.6, 10.9, .1));          // 膛室方塊後退時的內部空間
   for (const s of [1, -1]) {
-    const grooves: Geo[] = []; for (let i = 0; i < 7; i++) grooves.push(box(-68 + i * 4.6, -65.6 + i * 4.6, -11, 6.2, s > 0 ? 11.9 : -16, s > 0 ? 16 : -11.9, .35));
+    const grooves: Geo[] = []; for (let i = 0; i < 7; i++) grooves.push(box(-62.6 + i * 4.9, -60.2 + i * 4.9, -11, 6.2, s > 0 ? 11.9 : -16, s > 0 ? 16 : -11.9, .35));
     slide = cut(slide, ...grooves);
     slide = cut(slide, plate(poly([[92, -14], [120, -14], [120, -7.5], [96, -10.4, 3]]), 8, 0, s * 15.6)); // 前緣斜角
   }
@@ -45,7 +47,7 @@ export function buildGlock17(): Gun {
   const u = poly([[-2.8, 15.4], [-2.8, 10.7, .8], [2.8, 10.7, .8], [2.8, 15.4], [2, 15.4], [2, 11.5, .4], [-2, 11.5, .4], [-2, 15.4]]);
   G.slide.add(face(new THREE.CircleGeometry(1.15, 20), 100.35, 13.4), face(new THREE.ShapeGeometry(u), -65.68, 0));
   G.slide.children[G.slide.children.length - 2].rotation.z = .15;
-  G.slide.add(mark(['17   9x19'], 40, 7, 60, -2, -12.76, true, 74), mark(['417 KLR'], 19, 4.4, 17, -2.4, -12.76, true, 86));
+  G.slide.add(mark(['17'], 16, 5, 82, -1.6, -12.76, true, 84, '#77787a'), mark(['9x19'], 16, 4.4, 24, -1.8, -12.76, true, 84, '#77787a'), mark(['417 KLR'], 19, 4.4, 17, -2.4, 12.76, false, 80, '#77787a'));
 
   // ── 槍管 ──
   let barrel = lathe([[20, 6.6], [32, 6.9], [104, 6.9], [106, 7.2], [113.2, 7.2], [114, 6.4]], 40);
@@ -59,42 +61,52 @@ export function buildGlock17(): Gun {
   G.spring = part().add('bolt', ...coils).add('polymer', move(rod(20, 110, 3, .4, 20), 0, -11.8, 0), move(rod(108.5, 112.6, 4.6, .5, 28), 0, -11.8, 0), move(rod(19, 23, 4.4, .4, 24), 0, -11.8, 0)).done();
 
   // ── 底把 ──
-  let dust = plate(poly([[-72, -11.2], [-75, -17, 2], [-68, -21, 6], [-60, -34, 5], [-8, -34, 4], [-2, -30, 4], [28, -27, 5], [50, -26.8, 4], [84, -26.2, 1], [108, -24.6, 2.5], [110.6, -20, 3], [110.6, -11.2]]), 25.6, 1.4, 0, 3);
+  let dust = plate(poly(S.p([[52, 156.8, 1], [52, 200, 8], [62, 217, 12], [230, 226, 8], [300, 233, 14], [440, 231, 8], [478, 262, 16], [640, 262, 14], [652, 226, 26], [697, 197, 14], [712, 178, 8], [703, 156.8, 1]])), 25.6, 2.2, 0, 4, 1.8, 10);
   dust = cut(dust, box(-68, 124, -22, -8, -8, 8, .6));
-  for (const s of [1, -1]) dust = cut(dust, box(52, 120, -23.6, -20.6, s > 0 ? 10.4 : -16, s > 0 ? 16 : -10.4, .3)); // 配件導軌側槽
-  dust = cut(dust, box(74, 79.2, -30, -25, -20, 20, .3));
-  const guard = plate(holed(poly([[-14, -28], [52, -26], [43.4, -30, 6], [42.4, -44, 6], [44.8, -53.6, 1], [43, -55.6, 1.4], [6, -57, 9], [-4, -52.6, 8], [-14, -54, 3]]),
-    poly([[-2, -32, 6], [28, -27.4, 8], [37, -31, 8], [37, -52, 8], [5, -52, 9], [-4.6, -46, 8]], true)), 13.5, 2.2, 0, 4);
-  const trg = box(-7, 17, -40, -20, -4.7, 4.7, .2); dust = cut(dust, trg);
-  const guardRib: Geo[] = []; for (let i = 0; i < 6; i++) guardRib.push(box(42, 43.6, -47 + i * 2, -46 + i * 2, -5, 5, .3));
-  // 握把：前緣指槽與後緣弧線取自照片
-  const R: [number, number][] = [[-13, -73], [-18, -74.6], [-22, -69], [-26, -63.6], [-36, -59.6], [-50, -63.4], [-76, -77], [-98, -87.6], [-108, -90], [-115.6, -83]];
-  const rearX = (y: number) => { const k = R.findIndex(r => r[0] <= y), [y1, x1] = R[Math.max(k, 1)], [y0, x0] = R[Math.max(k, 1) - 1]; return x0 + (x1 - x0) * (y - y0) / (y1 - y0); };
-  let grip = loft(([[-13, -4, 12.4], [-18, -4, 12.6], [-22, -4, 12.8], [-26, -4, 13], [-36, -4, 13.6], [-44, -4, 14.2], [-51, -5, 14.8], [-56, -11.4, 15], [-61, -16, 15.2], [-66, -19, 15.2], [-71, -14.6, 15.2], [-76, -20, 15.2], [-83, -26.6, 15.2], [-88, -21.4, 15.2], [-93, -27, 15.2], [-101, -31, 15.2], [-109, -30.8, 15.2], [-115.6, -34, 15]] as [number, number, number][]).map(([y, x, w]) => [x, y, rearX(y), y, w, y > -40 ? 3.6 : 4.4]), 1.6, 5, 60);
-  const well = (w: number, d: number, y0: number, y1: number) => move(rot(box(-d / 2, d / 2, y0, y1, -w / 2, w / 2, 1), 'z', -T), -17, -12, 0);
-  grip = cut(grip, well(23.4, 37, -160, 30));
-  dust = cut(dust, well(23.4, 37, -60, 30));
-  const studs: Geo[] = [], stud = (x: number, y: number, z: number, a: number) => { const g = clean(new THREE.ConeGeometry(1.1, .5, 4)); g.rotateY(P / 4); g.rotateX(z > 0 ? P / 2 : -P / 2); g.rotateZ(a); studs.push(g.translate(x, y, z)); };
-  for (const s of [1, -1]) for (let r = 0; r < 25; r++) for (let c = 0; c < 13; c++) { const q = -13.5 + c * 2.25, d = 40 + r * 2.4; if (q > 6 && r < 5) continue; stud(-17 - d * Math.sin(T) + q * Math.cos(T), -12 - d * Math.cos(T) + q * -Math.sin(T), s * 15.2, -T); }
-  const back: Geo[] = []; for (let i = 0; i < 17; i++) { const d = 50 + i * 3.2; back.push(move(rot(box(-1.6, 1.6, -.7, .7, -7, 7, .4), 'z', -.44), -66 - (d - 50) / 51.2 * 20.4, -60 - (d - 50) / 51.2 * 41, 0)); }
-  G.frame = part().add('polymer', dust, cut(cut(guard, trg), well(23.4, 37, -60, 30)), cut(grip, trg), ...guardRib, ...studs, ...back)
-    .add('steel', pin(8, -14.6, 1.7, -12.9, 12.9, .3), pin(9.6, -21.6, 2, -12.9, 12.9, .3), pin(-54, -37.6, 1.5, -13.4, 13.4, .3), box(-66, -56, -12.6, -10.4, -9.6, 9.6, .4), box(6, 16, -12.6, -10.4, -9.6, 9.6, .4)).done();
-  G.frame.add(mark(['417 KLR'], 15, 3.4, 93, -17, 12.9, false, 86));
-
+  for (const q of [1, -1]) dust = cut(dust, box(61, 120, -23.4, -18.4, q > 0 ? 10.2 : -16, q > 0 ? 16 : -10.2, .6), box(57.6, 61.6, -25, -11.8, q > 0 ? 11 : -16, q > 0 ? 16 : -11, 1.2), box(23.4, 27.2, -21.6, -13.6, q > 0 ? 11.6 : -16, q > 0 ? 16 : -11.6, .8)); // 配件導軌側槽、分解片槽
+  dust = cut(dust, box(86, 90.6, -34, -26.6, -20, 20, .3));
+  const guard = plate(holed(poly(S.p([[296, 204, 2], [301, 262, 14], [285, 311, 3], [288, 327, 6], [428, 331, 20], [470, 314, 16], [505, 334, 4], [520, 260, 4], [500, 204, 2]])),
+    poly(S.p([[314, 236, 14], [340, 218, 14], [436, 224, 22], [466, 262, 16], [456, 303, 18], [332, 302, 18], [312, 276, 14]]), true)), 13.5, 3.4, 0, 5, 1.7, 10);
+  const trg = box(-9, 13, -44, -20, -4.7, 4.7, .2); dust = cut(dust, trg);
+  // 握把：前緣兩道指槽、後緣凸弧皆描自照片；截面為圓角矩形，往上收窄併入機匣
+  const edge = (l: [number, number][]) => { const q = smooth2(l.map(([u, v]): [number, number] => [S.y(v), S.x(u)]), 160); return (y: number) => { const i = Math.max(1, q.findIndex(r => r[0] <= y)), [y0, x0] = q[i - 1], [y1, x1] = q[i]; return x0 + (x1 - x0) * Math.min(1, Math.max(0, (y - y0) / (y1 - y0))); }; };
+  const frontX = edge([[462, 214], [468, 270], [480, 306], [495, 330], [508, 356], [503, 378], [508, 389], [524, 402], [536, 424], [528, 440], [533, 449], [548, 460], [560, 482], [559, 505], [564, 528], [572, 543]]);
+  const backX = edge([[664, 214], [652, 238], [654, 270], [668, 312], [698, 368], [728, 420], [752, 462], [764, 488], [768, 508], [758, 524], [738, 543]]);
+  const half = (y: number) => 12.4 + 2.6 * Math.min(1, Math.max(0, (S.y(236) - y) / 14)) ** 1.4 - .5 * Math.max(0, (S.y(500) - y) / 11), GE = 5.6;
+  const rows: Sec[] = []; for (let i = 0; i <= 64; i++) { const y = S.y(216) + (S.y(541) - S.y(216)) * i / 64; rows.push([frontX(y), y, backX(y), y, half(y), GE]); }
+  const face15 = (x: number, y: number) => { const a = frontX(y), b = backX(y), t = Math.abs((x - (a + b) / 2) / ((a - b) / 2)); return half(y) * Math.max(0, 1 - t ** GE) ** (1 / GE); };
+  let grip = loft(rows, 1.2, 1, 72);
+  const well = (y0: number, y1: number) => move(rot(box(-17.4, 17.4, y0, y1, -11.6, 11.6, 1), 'z', -T), AX, -12, 0);
+  grip = cut(grip, well(-160, 30));
+  dust = cut(dust, well(-60, 30));
+  // 顆粒防滑面：描出面板範圍，顆粒貼著曲面錯落排列
+  const studs: Geo[] = [], panel = S.p([[522, 284], [628, 276], [650, 304], [662, 352], [716, 440], [722, 472], [600, 475], [590, 456]]);
+  const inside = (x: number, y: number) => { let c = false; for (let i = 0, j = panel.length - 1; i < panel.length; j = i++) { const [xi, yi] = panel[i], [xj, yj] = panel[j]; if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  for (let r = 0; r < 38; r++) for (let c = 0; c < 44; c++) {
+    const h = Math.sin(r * 12.99 + c * 78.23) * 43758.5, j = h - Math.floor(h), k = (j * 57.3) % 1, x = -14 - c * 1.5 - (r % 2) * .75 + (j - .5) * .8, y = -46 - r * 1.5 + (k - .5) * .8; if (!inside(x, y)) continue;
+    for (const q of [1, -1]) { const g = new THREE.ConeGeometry(.8 + k * .25, .5, 5, 1, false); g.rotateX(q * P / 2); g.rotateZ(j * 6); studs.push(clean(g).translate(x, y, q * (face15(x, y) + .12))); }
+  }
+  const rest = [1, -1].map(q => wire(S.p([[512, 252], [535, 262], [560, 266], [586, 259], [608, 243]]).map(([x, y]): [number, number, number] => [x, y, q * (half(y) - .5)]), 1.5, 30));
+  const ribs = (l: Pt[], w: number) => l.map(([u, v]) => box(S.x(u) - 1.6, S.x(u) - .5, S.y(v) - .5, S.y(v) + .5, -w, w, .4));
+  const back: Geo[] = []; for (let i = 0; i < 20; i++) { const y = S.y(326 + i * 7.8); back.push(move(rot(box(-2, 2, -.95, .95, -7.6, 7.6, .5), 'z', -.5), backX(y) + 2.05, y, 0)); }
+  const strap = ribs([[497, 334], [502, 342], [505, 350], [521, 402], [527, 410], [531, 418], [546, 460], [552, 468], [556, 476]], 6);
+  G.frame = part().add('polymer', dust, cut(cut(guard, trg), well(-60, 30)), cut(grip, trg), ...studs, ...back, ...strap, ...rest)
+    .add('steel', pin(S.x(411), S.y(190), 2.2, -12.9, 12.9, .4), pin(S.x(638), S.y(248), 1.5, -13.6, 13.6, .3), box(-66, -56, -12.6, -10.4, -9.6, 9.6, .4), box(6, 16, -12.6, -10.4, -9.6, 9.6, .4)).done();
+  
   // ── 扳機、操作件 ──
   const tr = plate(poly([[11, -26], [10, -35, 6], [12, -42, 6], [17.4, -49, 1.4], [15, -50.4, 1.4], [6, -43, 7], [-1, -37, 3], [-3, -32, 3], [-1, -26]]), 7.6, 1.6, 0, 4);
   G.trigger = part().add('polymer', cut(tr, box(5, 22, -46.5, -32, -1.5, 1.5, .1)), plate(poly([[5, -30], [11, -34, 4], [14.6, -40, 5], [19.4, -46, .8], [16.4, -47.6, .8], [8, -43, 4], [4, -36]]), 2.5, .5, 0, 2)).done(4, -28, 0);
   G.controls = part().add('steel', plate(poly([[-24, -11.6, 1], [-24, -16, 1.5], [-21, -18.4, 2], [-13, -18.4, 1], [-13, -14, 1], [8, -13.6, 1], [8, -11.6, 1]]), 1.8, .5, -13.6, 2), ...[0, 1, 2].map(i => box(-23, -13.6, -17.4 + i * 1.8, -16.4 + i * 1.8, -15.4, -13.6, .4)),
-    box(17, 24.5, -21.8, -17.4, -14.4, -12.2, .5)).add('polymer', plate(poly([[-18, -41, 2], [-18, -48.5, 2], [-9.5, -48.5, 2], [-9.5, -41, 2]]), 3.4, .9, -15, 3)).done();
+    box(23.8, 26.8, -20.8, -14.4, -13.3, -11, .4)).add('polymer', plate(poly(S.p([[484, 270, 3], [489, 296, 4], [508, 296, 3], [502, 266, 3]])), 3, .8, -14.4, 3), ...[0, 1, 2, 3].map(i => box(S.x(489.5 + i * 4.4) - .3, S.x(489.5 + i * 4.4) + .3, S.y(293), S.y(273), -16.3, -15.4, .2))).done();
 
   // ── 彈匣 ──
-  const at = (q: number, d: number, r = 0): [number, number, number] => [-17 - d * Math.sin(T) + q * Math.cos(T), -12 - d * Math.cos(T) - q * Math.sin(T), r];
+  const at = (q: number, d: number, r = 0): [number, number, number] => [AX - d * Math.sin(T) + q * Math.cos(T), -12 - d * Math.cos(T) - q * Math.sin(T), r];
   let body = plate(poly([at(16.6, -2, 2), at(16.6, 114), at(-16.6, 114), at(-16.6, -4, 2)]), 22.4, 3, 0, 4);
-  body = cut(body, move(rot(box(-15, 15, -6, 6, -5.2, 5.2, .5), 'z', -T), -17, -9, 0));
+  body = cut(body, move(rot(box(-15, 15, -6, 6, -5.2, 5.2, .5), 'z', -T), AX, -9, 0));
   const holes: Geo[] = []; for (let i = 0; i < 4; i++) { const [x, y] = at(-12, 32 + i * 19); holes.push(pin(x, y, 1.7, -14, -9, .1, 14)); } body = cut(body, ...holes);
-  const base = plate(poly([[-37.4, -115, 1], [-37, -120.6, 2], [-40, -123.4, 2.4], [-77.4, -123.4, 2], [-76.4, -119, 2], [-73.6, -115, 1]]), 29, 2, 0, 4);
+  const base = plate(poly([[-38, -115, 1], [-37, -120.2, 2], [-38, -124.4, 2.4], [-75, -124.8, 2], [-79.6, -121.6, 2], [-79.4, -117.6, 2], [-74, -115, 1]]), 29, 2, 0, 4);
   const rounds = new THREE.Group();
-  for (let i = 0; i < 2; i++) { const r = round9(mats); r.position.set(-32.5 - i * 3, -13.2 - i * 8.2, i ? -3 : 2.6); r.rotation.z = .1; rounds.add(r); }
+  for (let i = 0; i < 2; i++) { const r = round9(mats); r.position.set(-33.9 - i * 3, -13.2 - i * 8.2, i ? -3 : 2.6); r.rotation.z = .1; rounds.add(r); }
   G.magazine = part().add('polymer', body, base).done(); G.magazine.add(rounds);
 
   const pose = newPose(), a = assemble(INFO, G, 115, [16, 4, 14]);

@@ -25,13 +25,13 @@ const P = Math.PI, TRAVEL = 100, /** 側面圖座標的槍管軸線高度 */ AY 
 
 export function buildGroza(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.bakelite.color.set(0x54300f); mats.steel.color.set(0x262729); mats.polymer.color.set(0x1b1c1d);
+  mats.bakelite.color.set(0x43200e); mats.walnut.color.set(0x5a3015); mats.steel.color.set(0x262729); mats.polymer.color.set(0x1b1c1d);
 
   // ── 槍管 ── 前端為前握把座與槍口護環
   G.barrel = part().add('steel', cut(lathe([[0, 14], [160, 13], [166, 9.4], [168, 14], [170, 15.6], [176, 15.6], [178, 14], [180, 10], [296, 9.4], [300, 8.4]], 44), rod(250, 320, 4, .1, 20)).translate(0, AY, 0), ...[...Array(20)].map((_, i) => rot(box(169.4, 176.6, 15, 16.6, -1, 1, .3), 'x', i / 20 * P * 2).translate(0, AY, 0) as Geo)).add('dark', rod(249, 294, 3.95, .1, 16).translate(0, AY, 0)).done();
 
   // ── 導氣管隔熱罩 ──
-  G.gas = part().add('bolt', rod(-8, 160, 7, .6, 28).translate(0, 44, 0)).add('steel', move(lathe([[19, 11.4], [20.4, 12.6], [22, 12.6], [23, 11.8], [134, 11.8], [135, 12.6], [136.6, 12.6], [138, 11.4]], 44), 0, 44, 0)).done();
+  G.gas = part().add('bolt', rod(-8, 160, 7, .6, 28).translate(0, 44, 0)).add('steel', move(lathe([[17, 10.6], [18, 12.6], [23, 12.8], [24, 11.6]], 44), 0, 44, 0), move(lathe([[133, 11.6], [134, 12.8], [139, 12.6], [140, 10.6]], 44), 0, 44, 0)).add('walnut', move(lathe([[23, 11.6], [24.4, 13], [40, 13.5], [118, 13.5], [132.6, 13], [134, 11.6]], 56), 0, 44, 0)).done();
 
   // ── 提把 ── 上方一條瞄準槽
   const hx: Pt[] = [[-8, 56, 1], [-8, 98, 4], [-3, 101, 3], [15, 101.6, 6], [140, 87, 3], [146, 90, 3], [146, 98, 5], [150, 100, 4], [161, 100, 4], [164, 96, 4], [164, 18, 4], [158, 15, 3], [148, 15, 4], [138, 26, 4], [138, 48, 2], [146, 52, 2], [147, 64, 2], [142, 76, 3], [22, 80, 6], [13, 74, 5], [13, 56, 1]];
@@ -70,7 +70,7 @@ export function buildGroza(): Gun {
   // ── 前握把 ──
   let br = plate(poly([[178, 21, 2], [276, 21, 3], [290, 20, 6], [298, 8, 12], [299, -4, 10], [292, -20, 6], [280, -21, 5], [277, -6, 4], [270, -1, 3], [246, -1, 3], [222, -1, 4], [214, 7, 6], [200, 1, 4], [178, 0, 2]]), 27, 4, 0, 5, 4, 10); br = cut(br, rod(170, 320, 10.6, .1, 32).translate(0, AY, 0));
   const fg = loft([[221, 0, 246, 0, 11, 2.6], [220, -14, 247, -14, 12.4, 2.4], [218, -34, 249.6, -34, 14.6, 2.3], [217.6, -52, 249.6, -52, 15, 2.2], [219, -82, 248, -82, 14.4, 2.2], [222, -97, 245, -97, 12.4, 2.2]], 2, 6, 44);
-  G.foregrip = part().add('bakelite', br, fg, ...[0, 1, 2, 3].map(i => lathe([[-56 - i * 7.8 - 2, 15], [-56 - i * 7.8 - 1.2, 16.6], [-56 - i * 7.8 + 1.2, 16.6], [-56 - i * 7.8 + 2, 15]], 40).rotateZ(P / 2).translate(234, 0, 0) as Geo)).done();
+  G.foregrip = part().add('polymer', br, fg, ...[0, 1, 2, 3].map(i => lathe([[-54 - i * 8 - 3.2, 14], [-54 - i * 8 - 1.6, 16.6], [-54 - i * 8 + 1.6, 16.6], [-54 - i * 8 + 3.2, 14]], 40).rotateZ(P / 2).translate(234, 0, 0) as Geo)).done();
 
   // ── 彈匣 ── 與 AKM 同款，電木殼帶橫向加強肋
   const R = 440, cx = -84, cy = -8, path = (L: number) => { const a = L / R; return { x: cx + R * (1 - Math.cos(a)), y: cy - R * Math.sin(a), a }; };
@@ -78,7 +78,7 @@ export function buildGroza(): Gun {
   const rib = (l: number) => { const q = path(l); return [1, -1].map(z => move(rot(plate(slot(0, 0, 28, 8), 3, 1.3, z * 12, 3), 'z', q.a), q.x - 7 * Math.cos(q.a), q.y - 7 * Math.sin(q.a), 0)); }, e = path(143);
   let mb = plate(strip(-30, 30, 0, 142), 24, 3, 0, 5); mb = cut(mb, box(-108, -58, -20, 4, -8, 8, .5));
   const rounds = new THREE.Group(); for (let i = 0; i < 2; i++) { const c = round762(mats); c.position.set(-110, -7 - i * 8.6, i ? -4.6 : 4.6); rounds.add(c); }
-  G.magazine = part().add('bakelite', mb, ...[26, 40, 54, 68, 83, 98, 113, 128].flatMap(rib), ...[1, -1].map(q => plate(strip(14, 26, 14, 138, 4), 2.4, .9, q * 12.2, 2))).add('steel', move(rot(box(-31, 31.6, -3, 2, -12.8, 12.8, 1.2), 'z', e.a), e.x, e.y, 0), box(-118, -110, -24, -8, -7, 7, 1)).done(); G.magazine.add(rounds);
+  G.magazine = part().add('magazine', mb, ...[26, 40, 54, 68, 83, 98, 113, 128].flatMap(rib), ...[1, -1].map(q => plate(strip(14, 26, 14, 138, 4), 2.4, .9, q * 12.2, 2))).add('steel', move(rot(box(-31, 31.6, -3, 2, -12.8, 12.8, 1.2), 'z', e.a), e.x, e.y, 0), box(-118, -110, -24, -8, -7, 7, 1)).done(); G.magazine.add(rounds);
 
   // ── 托底板 ──
   const frame = plate(holed(poly([[-298, 56, 3], [-250, 56, 2], [-256, 45, 3], [-268, 26, 2], [-262, -20, 2], [-254, -26, 4], [-284, -60, 4], [-298, -60, 2]]), poly([[-280, 50, 3], [-262, 50, 3], [-272, 34, 2], [-280, 36, 2]], true)), 26, 2, 0, 3);

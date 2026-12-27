@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { VECTOR } from '../data/weapons';
-import { alongX, box, cut, lathe, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
+import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { flipSight, holo, round45, screws } from './common';
-import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';
+import { assemble, holed, mark, newPose, Part, pebbles, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** KRISS Vector CRB：依右側面照描出輪廓。原點為槍管軸線；方形護套包住 406 mm 槍管，槍托收到底時全長 825 mm。 */
 const INFO: Record<string, PartInfo> = {
@@ -63,7 +63,7 @@ export function buildVector(): Gun {
   const fr: Geo[] = []; for (let i = 0; i < 13; i++) fr.push(rot(box(-2.4, 1.6, -1.3, 1.3, -12.5, 12.5, .8), 'z', -.36).translate(T.x(547.5 - i * 2.75), T.y(488 + i * 7), 0) as Geo);
   const rib: Geo[] = []; for (let i = 0; i < 21; i++) rib.push(rot(box(-5, 1.6, -1.1, 1.1, -14.5, 14.5, .7), 'z', -.36).translate(T.x(844 - i * 2.42), T.y(511 + i * 5.6), 0) as Geo); for (let i = 0; i < 5; i++) rib.push(rot(box(-1.1, 1.1, -4, 3, -14.5, 14.5, .7), 'z', -.2).translate(T.x(858 + i * 5.4), T.y(489 - i * .6), 0) as Geo);
   const bigs: [number, number][] = [[904, 453], [984, 453], [593, 611], [696, 611]], small: [number, number][] = [[870, 462], [757, 509], [727, 592]], at = (l: [number, number][], r: number) => l.map(([u, v]): [number, number, number] => [T.x(u), T.y(v), r]);
-  G.body = part().add('polymer', body, panel, ...tri, plate(poly(T.p([[463, 577, 2], [466, 568, 3], [490, 578, 3], [488, 588, 2]])), 33, 1, 0, 2)).add('olive', ...stip, ...fr).add('rubber', ...rib, ...[1, -1].map(q => box(T.x(775), T.x(792), T.y(472), T.y(458), q > 0 ? 17 : -21, q > 0 ? 21 : -17, 1.2)))
+  G.body = part().add('polymer', body, panel, ...tri, plate(poly(T.p([[463, 577, 2], [466, 568, 3], [490, 578, 3], [488, 588, 2]])), 33, 1, 0, 2)).add('olive', ...stip, ...fr, ...pebbles(merge(stip), T.p([[500, 452], [547, 462], [541, 492], [508, 574], [454, 563], [464, 525], [483, 487]]), 1.6, .85, .45)).add('rubber', ...rib, ...[1, -1].map(q => box(T.x(775), T.x(792), T.y(472), T.y(458), q > 0 ? 17 : -21, q > 0 ? 21 : -17, 1.2)))
     .add('anodized', move(rot(rail(T.x(884), T.x(1012)), 'x', P), 0, T.y(498), 0), box(T.x(884), T.x(1010), T.y(486), T.y(474), -10, 10, .6)).add('steel', ...screws(at(bigs, 7), 18.6), ...screws(at(small, 5), 18.4)).add('bolt', ...screws(at(bigs, 3.4), 19.4), ...screws(at(small, 2.4), 19)).add('dark', ...screws(at(bigs, 1.7), 19.8), ...screws(at(small, 1.2), 19.4), ...[1, -1].map(q => move(rot(plate(slot(0, 0, 7.6, 36), .6, .1, q * 15.9, 1), 'z', -.36), T.x(655), T.y(568), 0))).done();
 
   G.trigger = part().add('steel', plate(poly(T.p([[580, 425], [580, 438, 3], [591, 450, 14], [598, 468, 3], [606, 471, 1], [607, 468, 1], [600, 446, 10], [599, 425]])), 7.4, 1.4, 0, 3, 1)).done(T.x(590), T.y(425), 0);

@@ -25,7 +25,7 @@ const P = Math.PI;
 
 export function buildAKM(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.steel.color.set(0x26262a); mats.steel.roughness = .4; mats.magazine.color.set(0x2a2b2e);
+  mats.steel.color.set(0x26262a); mats.steel.roughness = .4; mats.magazine.color.set(0x2a2b2e); mats.walnut.color.set(0x5c2b10); mats.bakelite.color.set(0x4a1c0c);
 
   // ── 槍管與防跳器 ──
   const barrel = cut(lathe([[-36, 11], [44, 11], [46, 8.8], [200, 8.4], [236, 7.5], [340, 7.4], [372, 7.4], [380, 7]], 44), rod(340, 420, 3.95, .1, 20));

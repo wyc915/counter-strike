@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { SCARL } from '../data/weapons';
-import { alongX, box, cut, lathe, loft, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
+import { alongX, box, cut, lathe, loft, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { flipSight, holo, round762n, screws } from './common';
-import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';
+import { assemble, holed, mark, newPose, Part, pebbles, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** FN SCAR 17S：依 FN 官方左右側面照描出輪廓。原點為槍管軸線；槍管 413 mm。 */
 const INFO: Record<string, PartInfo> = {
@@ -29,7 +29,7 @@ const P = Math.PI, TRAVEL = 96, T = tracer(597, 333, -135, .64), RY = 49;
 
 export function buildSCARL(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.sand.color.set(0x63523a); mats.tan.color.set(0x695239); mats.bakelite.color.set(0x7f6a4c); mats.bakelite.roughness = .62; mats.olive.color.set(0x5e4a2f); mats.olive.roughness = .85; mats.magazine.color.set(0x65502f); mats.magazine.metalness = .35;
+  mats.sand.color.set(0x675339); mats.tan.color.set(0x735a3b); mats.bakelite.color.set(0x755d3e); mats.bakelite.roughness = .62; mats.olive.color.set(0x62503a); mats.olive.roughness = .85; mats.magazine.color.set(0x6d5230); mats.magazine.metalness = .35;
 
   // ── 槍管 ── 兩室制退器，左右貫穿的方孔
   const ports = [[1524, 21], [1550, 14]].map(([u, w]) => plate(poly([[T.x(u) - w * .32, -7.6, 2], [T.x(u) - w * .32, 7.6, 2], [T.x(u) + w * .32, 7.6, 2], [T.x(u) + w * .32, -7.6, 2]]), 40, .1, 0, 1));
@@ -88,10 +88,11 @@ export function buildSCARL(): Gun {
 
   // ── 握把與前握把 ── 淺色聚合物，側面為深色防滑面
   const panel = (l: [number, number, number?][], z: number) => [1, -1].map(q => plate(poly(T.p(l)), 2.6, 1, q * z, 3, 1, 10));
+  const grit = (l: [number, number, number?][], z: number) => { const g = panel(l, z); return [...g, ...pebbles(merge(g), T.p(l), 1.5, .8, .45)]; };
   G.grip = part().add('bakelite', loft(T.s([[558, 424, 497, 424, 13, 3], [558, 446, 487, 440, 14, 3], [557, 472, 482, 462, 14.6, 3], [541, 492, 472, 484, 15, 3], [534, 520, 458, 514, 15.4, 3], [527, 552, 446, 543, 16, 3], [523, 578, 438, 567, 16.4, 3.2]]), 1.6, 6, 48), plate(poly(T.p([[470, 401, 3], [482, 397, 7], [498, 408, 14], [510, 428, 4], [508, 448, 3], [488, 444, 6], [488, 424, 14]])), 24, 5, 0, 4, 4, 10))
-    .add('olive', ...panel([[492, 470, 6], [512, 474, 8], [517, 492, 20], [508, 569, 4], [456, 561, 4], [462, 538, 20]], 15.6)).done();
+    .add('olive', ...grit([[492, 470, 6], [512, 474, 8], [517, 492, 20], [508, 569, 4], [456, 561, 4], [462, 538, 20]], 15.6)).done();
   G.foregrip = part().add('bakelite', loft(T.s([[1201, 371, 1109, 371, 12.6, 3], [1200, 381, 1110, 381, 12.8, 3], [1189, 397, 1118, 397, 13.4, 3], [1187, 425, 1117, 425, 14.6, 3], [1184, 460, 1114, 460, 15.4, 3], [1182, 490, 1111, 490, 15.8, 3], [1180, 497, 1113, 497, 14.6, 3]]), 1.4, 6, 48))
-    .add('olive', ...panel([[1131, 423, 5], [1171, 423, 5], [1175, 450, 20], [1173, 489, 4], [1127, 489, 4], [1129, 450, 20]], 15)).done();
+    .add('olive', ...grit([[1131, 423, 5], [1171, 423, 5], [1175, 450, 20], [1173, 489, 4], [1127, 489, 4], [1129, 450, 20]], 15)).done();
 
   for (const [u, v] of [[484, 551], [1149, 477]]) for (const q of [1, -1]) (u < 900 ? G.grip : G.foregrip).add(mark(['FN'], 13, 9, T.x(u), T.y(v), q * (u < 900 ? 17 : 16.4), q < 0, 300, '#b89a6c'));
 
