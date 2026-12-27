@@ -1,4 +1,4 @@
-import { AKM, DEAGLE, GLOCK17, M249, M4A1, M82A1, MP5A3, REM870, type WeaponSpec } from '../data/weapons';
+import { AKM, AUG, AWM, DEAGLE, GROZA, KAR98K, MG3, SCARL, VECTOR, GLOCK17, M249, M4A1, M82A1, MP5A3, REM870, type WeaponSpec } from '../data/weapons';
 import { buildAKM } from './akm';
 import { buildDeagle } from './deagle';
 import { buildGlock17 } from './glock17';
@@ -8,6 +8,13 @@ import { buildM4A1 } from './m4a1';
 import { buildM82A1 } from './m82a1';
 import { buildMP5A3 } from './mp5a3';
 import { buildRem870 } from './rem870';
+import { buildSCARL } from './scarl';
+import { buildAUG } from './aug';
+import { buildAWM } from './awm';
+import { buildGroza } from './groza';
+import { buildKar98k } from './kar98k';
+import { buildMG3 } from './mg3';
+import { buildVector } from './vector';
 /** 展示間的槍枝清單；verdict 為使用者已確認的審核結果。 */
 export const ARSENAL: { spec: WeaponSpec; build: () => Gun; verdict?: string }[] = [
   { spec: GLOCK17, build: buildGlock17, verdict: '加入' },
@@ -18,4 +25,11 @@ export const ARSENAL: { spec: WeaponSpec; build: () => Gun; verdict?: string }[]
   { spec: REM870, build: buildRem870 },
   { spec: M249, build: buildM249 },
   { spec: M82A1, build: buildM82A1 },
+  { spec: SCARL, build: buildSCARL },
+  { spec: AUG, build: buildAUG },
+  { spec: GROZA, build: buildGroza },
+  { spec: VECTOR, build: buildVector },
+  { spec: KAR98K, build: buildKar98k },
+  { spec: AWM, build: buildAWM },
+  { spec: MG3, build: buildMG3 },
 ];

@@ -28,6 +28,13 @@ export const MUZZLE: Record<string, Muzzle> = {
   akm: { size: .270, petals: 0, lift: [.05, .16], jets: [{ axis: F, len: .34, wide: .09 }, { axis: [.55, .75, .30], len: .24, wide: .08 }], sparks: 20, smoke: .8 },
   deagle: { size: .280, petals: 0, lift: [0, .06], jets: [{ axis: F, len: .42, wide: .10 }], sparks: 24, smoke: 1 },
   rem870: { size: .350, petals: 0, jets: [{ axis: F, len: .70, wide: .15 }], sparks: 44, smoke: 1.5 },
+  scarl: { size: .215, petals: 4, jets: [{ axis: F, len: .30, wide: .07 }], sparks: 12, smoke: .6 },
+  aug: { size: .190, petals: 3, jets: [{ axis: F, len: .26, wide: .06 }], sparks: 10, smoke: .5 },
+  groza: { size: .310, petals: 0, jets: [{ axis: F, len: .44, wide: .11 }], sparks: 26, smoke: .9 },
+  vector: { size: .175, petals: 0, jets: [{ axis: F, len: .22, wide: .06 }], sparks: 9, smoke: .5 },
+  kar98k: { size: .290, petals: 0, jets: [{ axis: F, len: .46, wide: .10 }], sparks: 24, smoke: 1.1 },
+  awm: { size: .290, petals: 0, jets: [{ axis: F, len: .45, wide: .11 }, { axis: [-.35, .10, 1], len: .58, wide: .15 }, { axis: [-.35, .10, -1], len: .58, wide: .15 }], sparks: 30, smoke: 1.5 },
+  mg3: { size: .270, petals: 4, jets: [{ axis: F, len: .40, wide: .09 }], sparks: 16, smoke: .7 },
   m82a1: { size: .330, petals: 0, jets: [{ axis: F, len: .55, wide: .14 }, { axis: [-.45, .10, 1], len: .74, wide: .19 }, { axis: [-.45, .10, -1], len: .74, wide: .19 }], sparks: 40, smoke: 2 },
 };
 const LIFE = .056, QUAD = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)).setIndex([0, 1, 2, 0, 2, 3]);
@@ -128,4 +135,6 @@ export const EJECT: Record<string, { v: [number, number, number]; spin: number; 
   glock17: { v: [2.1, 1.9, .9], spin: 30, snd: 'brass.small', gas: .5 }, mp5a3: { v: [3.3, 1.2, -.7], spin: 34, snd: 'brass.small', gas: .5 }, m4a1: { v: [2.9, 1.2, .9], spin: 32, snd: 'brass.rifle', gas: .8 },
   akm: { v: [3.7, 1.5, -1.5], spin: 38, snd: 'brass.steel', gas: .9 }, deagle: { v: [1.3, 2.5, 1.0], spin: 24, snd: 'brass.rifle', gas: .8 }, rem870: { v: [1.9, .9, .4], spin: 13, snd: 'brass.hull', gas: 1 },
   m249: { v: [2.5, -.3, -.4], spin: 34, snd: 'brass.rifle', gas: .7 }, m82a1: { v: [2.7, 1.5, 1.0], spin: 15, snd: 'brass.big', gas: 2 },
+  scarl: { v: [3.0, 1.0, .5], spin: 32, snd: 'brass.rifle', gas: .7 }, aug: { v: [3.1, .8, -.3], spin: 32, snd: 'brass.rifle', gas: .7 }, groza: { v: [3.5, 1.3, -1.0], spin: 38, snd: 'brass.steel', gas: .9 },
+  vector: { v: [2.6, .9, -.2], spin: 30, snd: 'brass.small', gas: .5 }, kar98k: { v: [1.5, 1.7, .7], spin: 17, snd: 'brass.rifle', gas: .8 }, awm: { v: [1.6, 1.4, .7], spin: 14, snd: 'brass.big', gas: 1 }, mg3: { v: [1.2, -2.4, -.3], spin: 34, snd: 'brass.rifle', gas: .7 },
 };

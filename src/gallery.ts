@@ -126,7 +126,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if (range.active) { range.update(dt); r.toneMappingExposure = .5; range.render(r); r.toneMappingExposure = 1; return; }
     if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : S.speed * .75; m.phase += m.speed * dt / (STRIDE[m.gait] * beast.rig.A.height); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
     const p = gun.pose; p.explode = Math.abs(p.explode - explode) < .0005 ? explode : damp(p.explode, explode, 8, dt); p.collapsed = damp(p.collapsed, collapse, 10, dt);
-    cyc += dt; p.charge = c(cyc, 0, .3) * (1 - c(cyc, .4, .46)); p.bolt = p.charge; if (cyc < 1) p.cover = Math.max(p.cover, c(cyc, .02, .1)); else p.cover = damp(p.cover, 0, cyc > 3 ? 6 : 0, dt);
+    cyc += dt; p.charge = c(cyc, 0, .3) * (1 - c(cyc, .4, .46)); p.bolt = p.charge; if (gun.spec.boltAction) { p.turn = c(cyc, 0, .16) * (1 - c(cyc, .52, .66)); p.bolt = c(cyc, .15, .32) * (1 - c(cyc, .38, .52)); } if (cyc < 1) p.cover = Math.max(p.cover, c(cyc, .02, .1)); else p.cover = damp(p.cover, 0, cyc > 3 ? 6 : 0, dt);
     gun.update(); demo.visible = p.explode > .5; stage.scale.setScalar(gun.show.scale * (1 - p.explode * .28)); stage.position.set(p.explode * -.03, p.explode * .03, 0);
     if (moved) pick(); orbit.update(); r.render(scene, cam);
     const lo = Math.max(0, (p.explode - .6) / .4), used: [number, number, number][] = []; $('labels').style.opacity = String(innerWidth > 820 ? lo : 0);

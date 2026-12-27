@@ -3,6 +3,7 @@ import { alongX, box, circle, cut, lathe, loft, band, merge, move, pin, plate, p
 import { gunMaterials } from '../render/materials';
 import { M4A1 } from '../data/weapons';
 import { assemble, holed as cut2d, mark, newPose, Part, round556, type Gun, type PartInfo } from './kit';
+import { redDot } from './common';
 
 type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'optic' | 'rearSight'
   | 'lower' | 'trigger' | 'selector' | 'magazine' | 'grip' | 'buffer' | 'stock';
@@ -205,7 +206,7 @@ export function buildM4A1(): Gun {
     .add('steel', pin(-100, 25, 7.4, 11, 21, 1, 28), pin(-112, 47, 2.4, -12.5, 12.5), pin(-88, 47, 2.4, -12.5, 12.5));
   G.optic = optic.done();
   const glass = (x: number, tint: number, o: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(15.6, 48), new THREE.MeshPhysicalMaterial({ color: tint, metalness: 0, roughness: .03, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4 })); m.rotation.y = P / 2; m.position.set(x, 66, 0); return m; };
-  G.optic.add(glass(-55, 0x7a4a5a, .13), glass(-139, 0x20303a, .05), redDot());
+  G.optic.add(glass(-55, 0x7a4a5a, .13), glass(-139, 0x20303a, .05), redDot(-60, 66, 15.4));
 
   // ── 組合 ──
   const pose = newPose(), a = assemble(PARTS, G, 396, [-55, 2, 20]);
@@ -231,20 +232,4 @@ function circlePath(r: number, x = 0, y = 0) { const p = new THREE.Path(); p.abs
 function slot2(cx: number, cy: number, w: number, h: number) { return new THREE.Path(slot(cx, cy, w, h).getPoints(8)); }
 function railClamp(x0: number, x1: number, top: number) {
   return alongX(poly([[-14, 21.5, 1.5], [-14, 32, 3], [-10, top, 2], [10, top, 2], [14, 32, 3], [14, 21.5, 1.5], [10.8, 21.5, .5], [10.8, 30.2], [-10.8, 30.2], [-10.8, 21.5, .5]]), x0, x1, .9, 3);
-}
-/** 準直紅點：依視線方向計算，移動頭部時紅點仍指向同一遠點。 */
-function redDot() {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(15.4, 40), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
-    uniforms: { uTilt: { value: 0 }, uCam: { value: new THREE.Vector3() } },
-    vertexShader: 'varying vec3 vL; void main(){ vL=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 vL; uniform vec3 uCam; uniform float uTilt;
-      void main(){ vec3 d=normalize(vL-uCam); if(d.z>0.) discard; vec2 a=vec2(d.x, d.y+uTilt)/-d.z; float r=length(a), w=max(fwidth(r),1e-5);
-        float R=max(.0006, w*1.6); float c=1.-smoothstep(R-w,R+w,r); float g=exp(-r*r/(R*R*5.))*.2;
-        gl_FragColor=vec4(vec3(1.,.07,.03)*(c*2.5+g),1.); }`,
-  }));
-  m.name = 'dot'; m.rotation.y = -P / 2; m.position.set(-60, 66, 0); m.renderOrder = 5;
-  const inv = new THREE.Matrix4();
-  m.onBeforeRender = (_r, _s, cam) => { inv.copy(m.matrixWorld).invert(); (m.material as THREE.ShaderMaterial).uniforms.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv); (m.material as THREE.ShaderMaterial).uniformsNeedUpdate = true; };
-  return m;
 }

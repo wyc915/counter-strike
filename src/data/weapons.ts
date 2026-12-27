@@ -21,6 +21,8 @@ export interface WeaponSpec extends RecoilInput {
   openBolt?: boolean;          // 開膛待擊：膛內平時沒有子彈
   pump?: boolean;              // 每發之後手動推拉護木
   shellReload?: { start: number; each: number; end: number }; // 逐發裝填，可中途停下射擊
+  boltAction?: number;         // 手動槍機：每發之後拉一次栓的秒數
+  clipReload?: boolean; /** 透明彈匣：顯示剩餘子彈 */ clearMag?: boolean;        // 空槍時以五發橋夾一次壓入（其餘情況逐發裝填）
   pellets?: { n: number; mass: number }; // 霰彈：彈丸數與單顆重量
   scope?: number;              // 瞄準鏡倍率
   reserve?: number;            // 備彈，預設五個彈匣
@@ -109,6 +111,63 @@ export const M82A1: WeaponSpec = {
   effectiveRange: 1800, weight: 16, casing: 99, length: [1448, 1448], barrel: 737,
   sightHeight: .082, zero: 300, moa: 2, reloadTactical: 3.8, reloadEmpty: 4.8,
 };
+/** 短行程活塞，射速比 M4A1 低、槍機組較重，連發較穩。M855 由 355 mm 槍管射出；空槍 3.29 kg 加滿彈匣。brake 為重槍機與較低射速的估計。 */
+export const SCARL: WeaponSpec = {
+  id: 'scarl', name: 'SCAR-L', caliber: '5.56×45 mm M855', intro: '比利時 FN 突擊步槍，射速適中、後座平穩，由菁英怪掉落', cyclic: '550–650 發/分',
+  magSize: 30, rpm: 620, modes: ['semi', 'auto'], muzzleVelocity: 870, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  gasFactor: 1.75, brake: .15, stocked: true, lift: 1, holdOpen: true,
+  effectiveRange: 500, weight: 3.76, casing: 45, length: [845, 889], barrel: 355,
+  sightHeight: .077, zero: 300, moa: 2.5, reloadTactical: 2.3, reloadEmpty: 2.9,
+};
+/** 無托步槍，508 mm 長槍管。空槍 3.6 kg 加滿彈匣；1.5 倍提把鏡以圓環分劃瞄準。原廠以扳機深淺切換單發與連發，遊戲中改用快慢機鍵。 */
+export const AUG: WeaponSpec = {
+  id: 'aug', name: 'AUG A1', caliber: '5.56×45 mm M855', intro: '奧地利無托步槍，長槍管、初速高，由菁英怪掉落', cyclic: '680–750 發/分',
+  magSize: 30, rpm: 715, modes: ['semi', 'auto'], muzzleVelocity: 930, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  gasFactor: 1.75, brake: .05, stocked: true, lift: .9, holdOpen: true, boltFirst: true, clearMag: true,
+  effectiveRange: 500, weight: 4.1, casing: 45, length: [790, 790], barrel: 508,
+  sightHeight: .068, zero: 300, moa: 2.5, reloadTactical: 2.5, reloadEmpty: 3.4,
+};
+/** OTs-14-4A：以 AKS-74U 機匣改成的無托步槍，使用 AKM 彈匣。240 mm 短槍管初速低、火焰大；打空後不掛機。 */
+export const GROZA: WeaponSpec = {
+  id: 'groza', name: 'OTs-14 Groza', caliber: '7.62×39 mm M43', intro: '俄製短無托步槍，近距離火力強，由菁英怪掉落', cyclic: '約 700 發/分',
+  magSize: 30, rpm: 700, modes: ['semi', 'auto'], muzzleVelocity: 640, bulletMass: .0079, powderMass: .0016, bcG7: .14,
+  gasFactor: 1.75, brake: .1, stocked: true, lift: 1.05, holdOpen: false, boom: 1.1,
+  effectiveRange: 300, weight: 3.6, casing: 39, length: [610, 610], barrel: 240,
+  sightHeight: .0945, zero: 200, moa: 4.5, reloadTactical: 2.7, reloadEmpty: 3.6,
+};
+/** Super V 機構把槍機往下導，減少上揚；lift 與 brake 為估計。空槍 2.7 kg 加 25 發彈匣。 */
+export const VECTOR: WeaponSpec = {
+  id: 'vector', name: 'KRISS Vector', caliber: '.45 ACP 230 gr', intro: '射速極高的衝鋒槍，上揚很小，由菁英怪掉落', cyclic: '約 1200 發/分',
+  magSize: 25, rpm: 1150, modes: ['semi', 'auto'], muzzleVelocity: 260, bulletMass: .0149, powderMass: .00036, bcG7: .098,
+  gasFactor: 1.5, brake: .3, stocked: true, lift: .45, holdOpen: true, boom: .7,
+  effectiveRange: 100, weight: 3.4, casing: 23, length: [406, 617], barrel: 140,
+  sightHeight: .091, zero: 25, moa: 6, reloadTactical: 2, reloadEmpty: 2.6,
+};
+/** s.S. 重尖彈 12.8 g。空槍才能用五發橋夾，其餘逐發壓入。 */
+export const KAR98K: WeaponSpec = {
+  id: 'kar98k', name: 'Karabiner 98k', caliber: '7.92×57 mm s.S.', intro: '毛瑟旋轉後拉式步槍，機械照門，由菁英怪掉落', cyclic: '手動槍機',
+  magSize: 5, rpm: 48, modes: ['semi'], muzzleVelocity: 760, bulletMass: .0128, powderMass: .003, bcG7: .295,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: 1.25, holdOpen: false, boom: 1.2,
+  boltAction: 1.05, clipReload: true, shellReload: { start: .75, each: .62, end: .6 }, reserve: 40,
+  effectiveRange: 500, weight: 4, casing: 57, length: [1110, 1110], barrel: 600,
+  sightHeight: .031, zero: 100, moa: 2, reloadTactical: 1.97, reloadEmpty: 3.6,
+};
+/** .338 Lapua Magnum 250 gr。空槍 6.5 kg 加瞄準鏡與滿彈匣；brake 為制退器估計。 */
+export const AWM: WeaponSpec = {
+  id: 'awm', name: 'AWM', caliber: '.338 Lapua Magnum', intro: '旋轉後拉式狙擊步槍，單發威力大，由 Boss 掉落', cyclic: '手動槍機',
+  magSize: 5, rpm: 44, modes: ['semi'], muzzleVelocity: 936, bulletMass: .0162, powderMass: .0061, bcG7: .322,
+  gasFactor: 1.75, brake: .5, stocked: true, lift: 1, holdOpen: false, boom: 1.45, scope: 8, reserve: 25,
+  boltAction: 1.2, effectiveRange: 1500, weight: 7.6, casing: 69, length: [1230, 1230], barrel: 686,
+  sightHeight: .075, zero: 300, moa: .8, reloadTactical: 3, reloadEmpty: 4.1,
+};
+/** 槍管短後座、滾柱閉鎖。空槍含腳架約 11.5 kg，加 120 發彈鏈與彈箱約 15 kg。 */
+export const MG3: WeaponSpec = {
+  id: 'mg3', name: 'MG3', caliber: '7.62×51 mm NATO', intro: '射速最高的通用機槍，由 Boss 掉落', cyclic: '約 1200 發/分',
+  magSize: 120, rpm: 1200, modes: ['auto'], muzzleVelocity: 820, bulletMass: .0095, powderMass: .003, bcG7: .2,
+  gasFactor: 1.75, brake: .2, stocked: true, lift: 1, holdOpen: false, openBolt: true, boom: 1.15, reserve: 240,
+  effectiveRange: 1000, weight: 15, casing: 51, length: [1225, 1225], barrel: 565,
+  sightHeight: .0834, zero: 200, moa: 7, reloadTactical: 6.4, reloadEmpty: 7.4,
+};
 /** 全部槍枝的後座參數，供平衡比較 */
 export const RECOIL: Record<string, RecoilInput> = {
   'Glock 17': GLOCK17,
@@ -119,4 +178,11 @@ export const RECOIL: Record<string, RecoilInput> = {
   'M4A1': M4A1,
   'M249': M249,
   'M82A1': M82A1,
+  'SCAR-L': SCARL,
+  'AUG A1': AUG,
+  'OTs-14 Groza': GROZA,
+  'KRISS Vector': VECTOR,
+  'Karabiner 98k': KAR98K,
+  'AWM': AWM,
+  'MG3': MG3,
 };
