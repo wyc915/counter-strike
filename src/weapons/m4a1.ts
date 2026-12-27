@@ -223,7 +223,7 @@ export function buildM4A1(): Gun {
   };
   update();
   return { spec: M4A1, root: a.root, parts: G, info: PARTS, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round556(mats, live), options: { optic: true, stock: true },
-    show: { scale: 1, center: [-30, -30], round: [70, -230] }, view: { eye: p => p.optic ? -.325 : -.236, hip: [.075, .062, .05], flip: 0, flash: 1 } };
+    show: { scale: 1, center: [-30, -30], round: [70, -230] }, view: { eye: p => p.optic ? -.325 : -.236, hip: [.075, .062, .05], flip: 0 } };
 }
 
 type Pt3 = [number, number, number];

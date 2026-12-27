@@ -94,7 +94,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const toggle = (id: string, f: (on: boolean) => void) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; press(id, on); unlock(); sfx.click(); f(on); }; };
   toggle('do-aim', () => {}); toggle('fp', () => {}); toggle('slowmo', () => {}); toggle('optic', on => gun.pose.optic = on); toggle('stock', on => collapse = +on);
   modes.forEach(m => m.onchange = () => { unlock(); sfx.click(0, 4200, .35); if (held) range.setMode(mode()); else showMode(); });
-  $('cycle').onclick = () => { unlock(); sfx.slide(); sfx.clack(.42); cyc = 0; };
+  $('cycle').onclick = () => { unlock(); if (!sfx.mech(gun.spec.id, 'rackBack')) sfx.slide(); if (!sfx.mech(gun.spec.id, 'rackGo', 1, .4)) sfx.clack(.42); cyc = 0; };
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(9, 9); let moved = false;
   canvas.addEventListener('pointermove', e => { mouse.set(e.offsetX / canvas.clientWidth * 2 - 1, 1 - e.offsetY / canvas.clientHeight * 2); moved = true; $('tip').style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - 260)}px,${e.clientY + 18}px)`; });
   canvas.addEventListener('pointerleave', () => { $('tip').hidden = true; });

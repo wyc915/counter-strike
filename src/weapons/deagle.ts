@@ -92,5 +92,5 @@ export function buildDeagle(): Gun {
   };
   update();
   return { spec: DEAGLE, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round50ae(mats, live), options: {},
-    show: { scale: 2.5, center: [15, -54], round: [96, -112] }, view: { eye: () => -.5, hip: [.07, .072, 0], flip: 1.3, flash: .9 } };
+    show: { scale: 2.5, center: [15, -54], round: [96, -112] }, view: { eye: () => -.5, hip: [.07, .072, 0], flip: 1.3 } };
 }

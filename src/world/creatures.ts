@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { flame } from '../fx';
 import { HOLD } from '../actors/arms';
 import { loadBodies, loadMaps } from '../actors/body';
 import { EXTRA_UNIFORMS, LOOKS, SOLDIER } from '../actors/monsters';
@@ -56,7 +57,7 @@ export class Creatures {
     for (const [id, v] of this.views) if (!seen.has(id)) { if (v.pool) v.pool.visible = false; this.drop(v); this.views.delete(id); }
   }
   /** 隊友開槍的槍口火光 */
-  flash(id: string) { const v = this.mates.get(id); if (!v?.gun) return; let f = v.gun.getObjectByName('flash') as THREE.Mesh | undefined; if (!f) { f = new THREE.Mesh(new THREE.OctahedronGeometry(.07), new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); f.name = 'flash'; f.scale.set(.8, .8, 2); const b = new THREE.Box3().setFromObject(v.gun.children[0]), inv = v.gun.matrixWorld.clone().invert(), c = [b.min, b.max].map(p => p.clone().applyMatrix4(inv)); f.position.z = Math.max(c[0].z, c[1].z) + .05; v.gun.add(f); } f.visible = true; clearTimeout(f.userData.t); f.userData.t = setTimeout(() => { f.visible = false; }, 45); }
+  flash(id: string) { const v = this.mates.get(id); if (!v?.gun) return; let f = v.gun.getObjectByName('flash') as THREE.Mesh | undefined; if (!f) { f = flame(); f.name = 'flash'; { const q = (f.material as THREE.ShaderMaterial).uniforms; q.a.value = 5; q.dim.value.set(.30, .30); } const b = new THREE.Box3().setFromObject(v.gun.children[0]), inv = v.gun.matrixWorld.clone().invert(), c = [b.min, b.max].map(p => p.clone().applyMatrix4(inv)); f.position.z = Math.max(c[0].z, c[1].z) + .05; v.gun.add(f); } (f.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 7; f.visible = true; clearTimeout(f.userData.t); f.userData.t = setTimeout(() => { f.visible = false; }, 45); }
   /** 隊友 */
   team(dt: number, list: Player[]) {
     const seen = new Set<string>(); for (const p of list) { seen.add(p.id); let v = this.mates.get(p.id); if (!v) { const base = this.make('soldier', 'walker'), c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d')!; x.font = '600 36px "Noto Sans TC",sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(p.name, 128, 44); x.fillStyle = '#e8efd8'; x.fillText(p.name, 128, 44); const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); tag.scale.set(.9, .225, 1); tag.position.y = 2.1; base.group.add(tag); base.m = newMotion('walk', .5); v = Object.assign(base, { id: p.id, tag }); v.x = p.x; v.z = p.z; this.mates.set(p.id, v); this.root.add(v.group); }

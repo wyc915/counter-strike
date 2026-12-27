@@ -106,5 +106,5 @@ export function buildM82A1(): Gun {
   };
   update();
   return { spec: M82A1, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round50bmg(mats, live), options: {},
-    show: { scale: .57, center: [-34, -75], round: [210, -200] }, view: { eye: () => -.54, hip: [.1, .06, .02], flip: 0, flash: 2 } };
+    show: { scale: .57, center: [-34, -75], round: [210, -200] }, view: { eye: () => -.54, hip: [.1, .06, .02], flip: 0 } };
 }

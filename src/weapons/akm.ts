@@ -136,5 +136,5 @@ export function buildAKM(): Gun {
   };
   update();
   return { spec: AKM, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round762(mats, live), options: {},
-    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: () => -.46, hip: [.08, .075, .05], flip: 0, flash: 1.1 } };
+    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: () => -.46, hip: [.08, .075, .05], flip: 0 } };
 }

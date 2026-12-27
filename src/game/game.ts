@@ -8,6 +8,7 @@ import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter } from '../shooter';
 import type { Gun } from '../weapons/kit';
 import { CityView, MOON } from '../world/cityview';
+import type { Place } from '../fx';
 import { Post } from '../render/post';
 import { Creatures } from '../world/creatures';
 import { AcidFx } from '../world/acid';
@@ -33,6 +34,7 @@ export class Game extends Shooter {
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
+  protected place: Place = { floor: (x, z, y) => { const f = this.solids.floor(x, z, y, .02); return f || ground(x, z); }, wall: (p, d) => { const h = this.solids.ray(p, d); return h && h.t <= 1 ? new THREE.Vector3(...h.n) : null; }, land: (id, p, v) => sfx.drop(id, p.x, p.z, .4 + v * .6) };
   private get playing() { return this.active && this.locked && !!this.me && !this.me.down && !this.me.gone && !this.over; }
   protected get armed() { return this.playing && this.swapT <= 0; }
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
@@ -68,13 +70,13 @@ export class Game extends Shooter {
       else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.drop('gun', p.x, p.z, str(m.gun), num(m.mag, 0, 999)); return; }
     if (m.t === 'snap') { const s = m.s as Snapshot; if (s.time < this.lastSnap && s.phase === 'play') return; this.lastSnap = s.time; S.apply(s, this.me.id); } else if (m.t === 'ev') this.events(m.list as SimEvent[]); else if (m.t === 'shot') { const p = S.players.get(str(m.id, 64)); if (p) this.heard(p, num(m.boom, 0, 3)); }
   }
-  private heard(p: Player, boom: number) { sfx.far(p.x, p.z, boom); this.creatures.flash(p.id); }
+  private heard(p: Player, boom: number) { sfx.far(p.x, p.z, boom, p.gun); this.creatures.flash(p.id); }
   private send(m: Msg, fast = false) { this.link.send(m, undefined, fast); }
 
   // ── 裝備 ──
   private show(i: number) { this.slot = i; const s = this.slots[i]; this.equip(this.guns.get(s.id), s.w); this.me.gun = s.id; this.hudx.slots(this.slots.map(q => q.id), i); this.hud(); }
   private cycle(d: number) { if (this.slots.length < 2) return; const from = this.next >= 0 ? this.next : this.slot; this.pick((from + d + this.slots.length) % this.slots.length); }
-  private pick(i: number) { if (i >= this.slots.length || i === this.slot && this.next < 0) return; this.weapon.trigger(false); this.weapon.reload = null; if (i === this.slot) { this.next = -1; return; } this.next = i; if (this.swapT < .25) this.swapT = .5; sfx.click(0, 1700, .3); this.hudx.slots(this.slots.map(q => q.id), i); }
+  private pick(i: number) { if (i >= this.slots.length || i === this.slot && this.next < 0) return; this.weapon.trigger(false); this.weapon.reload = null; if (i === this.slot) { this.next = -1; return; } this.next = i; if (this.swapT < .25) this.swapT = .5; sfx.rustle(0, 2); sfx.click(.05, 1700, .3); this.hudx.slots(this.slots.map(q => q.id), i); }
   private grab(p: Pickup) { if (performance.now() - (this.asked.get(p.id) ?? -1e9) < 700) return; this.asked.set(p.id, performance.now()); if (this.link.host) this.sim.take(this.me.id, p.id); else this.send({ t: 'take', pid: p.id }); }
   private got(p: Pickup) {
     sfx.pick(); if (p.kind === 'med') { this.hudx.note('生命值 +45'); return; }
@@ -112,11 +114,11 @@ export class Game extends Shooter {
     const h = this.creatures.trace(p0, end, b.hits); if (h) { const v = b.v.length(), e = .5 * b.mass * v * v, m = this.sim.monsters.find(q => q.id === h.id); (b.hits ??= new Set()).add(h.id); if (m && m.state !== 'dead') this.strike(h, e, b, m.type);
       const hard = m && MONSTERS[m.type].armor?.includes(h.part); if (e < 900 || hard && e < 6000 || b.pellet) return true; b.v.multiplyScalar(.7); }
     if (tw > 1) return Math.abs(b.p.x) > 400 || Math.abs(b.p.z) > 400 || b.p.y > 300; const k = tg <= (w?.t ?? 2) ? 'ground' : w!.box.kind, far = end.distanceTo(this.cam.position), n = k === 'ground' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...w!.n), metal = ['car', 'van', 'bus', 'container', 'dumpster', 'lamp', 'pump', 'canopy', 'fence'].includes(k), at = end.clone().addScaledVector(n, .06);
-    if (['ground', 'building', 'container', 'bus'].includes(k)) this.decals.hole(end, n, (b.pellet ? .05 : .07) * (b.mass > .03 ? 2.2 : 1)); this.puff(at, metal ? 0xd8b070 : k === 'sandbag' ? 0xa08a5c : 0x9a9284, (metal ? .1 : .22) + Math.min(far * .004, .3), metal ? .2 : .7); if (far < 40 && Math.random() < (b.pellet ? .25 : 1)) sfx.wall(end.x, end.z); return true;
+    if (['ground', 'building', 'container', 'bus'].includes(k)) this.decals.hole(end, n, (b.pellet ? .05 : .07) * (b.mass > .03 ? 2.2 : 1)); this.puff(at, metal ? 0xd8b070 : k === 'sandbag' ? 0xa08a5c : 0x9a9284, (metal ? .1 : .22) + Math.min(far * .004, .3), metal ? .2 : .7); this.chip(end, b.v, n, metal ? (b.pellet ? 6 : 16) : b.pellet ? 2 : 6, metal); if (far < 40 && Math.random() < (b.pellet ? .25 : 1)) sfx.wall(end.x, end.z); return true;
   }
   private strike(h: { id: number; part: Part; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS) {
     if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z });
-    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) sfx.wall(h.p.x, h.p.z); else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } this.hudx.hit(h.part === 'head' || h.part === 'heart', !!plate);
+    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } this.hudx.hit(h.part === 'head' || h.part === 'heart', !!plate);
   }
 
   // ── 每幀 ──

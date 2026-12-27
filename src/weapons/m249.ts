@@ -104,9 +104,12 @@ export function buildM249(): Gun {
   boxG = cut(boxG, box(-119, -57, -70, -40, -45, -20, 1));
   const ribsB = [1, -1].flatMap(q => [plate(holed(poly([[-121, -70, 7], [-117, -205, 9], [-54, -207, 9], [-56, -70, 7]]), poly([[-118, -73, 5], [-114, -202, 7], [-57, -204, 7], [-59, -73, 5]], true)), 2.4, .9, -10 + q * 37, 2)]);
   G.magazine = part().add('olive', boxG, ...ribsB, ...[1, -1].flatMap(q => [[-88, -82], [-88, -196]].map(([x, y]) => pin(x, y, 4, -10 + q * 38 - 1, -10 + q * 38 + 1.4, .6))), box(-100, -70, -57, -52.4, 4, 20, 1.2)).done();
-  const belt = new THREE.Group(), pts: [number, number][] = [[-2, 14], [-12.4, 14], [-22.8, 14], [-33, 12.6], [-41, 6.4], [-44, -3.4], [-43.4, -13.8], [-41, -24], [-38, -34], [-34.6, -43.8], [-31.6, -53.8], [-30, -64]];
+  const belt = new THREE.Group(), pts: [number, number][] = [[-2, 14], [-12.4, 14], [-22.8, 14], [-33, 12.6], [-41, 6.4], [-44, -3.4], [-43.4, -13.8], [-41, -24], [-38, -34], [-34.6, -43.8], [-31.6, -53.8], [-30, -64], [-29.4, -74.6]];
   const link = part().add('steel', cut(rod(12, 22, 5.4, .4, 20), rod(8, 26, 4.8, .1, 18)), box(13, 21, -1.4, 1.4, 4.6, 6.6, .5)).done();
-  for (const [z, y] of pts) { const c = round556(mats); c.position.set(-116, y + 9.6, z); c.add(link.clone()); belt.add(c); }
+  // 彈鏈沿路徑排列；每打一發整條往供彈盤前進一節，末端由彈箱補上
+  for (let i = 0; i < pts.length - 1; i++) { const c = round556(mats); c.add(link.clone()); belt.add(c); }
+  const thread = (feed: number, live: boolean) => { const e = feed * feed * (3 - 2 * feed), sway = live ? Math.sin(feed * Math.PI) : 0; belt.children.forEach((c, i) => { const s = i + 1 - e, j = Math.min(pts.length - 2, Math.floor(s)), k = s - j, a = pts[j], b = pts[j + 1], hang = Math.max(0, Math.min(1, (i - 2) / 4)); c.position.set(-116 + sway * hang * Math.sin(i * 1.7) * 2.4, a[1] + (b[1] - a[1]) * k + 9.6, a[0] + (b[0] - a[0]) * k - sway * hang * 2.2 * Math.sin(i * .9 + .6)); c.rotation.x = sway * hang * .16 * Math.sin(i * 1.3); }); };
+  thread(1, false);
   G.magazine.add(belt); G.magazine.add(mark(['200 CARTRIDGES', '5.56 MM  LINKED'], 44, 12, -87, -120, -48.4, true, 60, '#c9c08a'));
 
   // ── 擊發組與握把 ──
@@ -129,9 +132,9 @@ export function buildM249(): Gun {
     // 照門裝在機蓋上，跟著掀開
     const q = -pose.lid * 1.08 * k; G.rearSight.rotation.z = q; if (q) { G.rearSight.position.x += HX - (HX * Math.cos(q) - HY * Math.sin(q)); G.rearSight.position.y += HY - (HX * Math.sin(q) + HY * Math.cos(q)); }
     G.handle.rotation.x = pose.fold * 1.85; G.trigger.rotation.z = -pose.trigger * .2;
-    G.magazine.position.z -= Math.min(1, pose.mag * 4) * 75; G.magazine.position.y -= Math.max(0, pose.mag - .2) * 325; G.magazine.visible = pose.magVisible; belt.children.forEach((c, i) => c.visible = i < pose.rounds);
+    G.magazine.position.z -= Math.min(1, pose.mag * 4) * 75; G.magazine.position.y -= Math.max(0, pose.mag - .2) * 325; G.magazine.visible = pose.magVisible; belt.children.forEach((c, i) => c.visible = i < pose.rounds); thread(pose.feed, pose.feed < 1);
   };
   pose.rounds = 12; update();
-  return { spec: M249, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round556(mats, live), options: {},
-    show: { scale: .82, center: [-55, -55], round: [120, -190] }, view: { eye: () => -.45, hip: [.085, .08, .04], flip: 0, flash: 1.1 } };
+  return { spec: M249, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round556(mats, live), link: () => link.clone(), options: {},
+    show: { scale: .82, center: [-55, -55], round: [120, -190] }, view: { eye: () => -.45, hip: [.085, .08, .04], flip: 0 } };
 }

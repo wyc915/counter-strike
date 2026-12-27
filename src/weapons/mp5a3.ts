@@ -128,5 +128,5 @@ export function buildMP5A3(): Gun {
   };
   update();
   return { spec: MP5A3, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round9(mats, live), options: { stock: true },
-    show: { scale: 1.2, center: [-125, -65], round: [40, -190] }, view: { eye: () => -.262, hip: [.075, .07, .05], flip: 0, flash: .75 } };
+    show: { scale: 1.2, center: [-125, -65], round: [40, -190] }, view: { eye: () => -.262, hip: [.075, .07, .05], flip: 0 } };
 }

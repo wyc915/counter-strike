@@ -63,7 +63,7 @@ export class Range extends Shooter {
   private hitTarget(t: Target, x: number, rel: number, y: number, b: Bullet) {
     const v = b.v.length(), mass = b.mass; t.vel += (b.pellet ? .02 : .12) + mass * v * .28; sfx.ping(t.d);
     const m = this.marks[this.markI++ % this.marks.length]; t.plate.add(m); m.position.set(x, rel, .014); m.visible = true; m.scale.setScalar(1 + t.d / 150);
-    this.puff(new THREE.Vector3(x + t.g.position.x, y, -t.d + .1), 0xc9c6ba, .25 + t.d * .003, .3);
+    this.puff(new THREE.Vector3(x + t.g.position.x, y, -t.d + .1), 0xc9c6ba, .25 + t.d * .003, .3); this.chip(new THREE.Vector3(x + t.g.position.x, y, -t.d + .03), b.v, new THREE.Vector3(0, 0, 1), 14, true);
     const h = $('hit'); h.style.transition = 'none'; h.style.opacity = '1'; requestAnimationFrame(() => { h.style.transition = 'opacity .35s'; h.style.opacity = '0'; });
     const rows = [['命中距離', `${t.d} m`], ['飛行時間', `${b.t.toFixed(3)} s`], ['存速', `${Math.round(v)} m/s`], ['動能', `${Math.round(.5 * mass * v * v)} J${b.pellet ? '（單顆）' : ''}`]];
     $('log').replaceChildren(...rows.flatMap(([a, c]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = c; return [d, e]; })); $('log').hidden = false;

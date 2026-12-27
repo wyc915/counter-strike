@@ -108,5 +108,5 @@ export function buildGlock17(): Gun {
   };
   update();
   return { spec: GLOCK17, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round9(mats, live), options: {},
-    show: { scale: 3.1, center: [16, -50], round: [70, -122] }, view: { eye: () => -.47, hip: [.07, .07, 0], flip: 1.3, flash: .45 } };
+    show: { scale: 3.1, center: [16, -50], round: [70, -122] }, view: { eye: () => -.47, hip: [.07, .07, 0], flip: 1.3 } };
 }
