@@ -7,13 +7,17 @@ npm test        # 彈道、武器與對局邏輯測試
 npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 ```
 
-操作：WASD 移動、Shift 衝刺、空白跳、C 蹲、左鍵射擊、右鍵瞄準、R 換彈、B 切換單發／全自動、滾輪或 1–4 換槍、E 撿槍與救援。
+操作：WASD 移動、Shift 衝刺、空白跳、C 蹲、左鍵射擊、右鍵瞄準、R 換彈、B 切換單發／全自動、滾輪或 1–4 換槍、E 撿槍與救援、F 手電筒。
 
 多人：建立房間後把 5 碼房號給朋友。遊戲資料由玩家之間以 WebRTC 直連；交換連線資訊預設使用 PeerJS 公用伺服器，可用環境變數 `VITE_PEER_HOST`、`VITE_PEER_PORT`、`VITE_PEER_PATH` 改成自架。本機測試可用兩個分頁開 `/?net=tab`。
 
 素材：人體網格與骨架為 MakeHuman CC0 資產；皮膚、衣服、鞋、頭髮、牙齒照片來自 npm 套件 `ara3d-data` 收錄的 MakeHuman CC0 資產。兩者由 `python3 tools/bake_humans.py <makehuman 的 data 目錄> <ara3d-data 的 assets 目錄>` 轉成 `src/assets/`。
 
-人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、城市與音效皆由程式產生。
+人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌與音效皆由程式產生。
+
+場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
+
+效能：電腦較慢時在首頁把畫質切為低，或網址加 `?low`。
 
 檢視握槍與動作：主選單「槍枝與怪物展示間」→ 選槍 →「握持與動作」，可射擊、換彈、拖曳換彈進度、慢動作與切換第一人稱；怪物分頁可看走動、攻擊、倒地。
 

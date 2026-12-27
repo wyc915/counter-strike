@@ -7,13 +7,14 @@ import { type Difficulty, MONSTERS, type Part } from '../data/monsters';
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter } from '../shooter';
 import type { Gun } from '../weapons/kit';
-import { CityView, SUN } from '../world/cityview';
+import { CityView, MOON } from '../world/cityview';
+import { Post } from '../render/post';
 import { Creatures } from '../world/creatures';
 import { AcidFx } from '../world/acid';
 import { Decals, Items } from '../world/effects';
 import { Hud } from './hud';
 
-const damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, SLOTS = 4, TICK = 1 / 15, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
+const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, SLOTS = 4, TICK = 1 / 15, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
 export interface GunSource { get(id: string): Gun; model(id: string): THREE.Object3D | undefined; ids: string[] }
 interface Slot { id: string; w: Weapon }
 
@@ -21,20 +22,31 @@ interface Slot { id: string; w: Weapon }
 export class Game extends Shooter {
   readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private items: Items; private decals = new Decals(); private acid = new AcidFx(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; private slots: Slot[] = []; private slot = 0; private stash = new Map<string, number>();
-  private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private shadeT = 0; private shade = 1; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0;
+  private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0;
+  private post: Post; /** 手臂、場景模型與貼圖都到齊 */ readonly loaded: Promise<void>;
   private use = false; private near: Pickup | null = null; private started = 0; over = false;
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 1.45; this.cam.far = 1000; if (!quality) this.shadowStep = 3;
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
-    addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
+    addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
   private get playing() { return this.active && this.locked && !!this.me && !this.me.down && !this.me.gone && !this.over; }
   protected get armed() { return this.playing && this.swapT <= 0; }
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
-  get backdrop() { return { scene: this.world, cam: this.cam, view: this.view }; }
+  get backdrop() { return { cam: this.cam, view: this.view, render: (r: THREE.WebGLRenderer) => this.post.render(r, this.world, this.cam) }; }
+  /** 平行編譯著色器；完成前不畫，避免整頁凍住 */ warming = false;
+  async compile(r: THREE.WebGLRenderer) { this.warming = true; try { await this.post.compile(r, this.world, this.cam); } finally { this.warming = false; } }
+  protected drawWorld(r: THREE.WebGLRenderer) { this.post.render(r, this.world, this.cam); }
+  /** 截圖工具用：以目前相機畫一張場景 */
+  shot(r: THREE.WebGLRenderer) { this.view.update(.016, this.cam.position, this.cam.rotation.y); r.toneMappingExposure = 1; this.view.night.spots.forEach(q => { q.shadow.needsUpdate = true; }); this.view.moon.shadow.needsUpdate = true; this.post.render(r, this.world, this.cam); }
+  /** 第一人稱模型沿用所在位置的燈光；手電筒的反光也照亮手邊 */
+  private relight(dt: number, p: THREE.Vector3) {
+    const N = this.view.night, c = this.litTo, d = this.litDir; N.sample(p, d, c); const y = c.r * .3 + c.g * .6 + c.b * .1; d.addScaledVector(MOON, .25).normalize(); c.multiplyScalar(1.3).add(MOONLIT); this.lit.lerp(c, 1 - Math.exp(-7 * dt)); const m = Math.max(this.lit.r, this.lit.g, this.lit.b, .001); this.viewSun.color.copy(this.lit).multiplyScalar(1 / m); this.viewSun.intensity = m * 2; this.viewSun.position.lerp(d.multiplyScalar(5), 1 - Math.exp(-7 * dt));
+    this.viewSky.color.setRGB(.55 + this.lit.r * .5, .62 + this.lit.g * .5, .8 + this.lit.b * .5); this.viewSky.groundColor.setRGB(.30, .24, .18); this.viewSky.intensity = .55 + (this.torch ? .45 : 0) + Math.min(1, y * .12); this.ambient = Math.min(1, .05 + y * .05); N.torch.set(clamp(this.look.x * .0012, -.09, .09), clamp(-this.look.y * .0012, -.09, .09), this.torch && !this.me.down ? 150 : 0);
+  }
   /** 預先建好怪物外觀，避免進場後才卡頓 */
   async *preload(): AsyncGenerator<string> { for (const n of Creatures.names) { await this.creatures.load(n); yield '正在準備怪物'; } }
 
@@ -44,9 +56,7 @@ export class Game extends Shooter {
     this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = [{ id: 'glock17', w: new Weapon(this.guns.get('glock17').spec) }]; this.slot = 0; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     this.show(0); this.hudx.begin(this.sim, difficulty, link.code); this.creatures.update(.016, this.sim.monsters, this.cam); sfx.wind(true);
   }
-  /** 陰影隔幀更新，省下近一半的陰影繪製 */
-  render(r: THREE.WebGLRenderer) { r.shadowMap.autoUpdate = false; if (++this.frameN % this.shadowStep === 0) r.shadowMap.needsUpdate = true; super.render(r); r.shadowMap.autoUpdate = true; }
-  private wheelT = -1e9; private frameN = -1; private shadowStep = 2;
+  private wheelT = -1e9;
   exit() { sfx.wind(false); super.exit(); this.hudx.end(); }
   /** 房主處理成員訊息、成員處理房主訊息 */
   receive(from: string, m: Msg) {
@@ -114,12 +124,12 @@ export class Game extends Shooter {
     const S = this.sim, me = this.me, run = this.locked || !!this.link.code || this.over;
     if (this.link.host) { if (run) { S.update(dt); if (S.events.length) { const list = S.events; S.events = []; this.send({ t: 'ev', list }); this.events(list); } } } else S.coast(dt);
     super.update(run ? dt : 0); const p = this.cam.position; this.cam.rotation.z = this.deathCam * .9 + this.hurtKick; this.cam.rotation.x += Math.abs(this.hurtKick) * .4; this.cam.updateMatrixWorld();
-    if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); } this.view.update(dt, p); listen(p.x, p.z, this.yaw);
+    if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);
     if ((this.net += dt) >= TICK) { this.net %= TICK; if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot() as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, crouch: me.crouch, moving: me.moving, use: me.use }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25 && !(q.kind === 'med' && me.hp >= MAX_HP)) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
     if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) sfx.growl(m.type, m.x, m.z); }
-    if ((this.shadeT -= dt) <= 0) { this.shadeT = .12; this.shade = this.solids.ray({ x: p.x, y: p.y, z: p.z }, { x: SUN.x * 60, y: SUN.y * 60, z: SUN.z * 60 }) ? .1 : 1; } this.viewSun.intensity = damp(this.viewSun.intensity, 4.2 * this.shade, 7, dt);
+    this.relight(dt, p);
     const down = this.mateDown(), boss = S.monsters.find(m => m.type === 'tyrant' && m.state !== 'idle' && m.state !== 'dead' && Math.hypot(m.x - me.x, m.z - me.z) < 45);
     this.hudx.update(dt, { me, sim: S, yaw: this.yaw, boss: boss ? boss.hp / boss.max : -1, inExit: Math.hypot(me.x - S.exit.x, me.z - S.exit.z) < EXIT_R, prompt: me.gone ? '你已倒下，正在觀看隊友' : me.down ? `倒地，等待隊友救援（${Math.ceil(me.down)} 秒）` : down ? (this.use ? `救援中 ${Math.round(down.help * 100)}%` : `按住 E 救援 ${down.name}（${REVIVE} 秒）`) : this.near ? `按 E ${this.slots.some(s => s.id === this.near!.gun) ? '補充' : this.slots.length >= SLOTS ? '換上' : '撿起'} ${this.guns.get(this.near.gun!).spec.name}` : '' });
   }

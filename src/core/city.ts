@@ -1,6 +1,6 @@
 /** 廢棄城市的平面圖：建物、障礙、出生點與逃生點。純資料，畫面與判定共用同一份。單位 m，y 向上。 */
 export interface Box { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number; kind: PropKind | 'building' }
-export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter';
+export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter' | 'drum' | 'bin' | 'utility' | 'hydrant' | 'sofa' | 'stove';
 export interface Building { x0: number; x1: number; z0: number; z1: number; floors: number; style: number; seed: number; ruin: number }
 export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed: number }
 export interface Spot { x: number; z: number; yaw: number; name: string }
@@ -15,6 +15,7 @@ export function ground(x: number, z: number) { let d = 9; for (const r of ROADS_
 export const SIZE: Record<PropKind, [number, number, number, number?]> = {
   car: [2.25, .9, 1.42], van: [2.6, 1.0, 2.15], bus: [5.8, 1.25, 3.05], barrier: [1.5, .3, .82], container: [3.05, 1.22, 2.6], dumpster: [.95, .62, 1.3], rubble: [2.1, 1.7, 1.1], lamp: [.12, .12, 7], tree: [.22, .22, 6],
   kiosk: [1.5, 1.1, 2.6], sandbag: [1.3, .35, .95], fence: [2, .05, 2.2], crate: [.6, .6, 1.1], pump: [.45, .3, 1.7], canopy: [0, 0, 0], planter: [1.1, 1.1, .6],
+  drum: [.32, .32, .9], bin: [.36, .28, .9], utility: [.46, .22, 1.12], hydrant: [.15, .15, .8], sofa: [.9, .41, .7], stove: [.3, .3, .86],
 };
 export function makeCity(seed = 7): City {
   const R = rng(seed), buildings: Building[] = [], props: Prop[] = [], loot: { x: number; z: number }[] = [];
@@ -62,7 +63,24 @@ export function makeCity(seed = 7): City {
   const inB = (x: number, z: number, m: number) => buildings.some(q => x > q.x0 - m && x < q.x1 + m && z > q.z0 - m && z < q.z1 + m), keep = props.filter(q => q.kind === 'canopy' || !inB(q.x, q.z, Math.min(SIZE[q.kind][1] + .15, 1.4)));
   const boxes: Box[] = buildings.map(q => ({ x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2, hx: (q.x1 - q.x0) / 2, hz: (q.z1 - q.z0) / 2, yaw: 0, y0: 0, y1: q.floors * 3.4 + 1, kind: 'building' }));
   for (const q of keep) { if (q.kind === 'canopy') { boxes.push({ x: q.x, z: q.z, hx: 7, hz: 5.5, yaw: 0, y0: 4.6, y1: 5.3, kind: 'canopy' }); for (const a of [-4, 4]) boxes.push({ x: q.x + a, z: q.z, hx: .2, hz: .2, yaw: 0, y0: 0, y1: 4.6, kind: 'lamp' }); continue; } const [hx, hz, h] = SIZE[q.kind]; boxes.push({ x: q.x, z: q.z, hx, hz, yaw: q.yaw, y0: 0, y1: h, kind: q.kind }); }
+  const first = keep.length, firstBox = boxes.length; dress(seed, buildings, keep, boxes, [...spawns, ...exits], loot);
+  // 新增的雜物若圍死補給或逃生點，就由近到遠移除
+  for (let n = 0; n < 40; n++) { const nav = new Nav(new Solids(boxes)), f = nav.field(spawns[0].x, spawns[0].z), bad = [...spawns, ...exits, ...loot.filter(l => !inB(l.x, l.z, .6))].find(q => { const c = nav.snap(q.x, q.z); return c < 0 || f[c] === 65535; }); if (!bad || boxes.length === firstBox) break; let k = firstBox; for (let i = firstBox; i < boxes.length; i++) if (Math.hypot(boxes[i].x - bad.x, boxes[i].z - bad.z) < Math.hypot(boxes[k].x - bad.x, boxes[k].z - bad.z)) k = i; boxes.splice(k, 1); keep.splice(first + k - firstBox, 1); }
   return { buildings, props: keep, boxes, spawns, exits, loot: loot.filter(l => !inB(l.x, l.z, .6)) };
+}
+
+/** 第二輪布置：路邊棄車與靠牆雜物。用獨立亂數，不影響主平面圖；一律讓出車道中央與補給點 */
+function dress(seed: number, buildings: Building[], props: Prop[], boxes: Box[], open: Spot[], loot: { x: number; z: number }[]) {
+  const R = rng(seed * 31 + 5), add = (kind: PropKind, x: number, z: number, yaw: number) => { const [hx, hz, h] = SIZE[kind]; props.push({ kind, x, z, yaw, seed: Math.floor(R() * 1e6) }); boxes.push({ x, z, hx, hz, yaw, y0: 0, y1: h, kind }); };
+  const free = (x: number, z: number, r: number, keepOut: number) => Math.abs(x) < HALF_X - 1 && Math.abs(z) < HALF_Z - 1 && open.every(s => Math.hypot(s.x - x, s.z - z) > keepOut) && loot.every(s => Math.hypot(s.x - x, s.z - z) > r + 1.1) && props.every(q => { const s = SIZE[q.kind], c = Math.cos(q.yaw), n = Math.sin(q.yaw), dx = x - q.x, dz = z - q.z; if (q.kind === 'canopy') return Math.abs(dx) > 7.5 || Math.abs(dz) > 6; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * n) - s[0]), Math.max(0, Math.abs(dx * n + dz * c) - s[1])) > r; });
+  const wallGap = (x: number, z: number) => Math.min(...buildings.map(b => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1))));
+  for (const x of [-12, 0, 12]) for (const z of [-15, 15]) for (const [dx, dz] of [[0, 0], [1.6, 0], [0, 1.6], [-1.6, 0], [0, -1.6]]) if (wallGap(x + dx, z + dz) > .6 && free(x + dx, z + dz, .7, 4)) { add('lamp', x + dx, z + dz, 0); break; }
+  for (const [axis, lines, cross, half] of [['z', ROADS_X, ROADS_Z, HALF_Z], ['x', ROADS_Z, ROADS_X, HALF_X]] as const) for (const c of lines) for (const side of [-1, 1]) for (let t = -half + 8; t < half - 8; t += 6.4 + R() * 3) {
+    if (cross.some(q => Math.abs(q - t) < 11) || R() > .5) continue; const off = c + side * (3.75 + (R() - .5) * .5), x = axis === 'z' ? off : t, z = axis === 'z' ? t : off; if (!free(x, z, 2.6, 12)) continue; add(R() < .78 ? 'car' : 'van', x, z, (axis === 'z' ? Math.PI / 2 : 0) + (R() < .5 ? Math.PI : 0) + (R() - .5) * .22);
+  }
+  for (const b of buildings) for (let s = 0; s < 4; s++) { const L = s % 2 ? b.z1 - b.z0 : b.x1 - b.x0, kindOf = () => { const u = R(); return u < .34 ? 'bin' : u < .56 ? 'drum' : u < .76 ? 'utility' : u < .84 ? 'sofa' : u < .92 ? 'crate' : 'stove'; };
+    for (let t = 1.2 + R() * 4; t < L - 1.2; t += 3.4 + R() * 7) { const k = kindOf() as PropKind, d = SIZE[k][1] + .12 + (k === 'stove' ? .5 : 0), x = s === 0 ? b.x0 + t : s === 1 ? b.x1 + d : s === 2 ? b.x0 + t : b.x0 - d, z = s === 0 ? b.z1 + d : s === 2 ? b.z0 - d : b.z0 + t; if (wallGap(x, z) < d - .06 || !free(x, z, .55, 5)) continue; add(k, x, z, [0, Math.PI / 2, Math.PI, -Math.PI / 2][s] + (R() - .5) * (k === 'utility' ? .02 : .35)); } }
+  for (const x of ROADS_X) for (let z = -72; z < 80; z += 34 + R() * 20) { const q = x + (R() < .5 ? -5.7 : 5.7); if (free(q, z, .8, 5)) add('hydrant', q, z, R() * 6); }
 }
 
 /** 碰撞查詢：以 8 m 桶分區的旋轉方塊 */

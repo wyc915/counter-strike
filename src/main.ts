@@ -12,10 +12,11 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 type Mode = 'home' | 'gallery' | 'game';
 
 function start() {
-  const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low', r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
-  game.ready.then(() => game.creatures.prefetch());
+  const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; await game.compile(r); $('loading').hidden = true; };
+  const shown = game.loaded.then(() => warm('正在點亮城市…')); shown.then(() => game.creatures.prefetch());
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || '玩家', state = (t: string) => { $('net-state').textContent = t; };
 
   // ── 畫面大小與動態解析度 ──
@@ -33,11 +34,11 @@ function start() {
   const wait = (t: string) => new Promise<void>(ok => { $('loading').textContent = t; $('loading').hidden = !t; requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
-  const load = () => ready ??= (async () => { await wait('正在載入模型…'); await game.ready; const steps = 16; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
+  const load = () => ready ??= (async () => { await wait('正在載入模型…'); await shown; const steps = 16; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
   $('to-gallery').onclick = async () => { unlock(); await wait('正在佈置展示間…'); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][]) {
-    if (game.active) game.exit(); mode = 'game'; game.begin(link!, link!.me, d, seed, names); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); r.compile(game.world, game.cam);
+    if (game.active) game.exit(); mode = 'game'; game.begin(link!, link!.me, d, seed, names); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm('正在準備畫面…');
     const on = document.pointerLockElement === canvas; game.locked = on; $('pause').hidden = on; $('resume').textContent = '點一下進入戰場'; if (!on) lock();
   }
 
@@ -70,15 +71,16 @@ function start() {
   $('setup').onsubmit = e => e.preventDefault();
 
   // ── 主迴圈 ──
-  let last = performance.now(), pan = 0; const bg = game.backdrop, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let last = performance.now(), pan = 0, lit = false; void shown.then(() => { lit = true; }); const bg = game.backdrop, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   r.setAnimationLoop(now => {
     const dt = Math.min((now - last) / 1000, .05); last = now;
-    if (mode === 'game') { r.toneMappingExposure = .5; game.update(dt); game.render(r); r.toneMappingExposure = 1;
+    if (mode === 'game') { r.toneMappingExposure = .5; game.update(dt); if (!game.warming) game.render(r); r.toneMappingExposure = 1;
       if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }
-    if (!still) pan += dt; const a = Math.sin(pan * .035) * .16; bg.cam.fov = 58; bg.cam.position.set(-25.5, 2.1, -4 + Math.sin(pan * .02) * 3); bg.cam.rotation.set(.13, Math.PI + .02 + a, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = .72; r.render(bg.scene, bg.cam); r.toneMappingExposure = 1;
+    if (!lit || game.warming || !$('loading').hidden) return; // 載入時停畫背景，把時間留給載入
+    if (!still) pan += dt; const a = Math.sin(pan * .035) * .16; bg.cam.fov = 58; bg.cam.position.set(-25.5, 2.1, -4 + Math.sin(pan * .02) * 3); bg.cam.rotation.set(.13, Math.PI + .02 + a, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = 1.35; bg.render(r); r.toneMappingExposure = 1;
   });
-  home(); $('loading').hidden = true;
+  home();
   if (import.meta.env.DEV) Object.assign(window, { dbg: { game, armory, THREE, r, play, load, get gallery() { return gallery; }, get mode() { return mode; } } });
 }
 requestAnimationFrame(() => setTimeout(() => { try { start(); } catch (e) { console.error(e); $('loading').textContent = '無法建立 3D 畫面，請確認瀏覽器已啟用 WebGL 2 後重新整理'; } }, 30));
