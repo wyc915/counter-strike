@@ -18,13 +18,13 @@ export const HOLD: Record<string, Hold> = {
   rem870: { half: 12, trig: [-209, -54], support: [126, -51], charge: [0, 0, 0], pump: true, straight: true },
   m249: { half: 15, trig: [-170, -84], support: [66, -80], charge: [-46, -2, 44], part: 'charge', lid: [-120, 44, -20], belt: [-96, 38, -46] },
   m82a1: { half: 16, trig: [-368, -74], support: [4, -36], charge: [-160, 8, 44] },
-  scarl: { half: 15, trig: [-132, -61], support: [100, -38], charge: [17, 21, -26], part: 'charge', hook: true },
-  aug: { half: 16, trig: [-6, -42], support: [124, -60], charge: [66, 24, -28], part: 'charge', hook: true, vert: true, bull: true },
+  scarl: { half: 16, trig: [-135, -72], support: [219, -62], charge: [54, 27, -34], part: 'charge', hook: true, vert: true },
+  aug: { half: 16, trig: [-6, -42], support: [160, -39], charge: [118, 14, -29], part: 'charge', hook: true, bull: true },
   groza: { half: 15, trig: [113, -37], support: [233, -56], charge: [-81, 19, 27], part: 'carrier', vert: true, bull: true },
-  vector: { half: 17, trig: [-173, 0], support: [46, -69], charge: [40, 21, -24], part: 'charge', hook: true, vert: true },
+  vector: { half: 17, trig: [-176, -8], support: [120, -23], charge: [22, 21, -25], part: 'charge', hook: true },
   kar98k: { half: 17, trig: [-194, -76], support: [120, -36], charge: [-217, -42, 38], part: 'bolt', straight: true },
-  awm: { half: 22, trig: [-36, -80], support: [212, -60], charge: [-150, -45, 49], part: 'bolt' },
-  mg3: { half: 16, trig: [-97, -80], support: [150, -40], charge: [-20, 6, 40], part: 'charge', lid: [-70, 56, -20], belt: [50, 30, -44] },
+  awm: { half: 22, trig: [-42, -80], support: [212, -59], charge: [-43, -44, 47], part: 'bolt' },
+  mg3: { half: 16, trig: [-105, -57], support: [160, -26], charge: [-81, 6, 40], part: 'charge', lid: [-120, 48, -20], belt: [-11, 30, -44] },
 };
 /** 各指往中指靠攏的角度 */
 const CLOSE = [.10, 0, -.03, -.08];

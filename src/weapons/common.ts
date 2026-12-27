@@ -29,8 +29,8 @@ export const clamp = (x0: number, x1: number, y: number, top: number, w = 14) =>
 /** 摺疊式機械瞄具：axis 為瞄準線高度，front 為準星（含護翼），否則為覘孔 */
 export function flipSight(mats: GunMats, x: number, y: number, axis: number, front: boolean) {
   const g = new THREE.Group(), leaf = new Part(mats), py = y + 6;
-  if (front) leaf.add('steel', alongX(holed(poly([[-9, py - 2, 1], [-9.6, axis + 5, 2], [-6.4, axis + 7, 1.6], [-5, axis - 2, 2], [-3, axis - 7, 2], [3, axis - 7, 2], [5, axis - 2, 2], [6.4, axis + 7, 1.6], [9.6, axis + 5, 2], [9, py - 2, 1]])), x - 3, x + 3, .7, 2), move(rot(rod(axis - 9, axis, 1, .2, 12), 'z', P / 2), x, 0, 0));
-  else { const h = new THREE.Path(); h.absarc(0, axis, 2.6, 0, P * 2, true); leaf.add('steel', alongX(holed(poly([[-7, py - 2, 1], [-6, axis - 7, 3], [-7.4, axis, 3], [-5, axis + 7, 4], [5, axis + 7, 4], [7.4, axis, 3], [6, axis - 7, 3], [7, py - 2, 1]]), h), x - 1.6, x + 1.6, .6, 2, 12)); }
+  if (front) leaf.add('steel', alongX(holed(poly([[-9, py - 2, 1], [-9.6, axis + 5, 2], [-6.4, axis + 7, 1.6], [-5, axis - 2, 2], [-3, axis - 7, 2], [3, axis - 7, 2], [5, axis - 2, 2], [6.4, axis + 7, 1.6], [9.6, axis + 5, 2], [9, py - 2, 1]])), x - 3, x + 3, .7, 2), move(rot(rod(axis - 9, axis, 1.2, .2, 12), 'z', P / 2), x, 0, 0));
+  else { const h = new THREE.Path(); h.absarc(0, axis, 4.4, 0, P * 2, true); leaf.add('steel', alongX(holed(poly([[-7, py - 2, 1], [-6, axis - 7, 3], [-7.2, axis, 4], [-4.6, axis + 6.6, 4], [4.6, axis + 6.6, 4], [7.2, axis, 4], [6, axis - 7, 3], [7, py - 2, 1]]), h), x - 1.6, x + 1.6, .6, 2, 12)); }
   const flip = leaf.done(x, py, 0); flip.name = 'flip';
   g.add(new Part(mats).add('anodized', clamp(x - 13, x + 13, y, 5), ...[1, -1].map(s => box(x - 6, x + 6, y + 3, y + 10, s > 0 ? 7.8 : -11, s > 0 ? 11 : -7.8, 1))).add('steel', pin(x, py, 1.9, -12, 12)).done(), flip);
   return { g, flip };

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { VECTOR } from '../data/weapons';
-import { alongX, box, cut, lathe, loft, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
+import { alongX, box, cut, lathe, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { flipSight, holo, round45, screws } from './common';
-import { assemble, holed, mark, newPose, Part, type Gun, type PartInfo } from './kit';
+import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';
 
-/** KRISS Vector SMG：依左右側面照描出輪廓。原點為槍管軸線；槍管 140 mm，全長 617 mm（托摺疊 406 mm）。 */
+/** KRISS Vector CRB：依右側面照描出輪廓。原點為槍管軸線；方形護套包住 406 mm 槍管，槍托收到底時全長 825 mm。 */
 const INFO: Record<string, PartInfo> = {
-  barrel: { name: '槍管', note: '140 mm，附螺紋', explode: [170, 0, 0] },
+  barrel: { name: '槍管', note: '406 mm，包在護套內', explode: [240, 0, 0] },
+  shroud: { name: '方形槍管護套', note: '鋁合金，前上緣有斜紋', explode: [130, 0, 0] },
   upper: { name: '機匣上部', note: '整條頂部導軌', explode: [0, 50, 0] },
   bolt: { name: '槍機', note: 'Super V：後退時往下導，抵銷上揚', explode: [0, 60, 80] },
   charge: { name: '拉柄', note: '左側，平時摺平', explode: [20, 0, -80] },
@@ -17,79 +18,84 @@ const INFO: Record<string, PartInfo> = {
   body: { name: '聚合物槍身', note: '斜向彈匣井與握把一體', explode: [0, -20, 0] },
   trigger: { name: '扳機', note: '單發與全自動', explode: [0, -30, 60] },
   selector: { name: '快慢機', note: '保險、單發、全自動', explode: [-20, 20, -60] },
-  foregrip: { name: '垂直前握把', note: '裝在下導軌', explode: [70, -90, 0] },
-  magazine: { name: '25 發彈匣', note: '.45 ACP，沿彈匣井斜向裝入', explode: [-50, -150, 0] },
-  stock: { name: '摺疊槍托', note: '向右摺疊', explode: [-150, 0, 0] },
+  magazine: { name: '30 發彈匣', note: '.45 ACP，沿彈匣井斜向裝入', explode: [-50, -150, 0] },
+  stock: { name: '伸縮槍托', note: 'DS150 型，套在 M4 規格托管上', explode: [-150, 0, 0] },
 };
-const P = Math.PI, TILT = .325, HX = -250, HZ = 21;
+const P = Math.PI, TILT = .352, MX = -84.6, MY = -109, T = tracer(600, 445, -178, .59), RY = 47.8;
 
 export function buildVector(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.polymer.color.set(0x1d1e20); mats.anodized.color.set(0x232427);
-  const tilt = (g: Geo) => move(rot(g, 'z', -TILT), -40, -20, 0); // 彈匣座標：y 向上為裝入方向
+  mats.polymer.color.set(0x24272a); mats.olive.color.set(0x1b1d1f); mats.olive.roughness = .85; mats.anodized.color.set(0x2e3032); mats.anodized.metalness = .35; mats.magazine.color.set(0x151617); mats.magazine.metalness = .1; mats.magazine.roughness = .6;
+  const tilt = (g: Geo) => move(rot(g, 'z', -TILT), MX, MY, 0); // 彈匣座標：y 向上為裝入方向
 
-  G.barrel = part().add('steel', cut(lathe([[-10, 11], [83, 11], [84, 8.6], [104, 8.6], ...[...Array(8)].flatMap((_, i): [number, number][] => [[105 + i * 2.2, 8.3], [106 + i * 2.2, 7.7]]), [123, 8.2], [125, 7.4]], 40), rod(90, 140, 5.75, .1, 28))).add('dark', rod(88, 118, 5.7, .1, 20)).done();
+  // ── 槍管與方形護套 ──
+  G.barrel = part().add('steel', cut(lathe([[-34, 12], [66, 12], [68, 9.4], [345, 9.4], [346, 8.4], [349, 8.4]], 40), rod(300, 360, 5.75, .1, 28))).add('dark', rod(298, 320, 5.7, .1, 20)).done();
+  const s0 = T.x(1016), s1 = T.x(1500), ss = sym([[15.6, -22.6, 2], [20.6, -17.4, 2], [20.6, 17.4, 2], [15.6, 22.6, 2]]);
+  let sh = alongX(ss, s0, s1, 1.8, 4, 6); sh = cut(sh, rod(s0 - 20, s1 - 14, 14, .1, 40), rod(s1 - 20, s1 + 10, 12, .1, 40)); sh = cut(sh, cut(box(T.x(1039), T.x(1041), -40, 40, -40, 40, .1), alongX(sym([[14.8, -21.8, 2], [19.8, -17, 2], [19.8, 17, 2], [14.8, 21.8, 2]]), s0, s1, .1, 1)));
+  const slash: Geo[] = []; for (let i = 0; i < 12; i++) slash.push(...[1, -1].map(q => rot(rot(box(-4.6, 4.6, -.7, .7, -.8, .8, .4), 'z', -.62), 'x', -q * .78).translate(T.x(1284 + i * 12), 20, q * 18.1) as Geo));
+  G.shroud = part().add('polymer', sh, ...slash).add('dark', alongX(sym([[14, -20, 2], [18, -16, 2], [18, 16, 2], [14, 20, 2]]), T.x(1008), s0 + 2, .2, 1)).done();
+  G.shroud.add(mark(['KRISS  VECTOR'], 52, 6.4, T.x(1428), T.y(454), 20.8, false, 52, '#e6e6e2'), mark(['KRISS  VECTOR'], 52, 6.4, T.x(1428), T.y(454), -20.8, true, 52, '#e6e6e2'));
 
   // ── 機匣上部 ──
-  let up = alongX(poly([[-16.4, 18, 1], [-17, 42, 3], [-12, 49.6, 2], [12, 49.6, 2], [17, 42, 3], [16.4, 18, 1]]), -247, 83, 1.2, 3);
-  up = cut(up, box(-112, -1, 13, 45, -12.6, 13, 1)); up = cut(up, plate(poly([[-46, 12], [-46, 44.6, 2], [-5, 44.6, 2], [-5, 12]]), 20, 0, 20));
-  up = cut(up, plate(slot(4, 43.4, 34, 4.6), 12, .1, -18, 1), rod(30, 120, 11.2, .1, 30));
-  G.upper = part().add('anodized', up, move(rail(-247, 83), 0, 55, 0)).add('steel', ...screws([[-127, 30, 5.4], [-57, 29, 4.4], [-20, 41, 4.4], [17, 32, 5]], 16.8), ...screws([[-127, 30, 2.4], [17, 32, 2.4]], 17.6)).done();
-  G.upper.add(mark(['KRISS', '.45 ACP'], 26, 8, 52, 33, -17.2, true, 62), mark(['KRISS'], 26, 8, 52, 33, 17.2, false, 80));
+  const px0 = T.x(775), px1 = T.x(849), hole: Pt[] = [[px0, T.y(436), 1], [px0, T.y(378), 2], [px1, T.y(378), 2], [px1, T.y(436), 1]];
+  let up = alongX(poly([[-16.6, 14, 1], [-17, 34, 3], [-12.4, 41, 2], [12.4, 41, 2], [17, 34, 3], [16.6, 14, 1]]), T.x(410), T.x(1011), 1.2, 3);
+  up = cut(up, box(-126, px1 + 4, 6, 39.6, -12.6, 13, 1), rod(-40, 120, 12.4, .1, 30)); up = cut(up, plate(poly(hole), 20, 0, 20), plate(slot(-14, 32, 40, 4.6), 12, .1, -18, 1));
+  const big = [[670, 398], [902, 397]] as const;
+  G.upper = part().add('polymer', up).add('anodized', move(rail(T.x(410), T.x(1003)), 0, RY, 0)).add('steel', ...screws(big.map(([u, v]) => [T.x(u), T.y(v), 7]), 17)).add('bolt', ...screws(big.map(([u, v]) => [T.x(u), T.y(v), 3.4]), 17.8)).add('dark', ...screws(big.map(([u, v]) => [T.x(u), T.y(v), 1.7]), 18.2)).done();
+  G.upper.add(mark(['KRISS', '.45 ACP'], 26, 8, 36, 33, -17.2, true, 62), mark(['CRB  .45 ACP'], 30, 5, T.x(612), T.y(395), 17.2, false, 60));
 
-  // ── 槍機 ──
-  G.bolt = part().add('bolt', box(-50, -5, 14.6, 43, -11.6, 11.8, 1.4), box(-46, -20, 27, 31, 11, 12.6, .6)).add('dark', box(-40, -14, 34, 38, 11, 12, .3)).done();
-  // ── 拉柄 ── 平時貼著槍身，使用時先向外翻
-  G.charge = part().add('anodized', plate(poly([[8, 16.6, 2], [8, 25.6, 3], [62, 25.6, 2], [70, 24, 2], [70, 16, 2], [58, 16, 2]]), 4.4, 1, -21, 3), box(54, 69, 15.6, 26, -25.6, -19.4, 1.2)).add('steel', pin(12, 21, 3, -24, -17.4, .6)).done(12, 21, -20);
+  G.bolt = part().add('steel', box(-77, -34, 8, 38, -11.6, 9, 1.4), box(-73, -46, 14, 18, 8, 10, .6)).add('dark', box(-67, -41, 29, 33, 8, 9.2, .3)).done();
+  const cx = -18; // 拉柄平時貼著槍身，使用時先向外翻
+  G.charge = part().add('anodized', plate(poly(([[8, 16.6, 2], [8, 25.6, 3], [62, 25.6, 2], [70, 24, 2], [70, 16, 2], [58, 16, 2]] as Pt[]).map(([x, y, r]) => [x + cx, y, r])), 4.4, 1, -22, 3), box(54 + cx, 69 + cx, 15.6, 26, -26.6, -20.4, 1.2)).add('steel', pin(12 + cx, 21, 3, -25, -17.4, .6)).done(12 + cx, 21, -21);
+  const rs = flipSight(mats, T.x(470), RY, RY + 36, false), fs = flipSight(mats, T.x(962), RY, RY + 36, true); G.rearSight = rs.g; G.frontSight = fs.g; G.optic = holo(mats, -150, RY);
 
-  const rs = flipSight(mats, -212, 55, 91, false), fs = flipSight(mats, 52, 55, 91, true); G.rearSight = rs.g; G.frontSight = fs.g; G.optic = holo(mats, -142, 55);
+  // ── 聚合物槍身 ── 握把、扳機框、大護弓與斜向彈匣井為一體
+  const h1 = poly(T.p([[559, 477, 3], [566, 476, 3], [598, 490, 5], [632, 490, 2], [636, 497, 4], [615, 556, 18], [576, 603, 14], [558, 607, 10], [519, 594, 4], [516, 584, 4]]), true), h2 = poly(T.p([[578, 435, 3], [640, 435, 8], [653, 448, 4], [642, 481, 2], [600, 481, 5], [563, 465, 3]]), true);
+  let body = plate(holed(poly(T.p([[410, 385, 1], [410, 433, 2], [445, 435, 5], [463, 429, 12], [482, 428, 10], [493, 438, 10], [494, 453, 12], [470, 490, 30], [452, 535, 40], [441, 575, 4], [540, 616, 4], [574, 632, 3], [600, 638, 3], [710, 638, 2], [713, 630, 2], [794, 629, 3], [798, 622, 3], [848, 503, 5], [858, 496, 6], [882, 494, 2], [886, 480, 1], [1012, 480, 2], [1017, 468, 2], [1012, 414, 1], [1009, 385, 1]])), h1, h2), 31, 3.4, 0, 5, 2.2, 10);
+  const well = tilt(box(-22.4, 19.4, -60, 125, -11, 11, 1)), room = box(-126, px1 + 4, 0, 60, -12.6, 13, 1);
+  body = cut(body, well); body = cut(body, room, rod(-40, 120, 12.4, .1, 30)); body = cut(body, plate(poly(hole), 20, 0, 20), box(T.x(577), T.x(600), 5, 34, -4.6, 4.6, .3));
+  let panel = plate(poly(T.p([[614, 627, 2], [656, 512, 60], [678, 452, 30], [706, 428, 16], [918, 428, 4], [929, 416, 4], [1011, 416, 1], [1016, 467, 2], [928, 468, 4], [915, 475, 4], [882, 476, 3], [856, 493, 8], [844, 505, 5], [790, 627, 2]])), 36.6, 1.6, 0, 3, 1.2);
+  panel = cut(panel, well); panel = cut(panel, room, rod(-40, 120, 12.4, .1, 30)); panel = cut(panel, plate(poly(hole), 20, 0, 20));
+  const lean = (u: number, v: number, w: number, h: number, d: number, q: number) => move(rot(plate(slot(0, 0, w, h), d, .1, q * 18.4, 1), 'z', -.36), T.x(u), T.y(v), 0);
+  panel = cut(panel, ...[1, -1].flatMap(q => [lean(784, 538, 15, 64, 2.6, q), lean(655, 568, 8, 37, 5, q), plate(poly(T.p([[746, 628], [752, 617, 4], [762, 612, 6], [770, 613, 6], [778, 628]])), 5, .1, q * 18.4, 1)]));
+  const tri = [1, -1].flatMap(q => [plate(holed(poly(T.p([[681, 489, 1], [746, 489, 1], [706, 537, 1]])), poly(T.p([[686, 491, 1], [741, 491, 1], [706, 533, 1]]), true)), .8, .2, q * 18.4, 1), plate(poly(T.p([[694, 494], [702, 494], [712, 507], [718, 497], [711, 497], [711, 494], [727, 494], [713, 516]])), .8, .2, q * 18.4, 1)]);
+  const stip = [1, -1].map(q => plate(poly(T.p([[500, 452, 8], [547, 462, 6], [541, 492, 8], [508, 574, 5], [454, 563, 5], [464, 525, 40], [483, 487, 30]])), 3, 1.2, q * 15.6, 4, 1.2, 10));
+  const fr: Geo[] = []; for (let i = 0; i < 13; i++) fr.push(rot(box(-2.4, 1.6, -1.3, 1.3, -12.5, 12.5, .8), 'z', -.36).translate(T.x(547.5 - i * 2.75), T.y(488 + i * 7), 0) as Geo);
+  const rib: Geo[] = []; for (let i = 0; i < 21; i++) rib.push(rot(box(-5, 1.6, -1.1, 1.1, -14.5, 14.5, .7), 'z', -.36).translate(T.x(844 - i * 2.42), T.y(511 + i * 5.6), 0) as Geo); for (let i = 0; i < 5; i++) rib.push(rot(box(-1.1, 1.1, -4, 3, -14.5, 14.5, .7), 'z', -.2).translate(T.x(858 + i * 5.4), T.y(489 - i * .6), 0) as Geo);
+  const bigs: [number, number][] = [[904, 453], [984, 453], [593, 611], [696, 611]], small: [number, number][] = [[870, 462], [757, 509], [727, 592]], at = (l: [number, number][], r: number) => l.map(([u, v]): [number, number, number] => [T.x(u), T.y(v), r]);
+  G.body = part().add('polymer', body, panel, ...tri, plate(poly(T.p([[463, 577, 2], [466, 568, 3], [490, 578, 3], [488, 588, 2]])), 33, 1, 0, 2)).add('olive', ...stip, ...fr).add('rubber', ...rib, ...[1, -1].map(q => box(T.x(775), T.x(792), T.y(472), T.y(458), q > 0 ? 17 : -21, q > 0 ? 21 : -17, 1.2)))
+    .add('anodized', move(rot(rail(T.x(884), T.x(1012)), 'x', P), 0, T.y(498), 0), box(T.x(884), T.x(1010), T.y(486), T.y(474), -10, 10, .6)).add('steel', ...screws(at(bigs, 7), 18.6), ...screws(at(small, 5), 18.4)).add('bolt', ...screws(at(bigs, 3.4), 19.4), ...screws(at(small, 2.4), 19)).add('dark', ...screws(at(bigs, 1.7), 19.8), ...screws(at(small, 1.2), 19.4), ...[1, -1].map(q => move(rot(plate(slot(0, 0, 7.6, 36), .6, .1, q * 15.9, 1), 'z', -.36), T.x(655), T.y(568), 0))).done();
 
-  // ── 聚合物槍身 ── 握把、護弓與斜向彈匣井為一體
-  const hole1 = poly([[-222, -84, 9], [-192, -95.6, 8], [-167, -78, 12], [-147, -23.5, 4], [-176, -22.6, 4], [-196, -17.5, 4]], true), hole2 = poly([[-186, 15.6, 5], [-142, 15.6, 7], [-136.6, 8, 5], [-144.5, -15, 3], [-174, -14.4, 3], [-193, -8, 4], [-191, 4, 6]], true);
-  const outline = poly([[-247, 28, 3], [83, 28, 3], [84, -15.6, 3], [3, -16.4, 1], [2, -24.6, 3], [-9, -25, 6], [-19, -31, 9], [-50, -97, 3], [-44, -103, 3], [-46.4, -109, 3], [-172, -112.6, 4], [-236, -88, 3], [-239, -80, 2], [-253, -82.6, 5], [-262, -76, 5], [-260, -52, 16], [-247, -16, 18], [-236.6, 6, 10], [-240, 18, 4]]);
-  let body = plate(holed(outline, hole1, hole2), 31, 3, 0, 5, 4, 10); const well = tilt(box(-23.6, 19.6, -120, 60, -10.6, 10.6, 1));
-  body = cut(body, well); body = cut(body, box(-112, -1, 12, 40, -12.6, 13, 1)); body = cut(body, plate(poly([[-46, 13], [-46, 30], [-5, 30], [-5, 13]]), 20, 0, 20), box(-186, -168, 6, 40, -4.4, 4.4, .3));
-  body = cut(body, rod(-4, 120, 11.2, .1, 30));
-  let panel = plate(poly([[-160, -111, 3], [-133, -28, 6], [-122, 2, 24], [-100, 11.4, 14], [80, 11.4, 2], [80, -14, 3], [2, -14.4, 1], [0, -23, 3], [-10, -23.6, 6], [-21, -30, 9], [-52, -97, 3], [-58, -107, 3]]), 35.4, 1.4, 0, 3);
-  panel = cut(panel, well); panel = cut(panel, box(-112, -1, 12, 40, -12.6, 13, 1), rod(4, 120, 11.2, .1, 30));
-  panel = cut(panel, ...[1, -1].flatMap(q => [move(rot(plate(slot(0, 0, 13, 56), 3, .8, q * 18, 2), 'z', -.36), -52.6, -51, 0), move(rot(plate(slot(0, 0, 9, 40), 3, .8, q * 18, 2), 'z', -.36), -136, -78, 0)]));
-  const emblem = [1, -1].map(q => plate(holed(poly([[-118, -21, 2], [-78, -21, 2], [-97, -51, 2]]), poly([[-112.6, -23.6, 1], [-83.4, -23.6, 1], [-97, -46, 1]], true)), 1, .3, q * 17.9, 1));
-  const stip: Geo[] = []; for (const q of [1, -1]) stip.push(plate(poly([[-238, 0, 10], [-212, 0, 10], [-209, -8, 6], [-226, -70, 6], [-252, -74, 8], [-254, -58, 14]]), 2.4, 1, q * 15.6, 3));
-  const fr: Geo[] = []; for (let i = 0; i < 11; i++) fr.push(rot(box(-2, 1.4, -1.6, 1.6, -12, 12, .8), 'z', -.27).translate(-207.4 - i * 1.5, -20 - i * 5.4, 0) as Geo);
-  G.body = part().add('polymer', body, panel, ...emblem).add('rubber', ...stip, ...fr).add('anodized', move(rot(rail(4, 85), 'x', P), 0, -24.6, 0))
-    .add('steel', ...screws([[17, -2, 6], [66, -2, 6], [-109, -101, 6.4], [-173, -101, 6.4]], 18), ...screws([[-4, -8, 4], [-74, -36, 4], [-91, -88, 4]], 18), ...screws([[17, -2, 2.6], [66, -2, 2.6], [-109, -101, 2.6], [-173, -101, 2.6]], 18.8),
-      box(-62, -24, -5, 5, -20.4, -17, 1), ...[-52, -34].map(x => box(x - 4, x + 4, -7, 7, -22, -19, 1)), box(-60, -40, -12, -8, 17, 19, .8)).done();
-
-  G.trigger = part().add('steel', plate(poly([[-184, 24], [-184, 10, 4], [-183, -2, 4], [-190, -8, 2], [-187, -11, 2], [-171, -12, 1], [-171.6, -8, 3], [-175, 4, 6], [-173, 24]]), 7.4, 1.4, 0, 3)).done(-178, 24, 0);
-  G.selector = part().add('steel', pin(-199, 34, 5.4, -19, 19, .8, 26), ...[1, -1].map(q => plate(poly([[-203, 39, 4], [-195, 39, 4], [-194, 32, 4], [-214, 29.6, 2], [-216, 33.6, 2]]), 3, 1, q * 18.6, 3))).done(-199, 34, 0);
-
-  // ── 前握把 ──
-  const fg = loft([[33, -34, 60, -34, 12.4, 2.2], [33, -46, 60, -46, 12.6, 2.1], [31, -62, 62, -62, 14.6, 2.1], [30, -80, 63, -80, 15.4, 2.1], [30, -106, 63, -106, 15.4, 2.1], [32.6, -117, 60.4, -117, 13.4, 2.1]], 2, 6, 44);
-  G.foregrip = part().add('polymer', fg, ...[0, 1, 2, 3, 4].map(i => lathe([[-86 - i * 5.4 - 1.3, 16.2], [-86 - i * 5.4 - .8, 17], [-86 - i * 5.4 + .8, 17], [-86 - i * 5.4 + 1.3, 16.2]], 40).rotateZ(P / 2).translate(46.5, 0, 0) as Geo), plate(poly([[19.6, -19.4, 2], [19.6, -31, 4], [30, -36, 3], [62, -36, 3], [74, -33, 4], [74, -19.4, 2]]), 27, 2, 0, 3)).add('steel', pin(33, -25, 4.6, -16, 16, .8, 24)).done();
+  G.trigger = part().add('steel', plate(poly(T.p([[580, 425], [580, 438, 3], [591, 450, 14], [598, 468, 3], [606, 471, 1], [607, 468, 1], [600, 446, 10], [599, 425]])), 7.4, 1.4, 0, 3, 1)).done(T.x(590), T.y(425), 0);
+  const sx = T.x(553), sy = T.y(389);
+  G.selector = part().add('steel', pin(sx, sy, 6.2, -20, 20, 1, 28), ...[1, -1].map(q => plate(poly(T.p([[553, 378, 6], [565, 389, 6], [553, 400, 6], [530, 400, 2], [522, 395, 1], [541, 387, 6]])), 3, 1, q * 18.4, 3))).add('bolt', pin(sx, sy, 2.6, -20.6, 20.6, .4)).done(sx, sy, 0);
 
   // ── 彈匣 ── 沿斜向彈匣井
-  const mb = cut(box(-22.4, 17.6, -201, 8, -9.6, 9.6, 2.4), box(-20, 12, -6, 20, -6.8, 6.8, .6));
-  const rounds = new THREE.Group(); for (let i = 0; i < 2; i++) { const c = round45(mats); c.position.set(-20, 4 - i * 9.6, i ? -2.6 : 2.6); const h = new THREE.Group(); h.add(c); rounds.add(h); }
-  rounds.rotation.z = -TILT; rounds.position.set(-40, -20, 0);
-  G.magazine = part().add('polymer', tilt(mb), tilt(box(-24.4, 19.6, -205, -194, -11.8, 11.8, 2)), ...[1, -1].map(q => tilt(plate(slot(0, -186, 17, 8), 2, .6, q * 9.8, 2)))).add('steel', ...[...Array(5)].map((_, i) => tilt(pin(-6, -118 - i * 14, 1.6, -10, 10, .2, 14)))).done(); G.magazine.add(rounds);
+  const mb = cut(box(-21.4, 18.6, -123, 104, -9.8, 9.8, 2.6), box(-19, 12, 88, 120, -6.8, 6.8, .6));
+  const rounds = new THREE.Group(); for (let i = 0; i < 2; i++) { const c = round45(mats); c.position.set(-19, 98 - i * 9.6, i ? -2.6 : 2.6); const h = new THREE.Group(); h.add(c); rounds.add(h); }
+  rounds.rotation.z = -TILT; rounds.position.set(MX, MY, 0);
+  G.magazine = part().add('magazine', tilt(mb), tilt(box(-22.2, 19.4, -133, -121, -10.8, 10.8, 2)), ...[1, -1].map(q => tilt(plate(holed(slot(3, -108, 27, 14), new THREE.Path(slot(3, -108, 24, 11).getPoints(8).reverse())), 1.4, .4, q * 10, 1))), ...[...Array(18)].map((_, i) => tilt(box(12, 16.4, -88 + i * 4.6, -86 + i * 4.6, -10.5, 10.5, .5)))).add('dark', ...[1, -1].map(q => tilt(plate(slot(3, -108, 17, 4), .8, .2, q * 9.9, 1)))).done(); G.magazine.add(rounds);
 
-  // ── 摺疊槍托 ──
-  const st = plate(poly([[-249, 55, 2], [-262, 55, 6], [-284, 46, 10], [-300, 35, 10], [-394, 35, 10], [-404, 29, 6], [-411, 8, 4], [-446, 4, 3], [-449, -4, 4], [-448, -20, 4], [-428, -22, 6], [-424, -38, 14], [-437, -68, 8], [-447, -73, 3], [-447, -111, 3], [-428, -106, 5], [-419, -86, 6], [-393, -10, 8], [-383, 8, 12], [-368, 16, 8], [-249, 16, 1]]), 22, 4, 0, 5, 4, 10);
-  G.stock = part().add('polymer', st).add('rubber', plate(poly([[-492, 2, 5], [-472, 9, 8], [-457, 5, 4], [-456, -115, 6], [-474, -121, 8], [-490, -116, 6]]), 34, 5, 0, 5, 4, 12), ...[...Array(14)].map((_, i) => box(-493.4, -489, -110 + i * 8, -105.4 + i * 8, -12, 12, .8)))
-    .add('steel', ...[-6, -83].flatMap(y => [rod(-460, -430, 6, .8, 24).translate(0, y, 0), pin(-442, y, 7, -12.4, 12.4, 1), pin(-442, y, 2.6, -13.2, 13.2, .4)]), pin(-262, 31, 10, 9, 13.4, .8, 30), ...[...Array(6)].map((_, i) => box(-270, -254, 23.6 + i * 2.8, 25 + i * 2.8, 13, 14, .2))).done(HX, 30, HZ);
-  G.upper.add(part().add('anodized', box(-256, -246, 17, 49, 8, 24, 2), pin(HX, 0, .1, -.1, .1, .01)).add('steel', move(rot(rod(16, 50, 3, .5, 18), 'z', P / 2), HX, 0, HZ)).done());
+  // ── 伸縮槍托 ── 圓管上套 DS150 型托：上緣圓厚、下方三角骨架
+  const top = plate(poly(T.p([[389, 378, 2], [124, 378, 6], [128, 430, 2], [350, 430, 30], [391, 418, 2]])), 41, 10, 0, 8, 6, 12);
+  let low = plate(poly(T.p([[390, 412, 1], [393, 448, 4], [387, 468, 4], [330, 477, 3], [322, 456, 4], [246, 456, 6], [232, 470, 6], [222, 502, 10], [211, 545, 8], [209, 560, 4], [216, 571, 5], [212, 580, 4], [138, 582, 3], [122, 412, 1]])), 31, 4, 0, 5, 2.6, 10);
+  low = cut(low, plate(poly(T.p([[162, 451, 1], [162, 457, 1], [214, 455, 1], [214, 451, 1]])), 60, .1, 0, 1), plate(slot(T.x(158), T.y(531), 5, 38), 60, .1, 0, 1));
+  low = cut(low, ...[1, -1].flatMap(q => [plate(poly(T.p([[144, 432, 5], [218, 432, 7], [214, 448, 2], [144, 448, 3]])), 14, .1, q * 17, 1), plate(poly(T.p([[180, 486, 3], [178, 462, 4], [213, 460, 3], [202, 514, 3]])), 14, .1, q * 17, 1), plate(poly(T.p([[170, 502, 4], [177, 500, 3], [200, 524, 4], [195, 566, 4], [171, 566, 4]])), 14, .1, q * 17, 1), plate(poly(T.p([[336, 447, 2], [378, 452, 2], [372, 462, 2], [337, 463, 2]])), 6, .1, q * 17, 1)]));
+  const lever = plate(poly(T.p([[326, 449, 3], [280, 449, 10], [240, 463, 10], [232, 482, 4], [241, 496, 4], [325, 478, 2]])), 26, 4, 0, 4, 3, 8), saw = [...Array(7)].map((_, i) => rot(box(-2, 2, -1.6, 1.6, -13, 13, 1), 'z', .2).translate(T.x(247 + i * 9.6), T.y(495 - i * 2.1), 0) as Geo), steps = [...Array(9)].map((_, i) => rot(box(-2, 1.8, -1.6, 1.6, -13, 13, 1), 'z', -.24).translate(T.x(223 - i * 1.7), T.y(496 + i * 6.4), 0) as Geo);
+  G.stock = part().add('polymer', top, low, ...steps, ...[1, -1].map(q => plate(slot(T.x(237), T.y(417), 66, 1.2), 1.4, .4, q * 20, 2))).add('anodized', rod(T.x(180), T.x(412), 14.6, 1, 40).translate(0, T.y(404), 0), cut(rod(T.x(391), T.x(411), 16.4, 1.2, 44), box(T.x(403), T.x(405), -30, 30, -30, 30, .1)).translate(0, T.y(405), 0)).add('rubber', lever, ...saw,
+    plate(poly(T.p([[127, 378, 2], [142, 581, 2], [134, 583, 6], [124, 571, 6], [120, 540, 40], [108, 470, 60], [101, 405, 14], [109, 383, 9], [119, 379, 6]])), 38, 6, 0, 6, 4, 12), ...[...Array(16)].map((_, i) => { const v = 418 + i * 9.6; return box(T.x(100.4 + ((v - 400) / 170) ** 1.35 * 22), T.x(122), T.y(v + 3), T.y(v - 3), -14, 14, 1.2); }))
+    .add('dark', box(T.x(155), T.x(161), T.y(562), T.y(500), -4, 4, .3)).add('steel', ...[1, -1].map(q => cut(pin(T.x(154), T.y(476), 7, q > 0 ? 13 : -17.6, q > 0 ? 17.6 : -13, 1.2, 32), pin(T.x(154), T.y(476), 4.6, q > 0 ? 14.6 : -20, q > 0 ? 20 : -14.6, .1, 24)))).done();
 
-  const pose = newPose(), a = assemble(INFO, G, 125, [-25, 30, 20]);
+  const pose = newPose(); pose.optic = false; const a = assemble(INFO, G, 353, [-53, 24, 20]);
   const update = () => {
     a.place(pose.explode); const k = 1 - pose.explode, b = pose.bolt * k, c = pose.charge * k;
-    G.bolt.position.x -= Math.max(b, c) * 50;
-    G.charge.rotation.y = Math.min(1, c * 6) * P / 2; G.charge.position.x -= Math.max(0, c - .12) / .88 * 66;
-    G.trigger.rotation.z = -pose.trigger * .045; G.selector.rotation.z = -[0, .8, 1.6][Math.round(pose.mode)] || 0;
-    G.stock.rotation.y = pose.collapsed * P * k;
+    G.bolt.position.x -= Math.max(b, c) * 47;
+    G.charge.rotation.y = Math.min(1, c * 6) * P / 2; G.charge.position.x -= Math.max(0, c - .12) / .88 * 60;
+    G.trigger.rotation.z = -pose.trigger * .045; G.selector.rotation.z = (Math.round(pose.mode) - 1) * .8;
     G.optic.visible = pose.optic; fs.flip.rotation.z = pose.optic ? P / 2 : 0; rs.flip.rotation.z = pose.optic ? -P / 2 : 0;
-    G.magazine.position.y -= pose.mag * 235; G.magazine.position.x -= pose.mag * 235 * Math.tan(TILT); G.magazine.visible = pose.magVisible; rounds.children.forEach((q, i) => q.visible = i < pose.rounds);
+    G.magazine.position.y -= pose.mag * 250; G.magazine.position.x -= pose.mag * 250 * Math.tan(TILT); G.magazine.visible = pose.magVisible; rounds.children.forEach((q, i) => q.visible = i < pose.rounds);
   };
   update();
-  return { spec: VECTOR, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round45(mats, live), options: { optic: true, stock: true },
-    show: { scale: 1.3, center: [-180, -50], round: [0, -170] }, view: { eye: p => p.optic ? -.31 : -.30, hip: [.085, .07, .05], flip: .5 } };
+  return { spec: VECTOR, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round45(mats, live), options: { optic: true },
+    show: { scale: 1.05, center: [-60, -60], round: [120, -170] }, view: { eye: p => p.optic ? -.33 : -.315, hip: [.085, .07, .05], flip: .5 } };
 }

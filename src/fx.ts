@@ -28,7 +28,7 @@ export const MUZZLE: Record<string, Muzzle> = {
   akm: { size: .270, petals: 0, lift: [.05, .16], jets: [{ axis: F, len: .34, wide: .09 }, { axis: [.55, .75, .30], len: .24, wide: .08 }], sparks: 20, smoke: .8 },
   deagle: { size: .280, petals: 0, lift: [0, .06], jets: [{ axis: F, len: .42, wide: .10 }], sparks: 24, smoke: 1 },
   rem870: { size: .350, petals: 0, jets: [{ axis: F, len: .70, wide: .15 }], sparks: 44, smoke: 1.5 },
-  scarl: { size: .215, petals: 4, jets: [{ axis: F, len: .30, wide: .07 }], sparks: 12, smoke: .6 },
+  scarl: { size: .235, petals: 4, jets: [{ axis: F, len: .30, wide: .07 }], sparks: 12, smoke: .6 },
   aug: { size: .190, petals: 3, jets: [{ axis: F, len: .26, wide: .06 }], sparks: 10, smoke: .5 },
   groza: { size: .310, petals: 0, jets: [{ axis: F, len: .44, wide: .11 }], sparks: 26, smoke: .9 },
   vector: { size: .175, petals: 0, jets: [{ axis: F, len: .22, wide: .06 }], sparks: 9, smoke: .5 },

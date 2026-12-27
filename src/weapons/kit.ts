@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { WeaponSpec } from '../data/weapons';
-import { lathe, merge, poly, shade, type Geo, type Pt } from '../render/geo';
+import { lathe, merge, poly, shade, type Geo, type Pt, type Sec } from '../render/geo';
 import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
@@ -92,3 +92,8 @@ export function mark(lines: string[], w: number, h: number, x: number, y: number
 /** 對稱截面：只寫右半邊 (z, y)，由下往上 */
 export const sym = (h: Pt[]) => poly([...h, ...[...h].reverse().map(([z, y, r]): Pt => [-z, y, r])]);
 export const holed = (s: THREE.Shape, ...h: THREE.Path[]) => { s.holes.push(...h); return s; };
+/** 把側面圖上的座標換成槍身座標：圖上 (px, py) 對應 (X, 0)，每單位 k mm；槍口朝左的圖 k 為負 */
+export const tracer = (px: number, py: number, X: number, k: number) => {
+  const x = (u: number) => X + (u - px) * k, y = (v: number) => (py - v) * Math.abs(k);
+  return { x, y, p: (l: Pt[]): Pt[] => l.map(([u, v, r]) => [x(u), y(v), r]), s: (l: Sec[]): Sec[] => l.map(([a, b, c, d, ...w]) => [x(a), y(b), x(c), y(d), ...w] as Sec) };
+};
