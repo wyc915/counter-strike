@@ -1,3 +1,4 @@
+import type { WeaponSpec } from './weapons';
 export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'brute' | 'tyrant';
 export type Part = 'head' | 'torso' | 'limb' | 'heart';
 export interface MonsterSpec { id: MonsterId; name: string; intro: string; hp: number; speed: number; damage: number; reach: number; /** 攻擊動作秒數 */ attack: number; cooldown: number; radius: number; height: number; /** 護甲部位 */ armor?: Part[]; tier: '一般' | '菁英' | 'Boss'; weak: string }
@@ -12,6 +13,11 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
 export function damage(energy: number, part: Part, m: MonsterSpec) {
   let d = .9 * Math.pow(energy, .55) * { head: 4, torso: 1, limb: .6, heart: 3 }[part]; if (m.id === 'tyrant' && part === 'head') d *= .5; if (m.armor?.includes(part)) d *= Math.min(1, energy / 2500); return d;
+}
+/** 槍枝強度：單發傷害與每秒傷害並重，供選單由弱到強排序 */
+export function gunPower(S: WeaponSpec) {
+  const shot = damage(.5 * (S.pellets?.mass ?? S.bulletMass) * S.muzzleVelocity ** 2, 'torso', MONSTERS.walker) * (S.pellets?.n ?? 1);
+  return shot * Math.sqrt(shot * S.rpm / 60);
 }
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'hell';
 export const DIFFICULTY: Record<Difficulty, { name: string; note: string; hp: number; dmg: number; count: number; speed: number; elite: number; special: number }> = {

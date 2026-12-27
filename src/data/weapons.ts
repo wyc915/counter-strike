@@ -1,4 +1,7 @@
 export type FireMode = 'safe' | 'semi' | 'auto';
+/** 槍種，順序即選單由左到右 */
+export const GUN_KINDS = ['手槍', '衝鋒槍', '霰彈槍', '突擊步槍', '狙擊步槍', '機槍'] as const;
+export type GunKind = typeof GUN_KINDS[number];
 /** 決定後座力的物理量 */
 export interface RecoilInput {
   bulletMass: number;          // kg，霰彈為全部彈丸加彈杯
@@ -11,7 +14,7 @@ export interface RecoilInput {
   lift: number;                // 上揚倍率（估計）：直托步槍為 1，後座線越高於抵肩點或握點越大
 }
 export interface WeaponSpec extends RecoilInput {
-  id: string; name: string; caliber: string; intro: string;
+  id: string; name: string; kind: GunKind; caliber: string; intro: string;
   cyclic: string;              // 真實射速或動作方式，顯示用
   magSize: number; rpm: number; modes: FireMode[];
   bcG7: number;                // lb/in²
@@ -38,7 +41,7 @@ export interface WeaponSpec extends RecoilInput {
 /** M855 由 14.5 吋槍管射出約 2887 ft/s（880 m/s）；重量為含 30 發的公開值，不含瞄準鏡。
  * 三把槍的資料來源與核對結果見設計文件；散布、換彈時間與 lift 皆為遊戲用估計值。 */
 export const M4A1: WeaponSpec = {
-  id: 'm4a1', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，由菁英怪掉落', cyclic: '700–970 發/分',
+  id: 'm4a1', kind: '突擊步槍', name: 'M4A1', caliber: '5.56×45 mm M855', intro: '美軍制式卡賓槍，由菁英怪掉落', cyclic: '700–970 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 880, bulletMass: 0.00402, powderMass: 0.0017, bcG7: 0.151,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: true,
@@ -49,7 +52,7 @@ export const M4A1: WeaponSpec = {
 
 /** 9 mm 124 gr FMJ。BC 以公開的 G1 0.15 在 375→335 m/s 區間擬合。初速取自 114 mm 槍管常見值；半自動的 rpm 只是槍機能跟上的上限。 */
 export const GLOCK17: WeaponSpec = {
-  id: 'glock17', name: 'Glock 17', caliber: '9×19 mm FMJ', intro: '每位玩家的初始手槍', cyclic: '半自動',
+  id: 'glock17', kind: '手槍', name: 'Glock 17', caliber: '9×19 mm FMJ', intro: '每位玩家的初始手槍', cyclic: '半自動',
   magSize: 17, rpm: 600, modes: ['semi'],
   muzzleVelocity: 375, bulletMass: .008, powderMass: .0004, bcG7: .11,
   gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true,
@@ -60,7 +63,7 @@ export const GLOCK17: WeaponSpec = {
 /** 7.62×39 M43（57-N-231）。槍托低於槍管軸線，上揚比直托的 M4A1 明顯；打空後槍機不會掛機。
  * 重量：含空彈匣約 3.1 kg，加 30 發（每發 16.3 g）約 3.6 kg。 */
 export const AKM: WeaponSpec = {
-  id: 'akm', name: 'AKM', caliber: '7.62×39 mm M43', intro: '蘇聯制式突擊步槍，由菁英怪掉落', cyclic: '約 600 發/分',
+  id: 'akm', kind: '突擊步槍', name: 'AKM', caliber: '7.62×39 mm M43', intro: '蘇聯制式突擊步槍，由菁英怪掉落', cyclic: '約 600 發/分',
   magSize: 30, rpm: 600, modes: ['semi', 'auto'],
   muzzleVelocity: 715, bulletMass: .0079, powderMass: .0016, bcG7: .14,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1.35, holdOpen: false,
@@ -70,7 +73,7 @@ export const AKM: WeaponSpec = {
 };
 /** 重量：不含彈匣 2.93 kg，加空彈匣 0.17 kg 與 30 發（每發約 12 g）。打空後不掛機。 */
 export const MP5A3: WeaponSpec = {
-  id: 'mp5a3', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，由菁英怪掉落', cyclic: '約 800 發/分',
+  id: 'mp5a3', kind: '衝鋒槍', name: 'MP5A3', caliber: '9×19 mm FMJ', intro: '德製衝鋒槍，由菁英怪掉落', cyclic: '約 800 發/分',
   magSize: 30, rpm: 800, modes: ['semi', 'auto'],
   muzzleVelocity: 400, bulletMass: .008, powderMass: .0004, bcG7: .11,
   gasFactor: 1.5, brake: 0, stocked: true, lift: 1, holdOpen: false, boltFirst: true, boom: .65,
@@ -80,7 +83,7 @@ export const MP5A3: WeaponSpec = {
 };
 /** .50 AE 300 gr。重量：含空彈匣 1.99 kg，加 7 發約 2.21 kg。有效射程沒有可靠來源，為遊戲用值。 */
 export const DEAGLE: WeaponSpec = {
-  id: 'deagle', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，由菁英怪掉落', cyclic: '半自動',
+  id: 'deagle', kind: '手槍', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，由菁英怪掉落', cyclic: '半自動',
   magSize: 7, rpm: 300, modes: ['semi'], muzzleVelocity: 450, bulletMass: .01944, powderMass: .002, bcG7: .07,
   gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true, boom: .95,
   effectiveRange: 50, weight: 2.21, casing: 33, length: [273, 273], barrel: 152,
@@ -88,7 +91,7 @@ export const DEAGLE: WeaponSpec = {
 };
 /** 12 號 00 鹿彈，9 顆、1325 ft/s。bulletMass 為彈丸加彈杯；重量為空槍 3.4 kg 加 6 發。BC 為球形彈丸的估計。 */
 export const REM870: WeaponSpec = {
-  id: 'rem870', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，由菁英怪掉落', cyclic: '泵動',
+  id: 'rem870', kind: '霰彈槍', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，由菁英怪掉落', cyclic: '泵動',
   magSize: 6, rpm: 75, modes: ['semi'], muzzleVelocity: 404, bulletMass: .0345, powderMass: .0022, bcG7: .028,
   gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
   pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
@@ -97,7 +100,7 @@ export const REM870: WeaponSpec = {
 };
 /** 200 發彈箱，開膛待擊，只有全自動。滿彈重 10 kg 為公開值。 */
 export const M249: WeaponSpec = {
-  id: 'm249', name: 'M249', caliber: '5.56×45 mm M855', intro: '彈鏈供彈輕機槍，由 Boss 掉落', cyclic: '約 850 發/分',
+  id: 'm249', kind: '機槍', name: 'M249', caliber: '5.56×45 mm M855', intro: '彈鏈供彈輕機槍，由 Boss 掉落', cyclic: '約 850 發/分',
   magSize: 200, rpm: 850, modes: ['auto'], muzzleVelocity: 915, bulletMass: .00402, powderMass: .0017, bcG7: .151,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1, holdOpen: false, openBolt: true, reserve: 400,
   effectiveRange: 800, weight: 10, casing: 45, length: [1035, 1035], barrel: 465,
@@ -105,7 +108,7 @@ export const M249: WeaponSpec = {
 };
 /** .50 BMG。Barrett 稱制退器約減少 70% 後座；槍重 14.8 kg 加滿彈匣約 16 kg。 */
 export const M82A1: WeaponSpec = {
-  id: 'm82a1', name: 'M82A1', caliber: '.50 BMG（12.7×99 mm）', intro: '反器材狙擊步槍，由 Boss 掉落', cyclic: '半自動',
+  id: 'm82a1', kind: '狙擊步槍', name: 'M82A1', caliber: '.50 BMG（12.7×99 mm）', intro: '反器材狙擊步槍，由 Boss 掉落', cyclic: '半自動',
   magSize: 10, rpm: 100, modes: ['semi'], muzzleVelocity: 853, bulletMass: .0428, powderMass: .015, bcG7: .34,
   gasFactor: 1.75, brake: .7, stocked: true, lift: 1, holdOpen: true, boom: 1.7, scope: 10, reserve: 30,
   effectiveRange: 1800, weight: 16, casing: 99, length: [1448, 1448], barrel: 737,
@@ -113,7 +116,7 @@ export const M82A1: WeaponSpec = {
 };
 /** 短行程活塞。M80 由 413 mm 槍管射出；空槍 3.63 kg 加前握把與 20 發彈匣。brake 為兩室制退器與重槍機的估計。民用 17S 只能單發，遊戲中保留軍用型的全自動。 */
 export const SCARL: WeaponSpec = {
-  id: 'scarl', name: 'SCAR 17S', caliber: '7.62×51 mm M80', intro: 'FN 戰鬥步槍，單發威力大、射速適中，由菁英怪掉落', cyclic: '550–650 發/分',
+  id: 'scarl', kind: '突擊步槍', name: 'SCAR 17S', caliber: '7.62×51 mm M80', intro: 'FN 戰鬥步槍，單發威力大、射速適中，由菁英怪掉落', cyclic: '550–650 發/分',
   magSize: 20, rpm: 600, modes: ['semi', 'auto'], muzzleVelocity: 800, bulletMass: .0095, powderMass: .003, bcG7: .2,
   gasFactor: 1.75, brake: .4, stocked: true, lift: 1, holdOpen: true,
   effectiveRange: 600, weight: 4.5, casing: 51, length: [954, 980], barrel: 413, boom: 1.1,
@@ -121,7 +124,7 @@ export const SCARL: WeaponSpec = {
 };
 /** 無托步槍，407 mm 槍管。空槍 3.6 kg 加滿彈匣；導軌上為機械瞄具。原廠以扳機深淺切換單發與連發，遊戲中改用快慢機鍵。 */
 export const AUG: WeaponSpec = {
-  id: 'aug', name: 'AUG A3', caliber: '5.56×45 mm M855', intro: '奧地利無托步槍，全槍短、上揚小，由菁英怪掉落', cyclic: '680–750 發/分',
+  id: 'aug', kind: '突擊步槍', name: 'AUG A3', caliber: '5.56×45 mm M855', intro: '奧地利無托步槍，全槍短、上揚小，由菁英怪掉落', cyclic: '680–750 發/分',
   magSize: 30, rpm: 715, modes: ['semi', 'auto'], muzzleVelocity: 900, bulletMass: .00402, powderMass: .0017, bcG7: .151,
   gasFactor: 1.75, brake: .05, stocked: true, lift: .9, holdOpen: true, boltFirst: true, clearMag: true,
   effectiveRange: 500, weight: 4.1, casing: 45, length: [690, 690], barrel: 407,
@@ -129,7 +132,7 @@ export const AUG: WeaponSpec = {
 };
 /** OTs-14-4A：以 AKS-74U 機匣改成的無托步槍，使用 AKM 彈匣。240 mm 短槍管初速低、火焰大；打空後不掛機。 */
 export const GROZA: WeaponSpec = {
-  id: 'groza', name: 'OTs-14 Groza', caliber: '7.62×39 mm M43', intro: '俄製短無托步槍，近距離火力強，由菁英怪掉落', cyclic: '約 700 發/分',
+  id: 'groza', kind: '突擊步槍', name: 'OTs-14 Groza', caliber: '7.62×39 mm M43', intro: '俄製短無托步槍，近距離火力強，由菁英怪掉落', cyclic: '約 700 發/分',
   magSize: 30, rpm: 700, modes: ['semi', 'auto'], muzzleVelocity: 640, bulletMass: .0079, powderMass: .0016, bcG7: .14,
   gasFactor: 1.75, brake: .1, stocked: true, lift: 1.05, holdOpen: false, boom: 1.1,
   effectiveRange: 300, weight: 3.6, casing: 39, length: [610, 610], barrel: 240,
@@ -137,7 +140,7 @@ export const GROZA: WeaponSpec = {
 };
 /** Super V 機構把槍機往下導，減少上揚；lift 與 brake 為估計。CRB 長槍管型，空槍約 3.6 kg 加 30 發彈匣；民用 CRB 只能單發，遊戲中保留 SMG 型的全自動。 */
 export const VECTOR: WeaponSpec = {
-  id: 'vector', name: 'KRISS Vector', caliber: '.45 ACP 230 gr', intro: '射速極高的衝鋒槍，上揚很小，由菁英怪掉落', cyclic: '約 1200 發/分',
+  id: 'vector', kind: '衝鋒槍', name: 'KRISS Vector', caliber: '.45 ACP 230 gr', intro: '射速極高的衝鋒槍，上揚很小，由菁英怪掉落', cyclic: '約 1200 發/分',
   magSize: 30, rpm: 1150, modes: ['semi', 'auto'], muzzleVelocity: 290, bulletMass: .0149, powderMass: .00036, bcG7: .098,
   gasFactor: 1.5, brake: .3, stocked: true, lift: .45, holdOpen: true, boom: .7,
   effectiveRange: 100, weight: 4.3, casing: 23, length: [825, 825], barrel: 406,
@@ -145,7 +148,7 @@ export const VECTOR: WeaponSpec = {
 };
 /** s.S. 重尖彈 12.8 g。空槍才能用五發橋夾，其餘逐發壓入。 */
 export const KAR98K: WeaponSpec = {
-  id: 'kar98k', name: 'Karabiner 98k', caliber: '7.92×57 mm s.S.', intro: '毛瑟旋轉後拉式步槍，機械照門，由菁英怪掉落', cyclic: '手動槍機',
+  id: 'kar98k', kind: '狙擊步槍', name: 'Karabiner 98k', caliber: '7.92×57 mm s.S.', intro: '毛瑟旋轉後拉式步槍，機械照門，由菁英怪掉落', cyclic: '手動槍機',
   magSize: 5, rpm: 48, modes: ['semi'], muzzleVelocity: 760, bulletMass: .0128, powderMass: .003, bcG7: .295,
   gasFactor: 1.75, brake: 0, stocked: true, lift: 1.25, holdOpen: false, boom: 1.2,
   boltAction: 1.05, clipReload: true, shellReload: { start: .75, each: .62, end: .6 }, reserve: 40,
@@ -154,7 +157,7 @@ export const KAR98K: WeaponSpec = {
 };
 /** .338 Lapua Magnum 250 gr。空槍 6.5 kg 加瞄準鏡與滿彈匣；brake 為制退器估計。 */
 export const AWM: WeaponSpec = {
-  id: 'awm', name: 'AWM', caliber: '.338 Lapua Magnum', intro: '旋轉後拉式狙擊步槍，單發威力大，由 Boss 掉落', cyclic: '手動槍機',
+  id: 'awm', kind: '狙擊步槍', name: 'AWM', caliber: '.338 Lapua Magnum', intro: '旋轉後拉式狙擊步槍，單發威力大，由 Boss 掉落', cyclic: '手動槍機',
   magSize: 5, rpm: 44, modes: ['semi'], muzzleVelocity: 936, bulletMass: .0162, powderMass: .0061, bcG7: .322,
   gasFactor: 1.75, brake: .5, stocked: true, lift: 1, holdOpen: false, boom: 1.45, scope: 8, reserve: 25,
   boltAction: 1.2, effectiveRange: 1500, weight: 7.6, casing: 69, length: [1195, 1195], barrel: 686,
@@ -162,7 +165,7 @@ export const AWM: WeaponSpec = {
 };
 /** 槍管短後座、滾柱閉鎖。空槍含腳架約 11.5 kg，加 120 發彈鏈與彈鼓約 15 kg（真實彈鼓裝 50 發，容量為遊戲設定）。 */
 export const MG3: WeaponSpec = {
-  id: 'mg3', name: 'MG3', caliber: '7.62×51 mm NATO', intro: '射速最高的通用機槍，由 Boss 掉落', cyclic: '約 1200 發/分',
+  id: 'mg3', kind: '機槍', name: 'MG3', caliber: '7.62×51 mm NATO', intro: '射速最高的通用機槍，由 Boss 掉落', cyclic: '約 1200 發/分',
   magSize: 120, rpm: 1200, modes: ['auto'], muzzleVelocity: 820, bulletMass: .0095, powderMass: .003, bcG7: .2,
   gasFactor: 1.75, brake: .2, stocked: true, lift: 1, holdOpen: false, openBolt: true, boom: 1.15, reserve: 240,
   effectiveRange: 1000, weight: 15, casing: 51, length: [1225, 1225], barrel: 565,

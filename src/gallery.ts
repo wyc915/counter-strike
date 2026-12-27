@@ -4,8 +4,8 @@ import { animate, STRIDE } from './actors/rig';
 import type { Armory } from './armory';
 import { sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
-import { MONSTERS, type MonsterId } from './data/monsters';
-import type { FireMode, WeaponSpec } from './data/weapons';
+import { gunPower, MONSTERS, type MonsterId } from './data/monsters';
+import { GUN_KINDS, type FireMode, type WeaponSpec } from './data/weapons';
 import { Range } from './range';
 import { studioEnv } from './render/materials';
 import { store } from './store';
@@ -81,8 +81,11 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', p.name); $('labels').append(s); return { id: pid, s }; });
   }
-  const LIST = [...ARSENAL.map(a => ({ id: a.spec.id, name: a.spec.name, gun: true })), ...Object.values(MONSTERS).map(m => ({ id: m.id as string, name: m.name, gun: false }))];
-  const fill = (guns: boolean) => { $('guns').replaceChildren(...LIST.filter(q => q.gun === guns).map(({ id, name }) => { const l = document.createElement('label'), i = document.createElement('input'), s = el('span', name); i.type = 'radio'; i.name = 'gun'; i.value = id; i.id = `gun-${id}`; i.onchange = () => { unlock(); sfx.click(); if (guns) select(id); else selectBeast(id as MonsterId); }; l.append(i, s); return l; })); };
+  const option = (id: string, name: string, pick: () => void) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'radio'; i.name = 'gun'; i.value = id; i.id = `gun-${id}`; i.onchange = () => { unlock(); sfx.click(); pick(); }; l.append(i, el('span', name)); return l; };
+  /** 槍枝依種類分直行，行內由弱到強；怪物排成一列 */
+  const fill = (guns: boolean) => { $('guns').classList.toggle('kinds', guns); $('guns').replaceChildren(...(guns
+    ? GUN_KINDS.map(k => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', k); c.append(el('b', k), ...ARSENAL.map(a => a.spec).filter(S => S.kind === k).sort((a, b) => gunPower(a) - gunPower(b)).map(S => option(S.id, S.name, () => select(S.id)))); return c; })
+    : Object.values(MONSTERS).map(m => option(m.id, m.name, () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
   $('do-walk').onclick = () => { act = -1; if (beast) beast.m.dead = -1; }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; beast.m.style = beast.m.style ? 0 : 1; sfx.growl(beast.type, 0, 0); } }; $('do-die').onclick = () => { act = -1; if (beast) beast.m.dead = 0; };
@@ -110,7 +113,14 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   $('enter').onclick = () => { hold(false); stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('pause').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); lock(); };
     $('back').onclick = () => { document.exitPointerLock?.(); range.exit(); modes.forEach(m => m.checked = m.value === range.mode); showMode(); seat(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
-  function size(w: number, h: number) { cam.aspect = w / h; const wide = w > 820; cam.fov = wide ? 24 : 34; if (wide) cam.setViewOffset(w, h, w > 1000 ? 150 : 90, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); range.resize(w / h); }
+  let W = 1, H = 1;
+  /** 槍枝選單較高：把畫面中心移到選單上方的空間，並在空間不足時拉遠 */
+  function fit() {
+    const wide = W > 820; cam.aspect = W / H; cam.fov = wide ? 24 : 34; let up = 0;
+    if (wide && $('guns').classList.contains('kinds') && !$('show').hidden) { const top = $('guns').getBoundingClientRect().top, room = Math.max(160, top - 104); up = Math.max(0, H / 2 - (100 + top) / 2); cam.fov = Math.min(40, 24 * Math.max(1, .54 * H / room)); }
+    if (wide) cam.setViewOffset(W, H, W > 1000 ? 150 : 90, up, W, H); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+  }
+  function size(w: number, h: number) { W = w; H = h; fit(); range.resize(w / h); }
 
   const v = new THREE.Vector3(), box = new THREE.Box3(), damp = THREE.MathUtils.damp, c = THREE.MathUtils.smoothstep;
   function frame(dt: number) {
