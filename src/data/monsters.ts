@@ -7,7 +7,7 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   runner: { id: 'runner', name: '奔跑者', intro: '發現目標後全速衝刺，血量低', hp: 70, speed: 5.4, damage: 11, reach: 1.3, attack: .7, cooldown: .35, radius: .34, height: 1.90, tier: '一般', weak: '頭部', credit: 'shedmon（CC BY 4.0，經修改）' },
   crawler: { id: 'crawler', name: '爬行者', intro: '貼地爬行，容易在車輛旁漏看', hp: 60, speed: 1.3, damage: 12, reach: 1.35, attack: .9, cooldown: .5, radius: .4, height: .75, tier: '一般', weak: '頭部', credit: 'LasquetiSpice（CC BY 4.0，經修改）' },
   spitter: { id: 'spitter', name: '噴吐者', intro: '從遠處吐出酸液，落地後會持續腐蝕', hp: 170, speed: 1.15, damage: 18, reach: 1.4, attack: 1.4, cooldown: 2.6, radius: .42, height: 1.78, tier: '一般', weak: '頭部', credit: 'LxNazarov（CC BY 4.0，經修改）' },
-  brute: { id: 'brute', name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 520, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.05, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲', credit: 'Luka25876（CC BY 4.0，經修改）' },
+  brute: { id: 'brute', name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 520, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.2, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲', credit: 'ItsKrish7（CC BY 4.0，經修改）' },
   tyrant: { id: 'tyrant', name: '暴君', intro: '守在逃生點附近，會蓄力衝撞', hp: 4200, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: 'KIFIR（CC BY-NC 4.0，經修改）' },
 };
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */

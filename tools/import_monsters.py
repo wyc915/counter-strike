@@ -75,7 +75,10 @@ def mirror(j):
 # 沒有骨架的模型：由正側面格線圖量得的關節（公尺；原點為外框中心、腳底）
 JOINTS = {
     'walker2': mirror(dict(hips=[0, .93, -.06], spine1=[0, 1.04, -.07], spine2=[0, 1.17, -.08], chest=[0, 1.29, -.09], neck=[0, 1.47, -.07], head=[0, 1.56, -.04], clavL=[.04, 1.42, -.08], armL=[.19, 1.385, -.09], foreL=[.41, 1.355, -.05], handL=[.575, 1.34, .05], knuL=[.65, 1.33, .11], finL=[.715, 1.275, .17], thighL=[.10, .88, -.07], shinL=[.135, .49, -.055], footL=[.15, .10, -.10], toeL=[.16, .03, .02], eyeL=[.037, 1.622, .055])),
-    'brute': mirror(dict(hips=[0, 1.13, .0], spine1=[0, 1.24, .01], spine2=[0, 1.38, .0], chest=[0, 1.52, -.02], neck=[0, 1.73, -.02], head=[0, 1.83, .02], clavL=[.06, 1.66, -.03], armL=[.26, 1.62, -.06], foreL=[.48, 1.42, -.06], handL=[.70, 1.27, .04], knuL=[.755, 1.19, .08], finL=[.78, 1.09, .11], thighL=[.12, 1.06, .02], shinL=[.17, .60, .0], footL=[.20, .11, -.06], toeL=[.225, .03, .07], eyeL=[.035, 1.915, .115])),
+    # 原稿為邁步姿勢，量測後由 POSE 扳回直立
+    'brute': dict(hips=[0, 1.15, .0], spine1=[0, 1.32, .07], spine2=[0, 1.50, .15], chest=[0, 1.66, .24], neck=[-.03, 1.84, .42], head=[-.06, 1.89, .55], eyeL=[-.02, 1.90, .70],
+        clavL=[.10, 1.84, .30], armL=[.37, 1.79, .28], foreL=[.60, 1.47, .37], handL=[.58, 1.12, .60], knuL=[.56, 1.01, .64], finL=[.54, .84, .66], clavR=[-.12, 1.82, .30], armR=[-.38, 1.77, .27], foreR=[-.59, 1.44, .25], handR=[-.61, .97, .38], knuR=[-.59, .80, .42], finR=[-.52, .38, .45],
+        thighL=[.15, 1.13, .02], shinL=[.20, .77, .49], footL=[.22, .15, .37], toeL=[.22, .04, .58], thighR=[-.15, 1.13, -.03], shinR=[-.22, .56, -.05], footR=[-.17, .24, -.62], toeR=[-.20, .05, -.50]),
     'tyrant': mirror(dict(hips=[0, 1.20, .04], spine1=[0, 1.33, .03], spine2=[0, 1.50, .01], chest=[0, 1.70, .0], neck=[0, 1.98, .12], head=[0, 2.05, .22], clavL=[.10, 1.96, -.02], armL=[.42, 1.84, .02], foreL=[.76, 1.52, .12], handL=[.94, 1.31, .18], knuL=[1.03, 1.16, .24], finL=[1.13, .94, .34], thighL=[.16, 1.12, .06], shinL=[.16, .68, .11], footL=[.16, .15, .03], toeL=[.20, .05, .26], eyeL=[.06, 2.10, .42])),
 }
 def complete(j, H):
@@ -91,6 +94,51 @@ def complete(j, H):
     h = j['head']; j.setdefault('jaw', h + [0, .02, .02]); j.setdefault('eyeL', h + [.032, .07, .09]); j.setdefault('eyeR', j['eyeL'] * [-1, 1, 1]); R = A3([j[b] for b in BONES]); T = []
     for i, b in enumerate(BONES): c = PARENTS.index(i) if i in PARENTS else -1; T.append(R[c] if c >= 0 and not re.match('head|hand', b) else A3([0, H, h[2]]) if b == 'head' else R[ID['f31' + b[-1]]] if b[:4] == 'hand' else R[PARENTS[i]] + (R[i] - R[PARENTS[i]]) * 1.8)
     return R, A3(T)
+# 扳直：各骨頭在中立姿勢的朝向，沒列出的跟隨父骨頭；None 表示維持原本的世界朝向
+POSE = {'brute': dict(hips=None, armL=[.62, -.95, .0], foreL=[.28, -1, .22], handL='=foreL', armR=[-.62, -.95, .0], foreR=[-.22, -1, .20], handR='=foreR', thighL=[.13, -1, .09], shinL=[.05, -1, -.07], footL=None, thighR=[-.13, -1, .09], shinR=[-.05, -1, -.07], footR=[-.02, -.11, .21], toeR=None, toeL=None)}
+def align(a, b): a, b = unit(A3(a, float)), unit(A3(b, float)); v = np.cross(a, b); X = A3([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + X + X @ X / (1 + a @ b)
+def straighten(P, ids, W, R, T, pose):
+    nxt = {'arm': 'fore', 'fore': 'hand', 'thigh': 'shin', 'shin': 'foot', 'foot': 'toe'}; Q, R1, T1 = {}, R.copy(), T.copy()
+    for i, b in enumerate(BONES):
+        p = PARENTS[i]; v = pose.get(b, 0); q = Q[p] if p >= 0 else np.eye(3)
+        Q[i] = q if v == 0 else np.eye(3) if v is None else Q[ID[v[1:]]] if isinstance(v, str) else align(R[ID[nxt[b[:-1]] + b[-1]]] - R[i], v); R1[i] = R1[p] + q @ (R[i] - R[p]) if p >= 0 else R[i]; T1[i] = R1[i] + Q[i] @ (T[i] - R[i])
+    w = W / W.sum(1, keepdims=True); N = np.zeros_like(P)
+    for k, i in enumerate(ids): N += w[:, k:k + 1] * ((P - R[i]) @ Q[i].T + R1[i])
+    return N, R1, T1
+# 硬殼護具：沿骨軸包覆的弧形板，半徑取體表外緣後抹平，有厚度與導角。(名稱, 骨頭, 起點, 終點, 角度範圍°（0 為正面、正值朝角色左側）, 軸向範圍, 厚度, 間隙, 圓角)
+PLATES = {'brute': [
+    ('胸板', 'chest', 'spine1', 'chest', (-56, 34), (.62, 1.30), .018, .006, .30), ('背板', 'chest', 'spine1', 'chest', (128, 232), (.55, 1.30), .018, .004, .30),
+    ('腹甲', 'spine1', 'spine1', 'chest', (-46, 46), (-.10, .58), .014, .008, .3), ('腹側右', 'spine1', 'spine1', 'chest', (-104, -54), (-.02, .42), .012, .008, .3), ('腹側左', 'spine1', 'spine1', 'chest', (54, 104), (-.02, .42), .012, .008, .3),
+    ('腰帶', 'hips', 'hips', 'spine1', (0, 360), (.60, .92), .012, .006, 0), ('胸帶', 'chest', 'spine1', 'chest', (0, 360), (.80, .92), .007, .004, 0),
+    ('右肩甲上', 'armR', 'armR', 'foreR', (-215, 35), (-.28, .20), .020, .022, .45), ('右肩甲中', 'armR', 'armR', 'foreR', (-205, 25), (.08, .44), .018, .014, .3), ('右肩甲下', 'armR', 'armR', 'foreR', (-195, 15), (.34, .68), .016, .008, .3),
+    ('右臂甲', 'foreR', 'foreR', 'handR', (-190, 20), (.10, .86), .018, .010, .25), ('右臂帶上', 'foreR', 'foreR', 'handR', (0, 360), (.20, .29), .007, .004, 0), ('右臂帶下', 'foreR', 'foreR', 'handR', (0, 360), (.64, .73), .007, .004, 0),
+    ('左臂甲', 'foreL', 'foreL', 'handL', (-20, 190), (.14, .88), .018, .010, .25), ('左臂帶', 'foreL', 'foreL', 'handL', (0, 360), (.44, .55), .007, .004, 0),
+    ('左腿甲', 'thighL', 'thighL', 'shinL', (-40, 88), (.32, .84), .020, .012, .25), ('左腿帶', 'thighL', 'thighL', 'shinL', (0, 360), (.52, .62), .007, .004, 0), ('右腿甲', 'thighR', 'thighR', 'shinR', (-88, 40), (.32, .84), .020, .012, .25), ('右腿帶', 'thighR', 'thighR', 'shinR', (0, 360), (.52, .62), .007, .004, 0),
+    ('左脛甲', 'shinL', 'shinL', 'footL', (-68, 68), (.02, .86), .020, .012, .25), ('左脛帶', 'shinL', 'shinL', 'footL', (0, 360), (.40, .49), .007, .004, 0), ('右脛甲', 'shinR', 'shinR', 'footR', (-68, 68), (.02, .86), .020, .012, .25), ('右脛帶', 'shinR', 'shinR', 'footR', (0, 360), (.40, .49), .007, .004, 0)]}
+def plates(who, P, b, w, R, H):
+    from scipy.ndimage import gaussian_filter, maximum_filter, distance_transform_edt
+    out = []; main = b[np.arange(len(P)), w.argmax(1)]; CX, CY = 6, 4
+    grp = lambda n: ['spine1', 'spine2', 'chest', 'hips', 'neck', 'clavL', 'clavR'] if n in ('hips', 'spine1', 'spine2', 'chest') else [n] + (['clav' + n[-1]] if n[:3] == 'arm' else ['twist' + n[-1]] if n[:4] == 'fore' else [])
+    for k, (name, bone, a, c, ang, rng, th, gap, rd) in enumerate(PLATES[who]):
+        A, B = R[ID[a]], R[ID[c]]; d = B - A; L = np.linalg.norm(d); d = d / L; f = unit(A3([0, 0, 1.]) - d * d[2]); up = d if d[1] > 0 else -d; s = np.cross(up, f); full = ang[1] - ang[0] >= 360; NX, NT = (28, 3) if full else (22, 12); cut = 78 if bone in ('chest', 'spine2', 'spine1', 'hips') else 85
+        X = P[np.isin(main, [ID[g] for g in grp(bone)])] - A; t = X @ d / L; x, z = X @ s, X @ f; th_ = np.degrees(np.arctan2(x, z)) % 360; rad = np.hypot(x, z); nA = 72; nB = 40; t0, t1 = rng[0] - .12, rng[1] + .12
+        g = np.full((nB, nA), np.nan); it, ia = ((t - t0) / (t1 - t0) * nB).astype(int), (th_ / 360 * nA).astype(int) % nA; ok = (it >= 0) & (it < nB); key = it[ok] * nA + ia[ok]; o = np.argsort(key); u, i0 = np.unique(key[o], return_index=True)
+        for q, v in zip(u, np.split(rad[ok][o], i0[1:])): g[q // nA, q % nA] = np.percentile(v, cut)
+        g = np.concatenate([g] * 3, 1); m = np.isnan(g); i = distance_transform_edt(m, return_distances=False, return_indices=True); g = g[i[0], i[1]]; big = 1 if full else 2; lim = np.percentile(g, 75) * 1.12; g = np.minimum(g, lim); g = gaussian_filter(maximum_filter(g, (3 * big, 2 * big + 1)), (3.2 * big / 1.3, 2.6 * big)) + (.0 if full else .004)
+        def rr(aa, tt): y = np.clip((tt - t0) / (t1 - t0) * nB - .5, 0, nB - 1.001); xx = (aa / 360 * nA) % nA + nA - .5; j, q = y.astype(int), xx.astype(int); fy, fx = y - j, xx - q; return (g[j, q] * (1 - fx) + g[j, q + 1] * fx) * (1 - fy) + (g[j + 1, q] * (1 - fx) + g[j + 1, q + 1] * fx) * fy
+        sp = lambda n, e: np.r_[-1, np.linspace(-1 + e, 1 - e, n - 1), 1]; U, V = np.meshgrid(np.linspace(-1, 1, NX + 1) if full else sp(NX, .035), np.linspace(-1, 1, NT + 1) if full else sp(NT, .05)); UU = U * (1 if full else np.sqrt(np.clip(1 - rd * np.abs(V) ** 5, 0, 1))); VV = V * (1 if full else np.sqrt(np.clip(1 - rd * np.abs(U) ** 5, 0, 1)))
+        aa = (ang[0] + ang[1]) / 2 + UU * (ang[1] - ang[0]) / 2; tt = (rng[0] + rng[1]) / 2 + VV * (rng[1] - rng[0]) / 2; base = rr(aa, tt) + gap; edge = np.minimum((1 - np.abs(U)) / .035 if not full else 9, (1 - np.abs(V)) / .05 if not full else (1 - np.abs(V)) * NT / 2); lift = th * (.55 + .45 * np.clip(edge, 0, 1)) if not full else th * np.clip(edge / 1., 0, 1)
+        # 撞擊凹陷
+        dent = 0 if full else sum(.012 * np.exp(-((U - np.sin(k * 7.1 + q * 2.3) * .7) ** 2 * 14 + (V - np.cos(k * 3.7 + q * 4.1) * .7) ** 2 * 9)) for q in range(3))
+        def pt(r): ar = np.radians(aa); return A + (tt * L)[..., None] * d + (np.sin(ar) * r)[..., None] * s + (np.cos(ar) * r)[..., None] * f
+        So, Si = pt(base + lift - dent), pt(base - .004 - dent); n0 = (NX + 1) * (NT + 1); G = np.arange(n0).reshape(NT + 1, NX + 1); q = np.stack([G[:-1, :-1], G[:-1, 1:], G[1:, 1:], G[:-1, :-1], G[1:, 1:], G[1:, :-1]], -1).reshape(-1, 3)
+        nn = np.cross(So.reshape(-1, 3)[q[0, 1]] - So.reshape(-1, 3)[q[0, 0]], So.reshape(-1, 3)[q[0, 2]] - So.reshape(-1, 3)[q[0, 0]]); ctr = A + d * L * tt[0, 0]; q = q if nn @ (So[0, 0] - ctr) > 0 else q[:, ::-1]
+        cx, cy = k % CX, k // CX; loc = lambda e: np.stack([(cx + .06 + e + (U + 1) / 2 * (.88 - 2 * e)) / CX, (cy + .06 + e + (V + 1) / 2 * (.88 - 2 * e)) / CY], -1).reshape(-1, 2); ring = np.concatenate([G[0], G[1:, -1], G[-1, -2::-1], G[-2:0:-1, 0]]); r2 = np.roll(ring, -1); side = np.concatenate([np.c_[ring, r2, r2 + n0], np.c_[ring, r2 + n0, ring + n0]])
+        PP = np.concatenate([So.reshape(-1, 3), Si.reshape(-1, 3)]); FF = [q]; mid = PP[side[0]].mean(0); sn = np.cross(PP[side[0, 1]] - PP[side[0, 0]], PP[side[0, 2]] - PP[side[0, 0]]); FF.append(side if sn @ (mid - PP[:n0].mean(0)) > 0 else side[:, ::-1]); FF = np.concatenate(FF); FF = FF[(np.linalg.norm(np.cross(PP[FF[:, 1]] - PP[FF[:, 0]], PP[FF[:, 2]] - PP[FF[:, 0]]), axis=1) > 1e-9)]
+        out.append((PP, vnormals(PP, FF), np.concatenate([loc(0), loc(-.03)]), FF, np.tile(A3([ID[bone], 0, 0, 0], np.uint8), (len(PP), 1)), np.tile(A3([255, 0, 0, 0], np.uint8), (len(PP), 1))))
+    n = 0; r = [[] for _ in range(6)]
+    for o in out: [r[i].append(o[i] + (n if i == 3 else 0)) for i in range(6)]; n += len(o[0])
+    return [np.concatenate(x) for x in r]
 def autoweight(P, F, R, T, H, girth):
     """每個頂點先歸給最近的骨頭（以粗細換算距離），再沿表面擴散成平滑權重"""
     first, w = weld(P); w = w.ravel(); Q = P[first]; G = w[F]; G = G[(G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2])]; seg = []
@@ -164,7 +212,7 @@ WHO = {
     'walker2': dict(src='terrifying_undead_zombie__realistic_zombie.glb', H=1.76, tris=15000, rebake=True, girth=dict(chest=1.1, spine2=1.15)),
     'runner': dict(src='manthing.glb', H=1.9, map=basehuman, tris=16000),
     'crawler': dict(src='animated_injured_zombie_crawling_loop.glb', H=1.66, map=mixamo, tris=0, alpha=True),
-    'brute': dict(src='buffed_mutant.glb', H=2.05, tris=15000, atlas={'male_zbrush': (0, 0, 1, 1), 'Material.001': (0, 0, .004, .004)}, girth=dict(arm=1.4, fore=1.3, thigh=1.35, shin=1.3, chest=1.4, spine2=1.2, neck=1.4, clav=1.2), wear=[('cloth', 'tyrant', 'cloth', 1.0, .010), ('shoes', 'brute', 'shoes', 1.0, .008)], shell=True),
+    'brute': dict(src='bloodthirsty_zombie_monster.glb', H=2.2, tall=2.2, tris=17000, rebake=True, girth=dict(arm=1.5, fore=1.4, hand=1.3, thigh=1.5, shin=1.3, foot=1.4, toe=1.3, chest=1.5, spine2=1.35, spine1=1.2, hips=1.3, clav=1.5)),
     'tyrant': dict(src='zombie_bind_hunter.glb', H=2.4, tris=0, girth=dict(hips=1.4, spine1=1.5, spine2=1.6, chest=1.9, neck=1.2, head=1.3, clav=1.6, arm=1.9, fore=1.8, hand=1.8, thigh=1.2, shin=1.4, foot=1.6, toe=1.6)),
 }
 def build(who, folder):
@@ -173,7 +221,7 @@ def build(who, folder):
         if 'mesh' not in q: continue
         sk = g.j['skins'][q['skin']] if 'skin' in q else None
         for p in g.j['meshes'][q['mesh']]['primitives']:
-            a = p['attributes']; P = g.acc(a['POSITION']).astype(float); N = g.acc(a['NORMAL']).astype(float); U = g.acc(a['TEXCOORD_0']).astype(float); F = g.acc(p['indices']).reshape(-1, 3).astype(int); mn = g.j['materials'][p['material']]['name']
+            a = p['attributes']; P = g.acc(a['POSITION']).astype(float); N = g.acc(a['NORMAL']).astype(float); U = g.acc(a['TEXCOORD_0']).astype(float); F = g.acc(p['indices']).reshape(-1, 3).astype(int); mt = g.j['materials'][p['material']]; mn = mt['name']; tr = mt.get('pbrMetallicRoughness', {}).get('baseColorTexture', {}).get('extensions', {}).get('KHR_texture_transform', {}); U = U * tr.get('scale', [1, 1]) + tr.get('offset', [0, 0])
             if sk: # 綁定姿勢：以根骨架的世界朝向還原直立方向
                 ib = g.acc(sk['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); J = [np.linalg.inv(m) for m in ib]; hips = next(k for k, x in enumerate(sk['joints']) if C['map'](g.j['nodes'][x]['name']) == 'hips'); bw, bi = g.acc(a['WEIGHTS_0']).astype(float), g.acc(a['JOINTS_0']).astype(int); M = np.eye(4); names = []
                 for x in sk['joints']:
@@ -197,7 +245,7 @@ def build(who, folder):
         for s, q in (('L', 1), ('R', -1)): h = joints['hand' + s]; d = unit(h - joints['fore' + s]); t = ((P - h) @ d) * (np.linalg.norm(P - h, axis=1) < .3) * (P[:, 0] * q > 0); L = t.max(); joints['knu' + s] = h + d * L * .5; joints['fin' + s] = h + d * L
     R, T = complete(joints, H)
     M = {n: g.material(i) for n, i in mats.items()}
-    if C.get('rebake'): P, N, U, F, tex = rebake(P, F, U, M['Material'], C['tris']); W = None
+    if C.get('rebake'): P, N, U, F, tex = rebake(P, F, U, next(iter(M.values())), C['tris']); W = None
     else:
         if C.get('atlas') and len(C['atlas']) > 2:
             S = 2048; tex = [Image.new('RGB', (S, S)), Image.new('RGB', (S, S), (128, 128, 255)), Image.new('L', (S, S), 160)]
@@ -208,14 +256,14 @@ def build(who, folder):
             q = subprocess.run(['node', ROOT + '/tools/simplify.mjs'], input=struct.pack('<3I', len(P), F.size, C['tris'] * 3) + P.astype(np.float32).tobytes() + np.c_[N, U * 4].astype(np.float32).tobytes() + F.astype(np.uint32).tobytes(), capture_output=True, check=True); print(' ', q.stderr.decode().strip()); F = np.frombuffer(q.stdout, np.uint32).reshape(-1, 3).astype(int); F, (P, N, U, W) = compact(F, P, N, U, W)
     if W is None or not W.any(): ids, W = autoweight(P, F, R, T, H, C.get('girth', {}))
     else: ids = np.arange(len(BONES))
+    if who in POSE: # 扳直後重新貼地並縮到指定身高
+        ln = lambda X: np.stack([np.linalg.norm(X[F[:, i]] - X[F[:, i - 1]], axis=1) for i in range(3)], 1); L0 = ln(P); P, R, T = straighten(P, ids, W, R, T, POSE[who]); L1 = ln(P); bad = ((L1 > .05) & (L1 > L0 * 2.2)).any(1); print('  刪除拉長的面', bad.sum()); F = F[~bad];
+        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components # 清除與身體脫離的碎片
+        q = np.unique((P / .0008).round().astype(int), axis=0, return_inverse=True)[1].ravel(); lab = connected_components(coo_matrix((np.ones(len(F) * 2), (q[F[:, [0, 1]]].ravel(), q[F[:, [1, 2]]].ravel())), shape=(q.max() + 1,) * 2))[1][q]; cnt = np.bincount(lab[F[:, 0]], minlength=lab.max() + 1); print('  塊', np.sort(cnt)[::-1][:14].tolist()); F = F[cnt[lab[F[:, 0]]] > cnt.max() * .02]
+        lo, hi = P.min(0), P.max(0); k = C['tall'] / (hi[1] - lo[1]); c = A3([0, lo[1], R[0][2] + .02]); P, R, T = (P - c) * k, (R - c) * k, (T - c) * k; N = vnormals(P, F); H = C['tall']; print('  關節', {x: R[ID[x]].round(3).tolist() for x in ('head', 'eyeL', 'neck', 'chest', 'spine1', 'hips', 'thighL', 'shinL', 'footL', 'footR', 'handL', 'handR')})
     b, w = pack(ids, W); parts = {'skin': (P, N, U * [1, -1] + [0, 1], F, b, w)}
     for slot, kind, s, rad, gap in C.get('wear', []): parts[slot] = garment(kind, s, R, T, H, (P, vnormals(P, F)), rad, gap)
-    if any(x[0] == 'shoes' for x in C.get('wear', [])): # 鞋內的腳不需要畫，也避免穿出鞋面
-        feet = np.isin(b[:, 0], [ID[k + e] for k in ('foot', 'toe') for e in 'LR']) & (P[:, 1] < R[ID['footL']][1]); parts['skin'] = (P, N, parts['skin'][2], F[~feet[F].any(1)], b, w)
-    if C.get('shell'): # 護甲底：抹平肌理後略微外推
-        first, wd = weld(P); wd = wd.ravel(); L, ar = laplace(P[first], wd[F]); S = splu((diags(ar) + L * .0022).tocsc()).solve(P[first] * ar[:, None]); n = vnormals(S, wd[F], np.arange(len(S))); tree = cKDTree(P); BN = vnormals(P, F)
-        for _ in range(3): d, i = tree.query(S, 8); h = ((P[i] - S[:, None]) * n[:, None]).sum(2) * (d < .05); S = S + np.clip(h.max(1), 0, .05)[:, None] * n; x = L @ S; S = S - .15 * x / L.diagonal()[:, None]
-        parts['shell'] = (S[wd], vnormals(S[wd], F, wd), U * [1, -1] + [0, 1], F, b, w)
+    if who in PLATES: parts['plates'] = plates(who, P, b, w, R, H)
     if C.get('alpha'): # 透明處填入鄰近顏色，避免邊緣出現黑點
         from scipy.ndimage import distance_transform_edt; x = np.asarray(tex[0]).copy(); i = distance_transform_edt(x[..., 3] < 200, return_distances=False, return_indices=True); x[..., :3] = x[i[0], i[1], :3]; tex[0] = Image.fromarray(x)
     chunks, at, out = [], 0, dict(height=H, rest=R.tolist(), tip=T.tolist(), parts={})

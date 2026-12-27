@@ -109,7 +109,7 @@ function die(r: Rig, m: Motion, blend: number) {
   r.rot('neck', pit * (back ? .93 : 1) + (1 - fall) * .4, (sd - .5) * fall); r.rot('head', pit * (back ? .95 : 1.0) + (1 - fall) * .5 * (back ? 1 : .4), (sd - .5) * 2.0 * fall, (sd - .5) * fall); r.bend('jaw', .3);
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1, kn = (s === 'L' ? sd : 1 - sd), hip = r.at(`thigh${s}`).clone(), rest = A.rest[boneId(`foot${s}`)], leg = A.rest[boneId(`thigh${s}`)].y - rest.y;
     const st = V(rest.x, rest.y, rest.z), dn = V(hip.x + q * (.12 + kn * .2), thick * .8, hip.z - d * leg * lerp(.93, .68, kn)); st.lerp(dn, fall); r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, st, V(q * .5, back ? 1 : -.1, back ? .4 : 1 - fall)); r.rot(`foot${s}`, back ? -.9 * fall : 1.2 * fall, q * .5 * fall);
-    const sh = r.at(`arm${s}`).clone(), L = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), h0 = V(sh.x + q * L * .3, sh.y - L * .8, sh.z + L * .3), h1 = V(sh.x + q * L * lerp(.55, .9, kn), .05 * A.height / 1.75, sh.z + d * L * lerp(-.55, .5, kn)); h0.y += bump(t / .7) * L * .5; h0.lerp(h1, fall); h0.y = Math.max(h0.y, .05); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, h0, V(q, .3, -d * .3)); r.curl(s, .5); }
+    const sh = r.at(`arm${s}`).clone(), L = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), h0 = V(sh.x + q * L * .3, sh.y - L * .8, sh.z + L * .3), h1 = V(sh.x + q * L * lerp(.55, .9, kn), .05 * A.height / 1.75, sh.z + d * L * lerp(-.55, .5, kn)); h0.y += bump(t / .7) * L * .5; h0.lerp(h1, fall); h0.y = Math.max(h0.y, .05); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, h0, V(q, .3, -d * .3)); if (m.gait === 'stomp') r.rot(`hand${s}`, pit * .98, 0, q * .3 * fall); r.curl(s, .5); }
   r.apply(blend);
 }
 void X; void Z;

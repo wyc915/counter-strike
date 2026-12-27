@@ -38,10 +38,6 @@ const HAZMAT: Model = { jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.
    vec3 gl=mix(vec3(.016,.020,.016),vec3(.046,.044,.028),n2)*(.8+2.2*sm(.25,.9,D)); gl=mix(gl,vec3(.045,.052,.010),sm(.50,.62,fbm(P*vec3(40.,14.,40.)))*sm(.05,-.05,m.y)*.8); gl=mix(gl,vec3(.05,.005,.004),sm(.56,.70,fbm(P*31.+8.)+(n3-.5)*.2)*.85); col=mix(col,gl,vis); rough=mix(rough,.42+.3*sm(.4,.7,n2),vis); height=mix(height,D*.0006,vis);` };
 const NONE = { kind: 'soldier', pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: '' } as const;
 const look = (seed: number, model: Model, o: Partial<Look> = {}): Look => ({ ...NONE, wounds: [], seed, model, ...o });
-const ARMOR_SHAPE: Look['armor'] = (p, t, A) => { const w = A.at('spine1').y, n = A.at('neck').y, knee = A.at('shinL').y, hip = A.at('thighL').y, x = Math.abs(p.x), arm = A.at('armL').x, leg = Math.abs(x - THREE.MathUtils.lerp(A.at('shinL').x, A.at('thighL').x, (p.y - knee) / (hip - knee)));
-      if (p.y > w - .02 && x < arm * .93) return Math.min(p.y - w + .01, n - .075 - p.y + Math.max(0, x - .06) * .9, arm * .93 - x);
-      if (p.y > w) { const out = p.y - THREE.MathUtils.lerp(A.at('armL').y, A.at('handL').y, t); return t < .36 ? Math.min((t - .03) * .7, (.32 - t) * .7, out + .035) : Math.min((t - .56) * .7, (.92 - t) * .7, out + .03); }
-      const f = p.z - A.at('shinL').z; return p.y > knee + .13 ? Math.min(p.y - knee - .15, hip - .10 - p.y, .075 - leg, f + .02) : p.y > knee - .065 ? Math.min(knee + .10 - p.y, p.y - knee + .055, .075 - leg, f + .01) : Math.min(knee - .085 - p.y, p.y - .16, .065 - leg, f + .02); };
 /** 感染者 A：Aiden Studios；褲子為另外加上 */
 const ROTTEN: Model = { jaw: [0, 1.545, .02], mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
   skin: `col=mix(vec3(L),col,.86)*vec3(.80,.77,.70)*(.34+.24*n1); col=mix(col,col*vec3(.72,.62,.60),sm(.45,.68,n2)*.6); rough=clamp(rough*.6+.34,.5,.9);
@@ -60,11 +56,9 @@ const CRAWL: Model = { jaw: [0, 1.50, -.01], mouth: [0, 1.475, .075], eye: [.032
    vec3 vest=vec3(.17,.16,.14)*(.55+.7*n2); col=mix(col,vest,chest); nm=normalize(mix(nm,vec3(0.,0.,1.),chest*.85)); height=mix(height,(n2-.5)*.003,chest); rough=mix(rough,.9,chest);
    col=mix(col,vec3(.050,.040,.028)*(.6+.8*n3),sm(.42,.74,n1*.62+n2*.42)*.66*(1.-face*.8)); float bl=sm(.55,.65,fbm(P*vec3(11.,7.,11.)+seed)+chest*.03)*(1.-face*.8); col=mix(col,mix(vec3(.055,.007,.005),vec3(.015,.003,.003),n2),bl*.8);
    float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,vec3(.42,.38,.28),sm(.013,.009,de)*.55);` };
-/** 裝甲巨漢：Luka25876；壓低紅色，改為屍斑膚色與暗色血痂 */
-const MUTANT: Model = { jaw: [0, 1.86, .02], mouth: [0, 1.83, .135], eye: [.035, 1.915, .12], thick: 1.35,
-  skin: `ph=pow(textureLod(photoT,T,2.2).rgb,vec3(2.2)); L=dot(ph,vec3(.33)); D=clamp((L-dot(lo,vec3(.33)))*4.,-1.,1.); nm=textureLod(nrmT,T,1.6).xyz*2.-1.; height=D*.0008+(vn(P*800.)-.5)*.00016;
-   float red=sm(.30,.80,(ph.r-ph.g)/(ph.r+.01)), l2=dot(ph,vec3(.45,.4,.15)); vec3 fl=mix(vec3(.105,.085,.070),vec3(.25,.215,.175),sm(.02,.45,ph.r))*(.55+.7*n1), sc=mix(vec3(.022,.006,.005),vec3(.105,.030,.022),sm(.05,.6,ph.r))*(.6+.7*n2);
-   col=mix(fl,sc,red*sm(.34,.60,n1*.65+n2*.4+red*.12)); col*=1.+D*.35; float vr=sm(.87,.95,ridge(P*15.+n1*1.5)); col=mix(col,vec3(.05,.040,.055),vr*.5); height+=vr*.0008; rough=.60+.22*n2; col=mix(col,vec3(.045,.036,.026),sm(.45,.72,fbm(P*9.+3.))*.5);` };
+/** 裝甲巨漢：ItsKrish7；護具與頭盔為另外加上 */
+const BERSERK: Model = { jaw: [0, 1.80, .4], mouth: [0, 1.7, .6], eye: [.035, 1.85, .6], thick: 1.25, hunch: .35, plates: true,
+  skin: `col=mix(vec3(L),col,1.05)*vec3(.80,.76,.72)*(.62+.40*n1); rough=.62+.2*n2; height=D*.0022+(n3-.5)*.0009; float wet=sm(.04,.14,(ph.r-ph.g)/(ph.r+.03)*step(.02,ph.r))*sm(.45,.62,n2); rough=mix(rough,.36,wet*.7); float vr=sm(.88,.95,ridge(P*16.+n1*1.5)); col=mix(col,vec3(.05,.035,.05),vr*.35); height+=vr*.0007;` };
 /** 暴君：KIFIR（CC BY-NC 4.0） */
 const HUNTER: Model = { jaw: [0, 2.0, .28], mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
   skin: `col=mix(vec3(L),col,.92)*vec3(.74,.70,.68)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
@@ -77,9 +71,7 @@ function core(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
 export const LOOKS: Record<string, Look> = {
   walker: look(1.3, ROTTEN, { blood: .7, wear: { tex: 'jean', nrm: 'jean_n', sat: .15, lum: .24, tear: .3, end: .17 } }),
   walker2: look(4.7, OFFICE), runner: look(8.2, SKULL), crawler: look(12.4, CRAWL), spitter: look(21.9, HAZMAT),
-  brute: look(33.1, MUTANT, { blood: .8, wear: { tex: 'jean', nrm: 'jean_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 1, color: 0x20252d, tear: .2, end: .075 },
-    // 背心、肩甲、前臂護板、大腿板、護膝與護脛；回傳離板緣的距離
-    armor: ARMOR_SHAPE, attach: A => { const h = riotHelmet(A); h.scale.setScalar(1.06); return [['head', h]]; } }),
+  brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x262b2f, false); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
   tyrant: look(45.7, HUNTER, { attach: core }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */

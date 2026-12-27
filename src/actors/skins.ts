@@ -104,18 +104,26 @@ function dress(r: THREE.WebGLRenderer, L: Look, A: Anatomy, mouth: THREE.Vector3
     tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
   return { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
 }
-/** 外推的模壓護甲：邊緣收回貼身，形成厚度 */
-function plate(r: THREE.WebGLRenderer, L: Look, A: Anatomy, waist: number, geo: THREE.BufferGeometry, name: string, size: number): Mesh {
-  const armT = arms(A), P = geo.attributes.position as THREE.BufferAttribute, N = geo.attributes.normal, p = V(0, 0, 0), n = V(0, 0, 0), H = new Float32Array(P.count), I = geo.index!, keep: number[] = [];
-  for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); H[i] = L.armor!(p, armT(p), A); } for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.some(q => H[q] > 0)) keep.push(...t); }
-  const Q = P.clone(); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).addScaledVector(n.fromBufferAttribute(N, i).normalize(), .004 + .020 * ss(H[i], .001, .013) + .006 * ss(H[i], .02, .08)); Q.setXYZ(i, p.x, p.y, p.z); } geo.setAttribute('position', Q); geo.setIndex(keep); geo.deleteAttribute('normal'); geo.computeVertexNormals();
-  return { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
-}
+/** 硬殼護具：板子各佔圖集一格，格內座標用來畫邊緣磨損、鉚釘與織帶 */
+const PLATE = `vec2 cg=vec2(6.,4.), lc=(fract(T*cg)-.06)/.88, id=floor(T*cg); float k=id.x+id.y*6., inner=step(min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)),-.008), e=min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)); bool strap=k==5.||k==6.||k==11.||k==12.||k==14.||k==16.||k==18.||k==20.||k==22.;
+ float n1=fbm(P*9.+seed+k),n2=fbm(P*34.+k),n3=fbm(P*120.); 
+ if(strap){ float wv=sin((lc.x*260.+lc.y*8.))*.5+.5; col=vec3(.040,.038,.032)*(.55+.6*n2)*(.75+.35*wv); rough=.92; height=wv*.0004-sm(.10,.06,abs(e-.14))*.0008; nm=vec3(0.,0.,1.); }
+ else {
+  col=mix(vec3(.030,.036,.043),vec3(.050,.054,.056),n1)*(.7+.6*n2); rough=.50+.25*n1; height=(n3-.5)*.0004+(n1-.5)*.0012; nm=vec3(0.,0.,1.);
+  float rib=sm(.030,.018,abs(lc.y-.5+.5*0.)-.0)*step(.5,mod(k,2.)); height-=rib*.0020; col*=1.-rib*.4;
+  float lip=sm(.075,.055,e)*sm(.045,.060,e); height-=lip*.0016; col*=1.-lip*.45;
+  vec2 rv=abs(lc-.5)-vec2(.40,.36); float rd=length(rv*vec2(1.6,1.)); float bolt=sm(.030,.024,rd); height+=bolt*.0026; col=mix(col,vec3(.13,.125,.115)*(.5+n2),bolt); col*=1.-sm(.046,.034,rd)*sm(.026,.034,rd)*.7;
+  float wear=sm(.52,.64,n2*.55+n1*.35+sm(.05,.0,e)*.34); col=mix(col,vec3(.24,.235,.22)*(.55+.6*n3),wear*.8); rough=mix(rough,.36,wear);
+  float scr=sm(.86,.93,ridge(vec3(P.x*17.+P.y*31.,P.y*11.,P.z*23.)))*sm(.44,.6,fbm(P*8.+2.+k)); col=mix(col,vec3(.27,.26,.245),scr*.75); height-=scr*.0010; rough=mix(rough,.4,scr);
+  float rust=sm(.52,.70,fbm(P*15.+7.+k))*(.45+.55*sm(.12,.0,e)); col=mix(col,mix(vec3(.085,.030,.012),vec3(.16,.070,.028),n2),rust*.62); rough=mix(rough,.9,rust*.7);
+  if(k==0.){ vec2 q=lc-vec2(.36,.70); float band=step(abs(q.y),.045)*step(abs(q.x),.26); float ch=step(.30,fract(q.x*13.))*band*step(.42,n2+.12*n1); col=mix(col,vec3(.36,.35,.31),ch*.75); }
+ }
+ float bl=sm(.55,.65,fbm(P*vec3(12.,5.,12.)+seed*2.+k)+.05*blood); col=mix(col,mix(vec3(.060,.006,.005),vec3(.016,.003,.002),n2),bl*.88); rough=mix(rough,.36,bl*sm(.5,.6,n2)); col=mix(col,vec3(.060,.048,.032),sm(.42,.74,fbm(P*7.+seed))*.5); col*=.58*(1.-inner*.7); rough=min(1.,rough+.10);`;
 export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = ''): Built {
   if (L.model) {
-    const B = buildModel(r, L, L.model, size, name), k = .8, waist = B.A.at('spine1').y + .05;
-    if (L.wear) B.cloth = dress(r, L, B.A, B.mouth, waist, garment(name, L.wear.shoe ? ['cloth', 'shoes'] : ['cloth'], (n, x, y) => n === 'shoes' ? [k + .004 + x * (.992 - k), .004 + y * (.992 - k)] : [x * k, y * k]), name, size);
-    if (L.armor) B.armor = plate(r, L, B.A, waist, geometry(name, 'shell'), name, size);
+    const B = buildModel(r, L, L.model, size, name);
+    if (L.wear) B.cloth = dress(r, L, B.A, B.mouth, B.A.at('spine1').y + .05, garment(name, 'cloth', .8), name, size);
+    if (L.model.plates) { const geo = geometry(name, 'plates'); B.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, PLATE, { seed: { value: L.seed }, blood: { value: L.blood } }, size * 2), { metalness: .35 }) }; }
     if (L.attach) B.attach = L.attach(B.A, surface(B.skin.geo)); return B;
   }
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
