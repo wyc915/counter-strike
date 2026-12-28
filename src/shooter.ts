@@ -179,6 +179,7 @@ export abstract class Shooter {
     this.heat = Math.max(0, this.heat - dt * .16); if (this.heat > .22 && this.boltT > .10 && (this.wispT -= dt) <= 0) { this.wispT = .07; this.haze.add(at.position, this.fume(), .035, new THREE.Vector3(rnd2(.05), .32, rnd2(.05)), .20 * this.heat, .9, 2.8); }
     this.embers.update(dt, this.cam.position); this.haze.update(dt); this.sparks.update(dt, this.cam.position, this.casingFloor); this.dust.update(dt); this.brass(dt);
     const n = Math.max(1, Math.ceil(dt / .002)); this.bullets = this.bullets.filter(b => { for (let i = 0; i < n; i++) { const p0 = b.p.clone(); step(b.p, b.v, b.bc, dt / n); b.t += dt / n; if (this.collide(b, p0) || b.t > 5) return false; } return true; });
+    $('cross').style.opacity = String(1 - smooth(this.ads, .1, .5)); $('cross').style.setProperty('--g', `${14 + this.kick.heat * 12 + mv * 5}px`);
   }
   /** 左右手此刻的位置 */
   private hands(A: ReturnType<typeof act> | null, r: Reload | null, rt: number): [HandAt, HandAt] {
