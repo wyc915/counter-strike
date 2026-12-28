@@ -69,7 +69,7 @@ export abstract class Shooter {
     addEventListener('keydown', e => { if (!this.active) return; this.keys.add(e.code); if (!this.locked || e.repeat || !this.armed) return;
       if (e.code === 'KeyR') this.on(this.weapon.startReload()); if (e.code === 'KeyB') this.on(this.weapon.cycleMode()); if (e.code === 'KeyT' && this.gun.options.optic) this.gun.pose.optic = !this.gun.pose.optic; });
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.weapon?.trigger(false); });
-    addEventListener('mousemove', e => { if (!this.active || !this.locked) return; const s = .0021 * this.cam.fov / 70; this.yaw -= e.movementX * s; this.pitch = clamp(this.pitch - e.movementY * s, -1.4, 1.4); this.look.x += e.movementX; this.look.y += e.movementY; });
+    addEventListener('mousemove', e => { if (!this.active || !this.locked) return; const s = .0021 * this.cam.fov / 70; const [dx, dy] = this.kick.pull(-e.movementX * s, -e.movementY * s); this.yaw += dx; this.pitch = clamp(this.pitch + dy, -1.4, 1.4); this.look.x += e.movementX; this.look.y += e.movementY; });
     addEventListener('mousedown', e => { if (!this.active || !this.locked) return; if (e.button === 0 && this.armed) this.weapon.trigger(true); if (e.button === 2) this.aim = true; });
     addEventListener('mouseup', e => { if (!this.active) return; if (e.button === 0) this.weapon?.trigger(false); if (e.button === 2) this.aim = false; });
     addEventListener('contextmenu', e => { if (this.active) e.preventDefault(); });
@@ -78,7 +78,7 @@ export abstract class Shooter {
   get mode() { return this.weapon.mode; }
   setMode(m: FireMode) { if (this.spec.modes.includes(m)) this.weapon.mode = m; }
   protected equip(gun: Gun, weapon: Weapon) {
-    if (this.active && this.gun) this.stow();
+    if (this.active && this.gun) { this.stow(); this.yaw += this.kick.x; this.pitch = clamp(this.pitch + this.kick.y, -1.4, 1.4); } // 換槍時保留目前視線，不會突然跳回
     const S = gun.spec; this.gun = gun; this.spec = S; this.zero = zeroAngle(S.zero, S.sightHeight, S.muzzleVelocity, S.bcG7); this.recoil = freeRecoil(S).velocity;
     this.flash.use(S.id); this.heat = 0; this.casings.define(S.caliber, () => gun.round(false), EJECT[S.id].snd); if (gun.link) this.casings.define('link', gun.link, 'brass.link');
     this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); });
@@ -104,8 +104,9 @@ export abstract class Shooter {
   }
   /** 擊發瞬間推動槍身：後退為主，手槍另有槍口翻轉；瞄準時只保留沿槍管方向的力 */
   private shove0(hip: number) {
-    const k = Math.min(this.recoil, 4.2) * (this.spec.stocked ? 1 : .8), f = this.gun.view.flip, q = () => Math.random() - .5, free = .12 + hip * .88;
+    const k = Math.min(this.recoil, 4.2) * (this.spec.stocked ? 1 : .8), f = this.gun.view.flip, q = () => Math.random() - .5, free = .20 + hip * .80;
     this.force.kick([q() * .16 * k * free, (.05 + .05 * q()) * k * free, .60 * k * (.55 + hip * .45), k * (.50 * free + f * .80), q() * .5 * k * free, q() * 1.5 * k * free]);
+    this.jolt.kick([0, 0, 0, 0, q() * .05 * k, q() * .16 * k]); // 畫面側傾與橫向抖動
   }
   /** 槍口噴出的火星與硝煙；連續射擊後槍管發燙，停火時還會冒煙 */
   private blast(d: THREE.Vector3) {
@@ -143,7 +144,7 @@ export abstract class Shooter {
     // 後座：彈簧回復
     this.kick.update(dt); this.force.update(dt); this.jolt.update(dt);
     const hold = k.has('ShiftLeft') ? .15 : 1, br = .0011 * hold;
-    this.cam.rotation.set(this.pitch + this.kick.y + Math.sin(this.time * 1.5) * br + this.jolt.x[3], this.yaw + this.kick.x + Math.cos(this.time * .9) * br * .8 + this.jolt.x[4], this.jolt.x[5]);
+    this.cam.rotation.set(Math.min(1.5, this.pitch + this.kick.y) + Math.sin(this.time * 1.5) * br + this.jolt.x[3], this.yaw + this.kick.x + Math.cos(this.time * .9) * br * .8 + this.jolt.x[4], this.jolt.x[5]);
     const zoom = this.spec.scope && a > .92; this.cam.fov = zoom ? 2 * Math.atan(Math.tan(23 * D2R) / this.spec.scope!) / D2R : 70 - a * 24; $('scope').toggleAttribute('hidden', !zoom); this.scoped = !!zoom; this.cam.updateProjectionMatrix(); this.viewCam.fov = 58 - a * 20; this.viewCam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.rig.position.copy(this.cam.position); this.rig.quaternion.copy(this.cam.quaternion); this.viewCam.position.copy(this.cam.position); this.viewCam.quaternion.copy(this.cam.quaternion);
     this.on(w.update(this.locked ? dt : 0)); // 相機更新後才擊發，子彈才會朝這一幀的瞄準方向
@@ -157,7 +158,7 @@ export abstract class Shooter {
     // 視角慣性：槍身先落後、再稍微衝過頭
     this.drift.update(dt, [-lx * .22, ly * .20, 0, -ly * 1.0, -lx * 1.25, -lx * 1.7]); const D = this.drift.x, F = this.force.x, sw = inv + a * .10, trip = Math.sin(Math.PI * a) * (this.aim ? 1 : -.6);
     this.sway.position.set(inv * (hip[0] + bx) + m[0] + D[0] * sw + F[0] - spr * .045 + this.lower * .05 + idle * inv, -S.sightHeight - inv * hip[1] + by * (inv + a * .12) + m[1] + D[1] * sw + F[1] - trip * .010 + breathe * inv - spr * .055 - this.lower * .16, eyeX - inv * hip[2] + F[2] + m[2] + spr * .035);
-    this.sway.rotation.set(m[3] + D[3] * sw + F[3] - this.lower * .45 - spr * (S.stocked ? .22 : -.10) + Math.sin(ph * 2) * .006 * bob * inv + breathe * 1.8 * inv, inv * .03 + m[4] + D[4] * sw + F[4] + this.lower * .5 + spr * (S.stocked ? .72 : .16) + Math.cos(ph) * .010 * bob * inv, m[5] + D[5] * sw + F[5] - inv * .035 - trip * .05 + this.lower * .25 + spr * (S.stocked ? .30 : .10) + Math.cos(ph) * .012 * bob * inv);
+    this.sway.rotation.set(m[3] + D[3] * sw + F[3] + this.kick.heat * .05 * inv - this.lower * .45 - spr * (S.stocked ? .22 : -.10) + Math.sin(ph * 2) * .006 * bob * inv + breathe * 1.8 * inv, inv * .03 + m[4] + D[4] * sw + F[4] + this.lower * .5 + spr * (S.stocked ? .72 : .16) + Math.cos(ph) * .010 * bob * inv, m[5] + D[5] * sw + F[5] - inv * .035 - trip * .05 + this.lower * .25 + spr * (S.stocked ? .30 : .10) + Math.cos(ph) * .012 * bob * inv);
     // 零件動作
     this.boltT += dt; const cyc = this.boltT / .062; pose.bolt = w.boltLocked && this.spec.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下一行處理
     pose.trigger = (w as unknown as { held: boolean }).held && !r ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode]; pose.charge = pose.mag = 0; pose.magVisible = true; pose.rounds = S.clearMag ? w.mag : Math.min(w.mag, 2); pose.turn = 0; let carry = 0;

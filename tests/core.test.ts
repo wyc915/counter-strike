@@ -47,6 +47,9 @@ test('後座能量依性能區分，順序符合現實', () => {
 });
 test('連射累積上揚，停火後回正，且不受幀率影響', () => {
   expect(climb(M4A1, 5)).toBeGreaterThan(climb(M4A1, 1) * 1.3);
+  const sway = (n: number, down = 0) => { const r = new RecoilSpring(M4A1), ys: number[] = [], xs: number[] = []; let s = 7, out = 0; for (let i = 0; i < n * 18; i++) { if (i % 18 === 0) { s = s * 16807 % 2147483647; r.shot(.75, s / 2147483647); } r.update(1 / 240); if (down) out += r.pull(0, -down / 240)[1]; if (i % 18 === 17) { ys.push(r.y * 57.3); xs.push(r.x * 57.3); } } return { r, ys, xs, out }; };
+  { const { r, ys, xs } = sway(30); for (let i = 5; i < 30; i += 5) expect(ys[i] - ys[i - 5]).toBeGreaterThan(1); expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(1); for (let i = 0; i < 480; i++) r.update(1 / 240); expect(Math.abs(r.y)).toBeLessThan(1e-3); } // 連發持續上飄並左右晃，停火後回正
+  { const { r, ys } = sway(30, .09); expect(ys[29]).toBeLessThan(sway(30).ys[29] * .6); for (let i = 0; i < 480; i++) r.update(1 / 240); expect(r.y).toBeGreaterThan(-1e-3); } // 壓槍抵銷上飄，停火不會壓過頭
   const peak = (fps: number) => { const r = new RecoilSpring(M4A1); r.shot(1, .5); let m = 0; for (let i = 0; i < fps * 2; i++) { r.update(1 / fps); m = Math.max(m, r.y); } expect(Math.abs(r.y)).toBeLessThan(1e-4); return m; };
   expect(peak(30) / peak(144)).toBeGreaterThan(.93);
 });

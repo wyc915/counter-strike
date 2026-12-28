@@ -23,7 +23,7 @@ function specRows(S: WeaponSpec): [string, string][] {
     ['口徑', S.caliber], ['彈匣容量', `${S.magSize} 發`], auto ? ['射速', `${S.rpm} 發/分`] : ['動作方式', S.cyclic],
     ['槍口初速', `${S.muzzleVelocity} m/s`], ['有效射程', `${S.effectiveRange} m`], ['射擊模式', S.modes.map(m => ({ safe: '保險', semi: '單發', auto: '全自動' })[m]).join('、')], ['槍管長', `${S.barrel} mm`],
     ['全長', S.length[0] === S.length[1] ? `${S.length[0]} mm` : `${S.length[0]}–${S.length[1]} mm`], ['滿彈重', `約 ${S.weight < 1 ? `${Math.round(S.weight * 1000)} g` : `${S.weight} kg`}`],
-    ['後座力', `${rec.energy.toFixed(1)} J（${recoilLevel(rec.energy)}）`], ['單發槍口上揚', `${climb(S).toFixed(2)}°`], ...(auto ? [['連射 5 發上揚', `${climb(S, 5).toFixed(2)}°`] as [string, string]] : []),
+    ['後座力', `${rec.energy.toFixed(1)} J（${recoilLevel(rec.energy)}）`], ['單發槍口上揚', `${climb(S).toFixed(2)}°`], ...(auto ? [['連射 10 發上揚', `${climb(S, 10).toFixed(2)}°`] as [string, string]] : []),
   ];
 }
 
