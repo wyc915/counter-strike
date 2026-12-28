@@ -38,7 +38,6 @@ export abstract class Shooter {
   /** 槍身受力（後座、插匣、上膛）與跟隨視角的慣性 */ protected force = new Spring6(23, .5); protected drift = new Spring6(13, .52); private jolt = new Spring6(17, .42);
   private stride = 0; private lastT = 0; private tossed: { o: THREE.Object3D; v: THREE.Vector3; w: number; t: number } | null = null; /** 衝刺姿勢 0–1 */ protected sprint = 0;
   protected ads = 0; protected keys = new Set<string>(); protected aim = false; protected bullets: Bullet[] = [];
-  protected zero = 0;
   protected recoil = 0; // m/s，決定槍身後退量
   protected boltT = 9; protected ejectT = 0; protected pumpT = 0; private boltWas = 0; private pumpWas = 0; private flash = new MuzzleFx(); protected light = new THREE.PointLight(0xffb873, 0, 12); protected wlight = new THREE.PointLight(0xff9a48, 0, 22);
   /** 手邊的火星、硝煙與剛拋出的彈殼畫在槍的圖層；命中火花、塵土與落地彈殼在世界裡 */ private embers = new Sparks(140, 1.5); private haze = new Smoke(22); private flying: { o: THREE.Group; id: string; v: THREE.Vector3; w: THREE.Vector3; t: number }[] = []; private flyI = 0; private heat = 0; private wispT = 0;
@@ -52,6 +51,9 @@ export abstract class Shooter {
   protected abstract collide(b: Bullet, p0: THREE.Vector3): boolean;
   protected onFire() { /* 由子類別回報槍聲 */ }
   protected casingFloor = .065;
+  /** 瞄準線高度隨瞄具而變，歸零仰角也跟著換 */
+  private zeros = new Map<number, number>(); private get sightY() { return this.gun.view.sight?.(this.gun.pose) ?? this.spec.sightHeight; }
+  private get zero() { const S = this.spec, h = this.sightY; let z = this.zeros.get(h); if (z === undefined) this.zeros.set(h, z = zeroAngle(S.zero, h, S.muzzleVelocity, S.bcG7)); return z; }
   /** 槍身放低的程度：衝刺、換槍、倒地 */ protected lower = 0;
   protected viewSky = new THREE.HemisphereLight(0xe6e4dc, 0x7a6c50, 1.9); protected viewSun = new THREE.DirectionalLight(0xffdcb0, 4.2);
   /** 能否射擊、換彈與切換；換槍、倒地時為 false */ protected get armed() { return true; }
@@ -79,7 +81,7 @@ export abstract class Shooter {
   setMode(m: FireMode) { if (this.spec.modes.includes(m)) this.weapon.mode = m; }
   protected equip(gun: Gun, weapon: Weapon) {
     if (this.active && this.gun) { this.stow(); this.yaw += this.kick.x; this.pitch = clamp(this.pitch + this.kick.y, -1.4, 1.4); } // 換槍時保留目前視線，不會突然跳回
-    const S = gun.spec; this.gun = gun; this.spec = S; this.zero = zeroAngle(S.zero, S.sightHeight, S.muzzleVelocity, S.bcG7); this.recoil = freeRecoil(S).velocity;
+    const S = gun.spec; this.gun = gun; this.spec = S; this.zeros.clear(); this.recoil = freeRecoil(S).velocity;
     this.flash.use(S.id); this.heat = 0; this.casings.define(S.caliber, () => gun.round(false), EJECT[S.id].snd); if (gun.link) this.casings.define('link', gun.link, 'brass.link');
     this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); });
     this.ads = 0; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
@@ -96,7 +98,7 @@ export abstract class Shooter {
     const hip = 1 - this.ads, still = this.keys.has('ShiftLeft') ? .8 : 1;
     const spread = S.moa / 60 / 2 * D2R + hip * .018 * (1 + this.kick.heat * .6), a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * spread;
     const dir = (a: number, q: number) => new THREE.Vector3(Math.cos(a) * q, Math.sin(a) * q + this.zero, -1).normalize().applyQuaternion(this.cam.quaternion).multiplyScalar(S.muzzleVelocity * (S.pellets ? .97 + Math.random() * .06 : 1));
-    const from = new THREE.Vector3(0, -S.sightHeight, -.6).applyQuaternion(this.cam.quaternion).add(this.cam.position);
+    const from = new THREE.Vector3(0, -THREE.MathUtils.lerp(S.sightHeight, this.sightY, this.ads), -.6).applyQuaternion(this.cam.quaternion).add(this.cam.position);
     for (let i = 0; i < (S.pellets?.n ?? 1); i++) this.bullets.push({ p: from.clone(), v: i ? dir(Math.random() * 6.283, Math.sqrt(Math.random()) * spread) : dir(a, q), t: 0, o: this.cam.position.clone(), bc: S.bcG7, mass: S.pellets?.mass ?? S.bulletMass, pellet: !!S.pellets }); this.onFire();
     this.kick.shot((ADS_CONTROL + hip * .25) * still, Math.random()); this.shove0(hip);
     this.boltT = 0; this.gun.pose.cover = 1; this.flash.fire(); this.blast(dir(a, q).normalize());
@@ -157,7 +159,7 @@ export abstract class Shooter {
     const spr = smooth(this.sprint, 0, 1), heavy = clamp(S.weight / 4, .45, 2); this.stride += dt * (mv > .05 ? 5.4 + 3.4 * Math.min(mv, 1.6) : 0); const ph = this.stride, bob = mv * (1 + spr * 2.1), bx = Math.cos(ph) * .0052 * bob, by = -Math.abs(Math.sin(ph)) * .0070 * bob + .0035 * bob, breathe = Math.sin(this.time * 1.35) * .0014, idle = Math.sin(this.time * .83 + 1) * .0011;
     // 視角慣性：槍身先落後、再稍微衝過頭
     this.drift.update(dt, [-lx * .22, ly * .20, 0, -ly * 1.0, -lx * 1.25, -lx * 1.7]); const D = this.drift.x, F = this.force.x, sw = inv + a * .10, trip = Math.sin(Math.PI * a) * (this.aim ? 1 : -.6);
-    this.sway.position.set(inv * (hip[0] + bx) + m[0] + D[0] * sw + F[0] - spr * .045 + this.lower * .05 + idle * inv, -S.sightHeight - inv * hip[1] + by * (inv + a * .12) + m[1] + D[1] * sw + F[1] - trip * .010 + breathe * inv - spr * .055 - this.lower * .16, eyeX - inv * hip[2] + F[2] + m[2] + spr * .035);
+    this.sway.position.set(inv * (hip[0] + bx) + m[0] + D[0] * sw + F[0] - spr * .045 + this.lower * .05 + idle * inv, -THREE.MathUtils.lerp(S.sightHeight, this.sightY, a) - inv * hip[1] + by * (inv + a * .12) + m[1] + D[1] * sw + F[1] - trip * .010 + breathe * inv - spr * .055 - this.lower * .16, eyeX - inv * hip[2] + F[2] + m[2] + spr * .035);
     this.sway.rotation.set(m[3] + D[3] * sw + F[3] + this.kick.heat * .05 * inv - this.lower * .45 - spr * (S.stocked ? .22 : -.10) + Math.sin(ph * 2) * .006 * bob * inv + breathe * 1.8 * inv, inv * .03 + m[4] + D[4] * sw + F[4] + this.lower * .5 + spr * (S.stocked ? .72 : .16) + Math.cos(ph) * .010 * bob * inv, m[5] + D[5] * sw + F[5] - inv * .035 - trip * .05 + this.lower * .25 + spr * (S.stocked ? .30 : .10) + Math.cos(ph) * .012 * bob * inv);
     // 零件動作
     this.boltT += dt; const cyc = this.boltT / .062; pose.bolt = w.boltLocked && this.spec.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下一行處理

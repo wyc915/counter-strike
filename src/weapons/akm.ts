@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AKM } from '../data/weapons';
 import { alongX, box, circle, clean, band, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, slot, smooth2, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
+import { tubeDot } from './common';
 import { assemble, holed, mark, newPose, Part, round762, type Gun, type PartInfo } from './kit';
 
 /** AKM：依正側面照描出輪廓。原點為槍管軸線、機匣前緣附近；槍管 415 mm、全長 880 mm。 */
@@ -14,6 +15,7 @@ const INFO: Record<string, PartInfo> = {
   rearSight: { name: '表尺照門', note: 'U 形缺口，刻度 100–1000 m', explode: [15, 72, 0] },
   cover: { name: '機匣蓋', note: '沖壓鋼板，附橫向加強筋', explode: [-40, 125, 0] },
   carrier: { name: '槍機框與活塞', note: '活塞與槍機框連成一體', explode: [-55, 62, 0] },
+  optic: { name: '紅點瞄準鏡', note: '2 MOA 紅點，以側軌鏡座架在機匣蓋上方', explode: [0, 200, -40] },
   receiver: { name: '沖壓機匣', note: '1 mm 鋼板鉚接', explode: [0, 0, 0] },
   selector: { name: '快慢機兼保險', note: '上為保險，中為全自動，下為單發', explode: [0, 0, 60] },
   trigger: { name: '扳機', note: '單發與全自動擊發組', explode: [0, -62, 0] },
@@ -126,15 +128,21 @@ export function buildAKM(): Gun {
   const butt = plate(poly([[-476, 5, 2], [-484, 3.4, 2], [-481, -30, 40], [-482, -91.4, 2], [-476, -93, 2]]), 39, 2, 0, 3), teeth: Geo[] = []; for (let i = 0; i < 13; i++) teeth.push(box(-482.6, -479, -14 - i * 5.4, -11.4 - i * 5.4, -15, 15, .5));
   G.stock = part().add('wood', stock).add('steel', butt, ...teeth, plate(poly([[-240, 10, 2], [-240, 2], [-272, 0, 1], [-272, 5.6, 2]]), 13, 1, 0, 3), move(rot(box(-13, 13, -4, 4, -19.8, -17.6, .8), 'z', .26), -432, -66, 0), move(rot(clean(new THREE.TorusGeometry(9, 1.5, 10, 28)), 'x', .2), -434, -80, -20.5)).done();
 
+  // ── 紅點與側軌鏡座 ── 鏡座扣在機匣左側，繞過機匣蓋上方，拆蓋清槍不受影響
+  G.receiver.add(new Part(mats).add('steel', plate(poly([[-172, -13, 1], [-172, 1, 1], [-62, 1, 1], [-62, -13, 1]]), 3.4, .6, -17.6, 2), plate(poly([[-170, -10.6, .6], [-170, -1.4, .6], [-64, -1.4, .6], [-64, -10.6, .6]]), 3, .8, -20, 2), ...[-160, -117, -74].map(x => pin(x, -6, 2.6, -22.4, -18, .6, 20))).done());
+  let arm = alongX(poly([[27, -15, 1.5], [27, 28, 8], [13.5, 47.6, 6], [-11, 47.6, 2], [-11, 41.4, 1.5], [9, 41.4, 5], [20.4, 26, 6], [20.4, 2, 1], [22.6, 0, .5], [22.6, -12, .5], [20.4, -13.6, .5], [20.4, -15, .8]]), -146, -58, 1, 3, 10);
+  arm = cut(arm, plate(poly([[-122, 6, 5], [-126, 30, 5], [-78, 30, 5], [-82, 6, 5]]), 30, 0, -26, 6));
+  G.optic = tubeDot(mats, 70, [arm, box(-120, -80, 46, 54, -11, 11, 2)], [rot(rod(-9, 9, 5, .8, 24), 'y', P / 2).translate(-132, -6, -27) as Geo, plate(poly([[-136, -4, 3], [-128, -4, 3], [-100, -9, 3], [-100, -13, 2], [-130, -11, 3]]), 3.4, .8, -30.4, 2)]);
+
   // ── 組合 ──
-  const pose = newPose(); pose.optic = false; const a = assemble(INFO, G, 398, [-50, 14, 20]);
+  const pose = newPose(); const a = assemble(INFO, G, 398, [-50, 14, 20]);
   const update = () => {
     a.place(pose.explode); G.carrier.position.x -= pose.bolt * 108 * (1 - pose.explode); G.trigger.rotation.z = -pose.trigger * .2;
     G.selector.rotation.z = pose.mode === 0 ? .06 : pose.mode === 2 ? -.05 : -.17; // 向下撥：先全自動，再單發
     G.magazine.position.x += pose.mag * 60; G.magazine.position.y -= pose.mag * 270; G.magazine.rotation.z = Math.min(pose.mag * 3, 1) * .3; G.magazine.visible = pose.magVisible;
-    rounds.children.forEach((c, i) => c.visible = i < pose.rounds);
+    rounds.children.forEach((c, i) => c.visible = i < pose.rounds); G.optic.visible = pose.optic;
   };
   update();
-  return { spec: AKM, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round762(mats, live), options: {},
-    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: () => -.46, hip: [.08, .075, .05], flip: 0 } };
+  return { spec: AKM, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round762(mats, live), options: { optic: true },
+    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: p => p.optic ? -.385 : -.46, sight: p => p.optic ? .070 : AKM.sightHeight, hip: [.08, .075, .05], flip: 0 } };
 }

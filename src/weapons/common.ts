@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
+import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
 import type { GunMats } from '../render/materials';
 import { holed, Part } from './kit';
 
@@ -55,6 +55,18 @@ export function redDot(x: number, y: number, r: number, ring = 0, color: [number
   return m;
 }
 export const lens = (x: number, y: number, r: number, tint: number, o: number, shape?: THREE.Shape) => { const m = new THREE.Mesh(shape ? new THREE.ShapeGeometry(shape) : new THREE.CircleGeometry(r, 48), new THREE.MeshPhysicalMaterial({ color: tint, metalness: 0, roughness: .03, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4 })); m.rotation.y = P / 2; m.position.set(x, y, 0); return m; };
+/** 管狀紅點（M68 型）：y 為瞄準線高度，base、bolts 為各槍自己的鏡座與固定螺絲 */
+export function tubeDot(mats: GunMats, y: number, base: Geo[], bolts: Geo[]) {
+  const ring = new THREE.Path(); ring.absarc(0, 0, 17.6, 0, P * 2, true);
+  const ot = cut(lathe([[-142, 17.5], [-141, 19], [-128, 19], [-126.5, 17.6], [-74, 17.6], [-72, 20], [-52, 20], [-51, 18.6]], 56), rod(-160, -30, 15.6, .1, 56));
+  const cap = () => lathe([[16.6, 8.8], [22, 8.8], [22.5, 8.2], [27, 8.2], [28.2, 7]], 32), knurl: Geo[] = []; for (let i = 0; i < 20; i++) knurl.push(rot(box(-103, -90, 7.6, 8.6, -.6, .6, .2), 'x', i * P / 10));
+  const bat = (g: Geo) => move(g, 0, y - 14.5, 21);
+  const g = new Part(mats).add('anodized', move(ot, 0, y, 0), move(rot(cap(), 'z', P / 2), -100, y, 0), move(rot(cap(), 'y', -P / 2), -100, y, 0), bat(rod(-118, -88, 7.6, .8, 32)), bat(merge(knurl)), bat(rod(-87, -79, 8.8, .8, 32)), ...base,
+    move(alongX(holed(circle(21.4) as THREE.Shape, ring), -108, -92, 1, 2, 20), 0, y, 0))
+    .add('dark', move(cut(rod(-140, -54, 15.75, .1, 56), rod(-160, -30, 15.45, .1, 56)), 0, y, 0))
+    .add('steel', ...bolts, pin(-112, y - 19, 2.4, -12.5, 12.5), pin(-88, y - 19, 2.4, -12.5, 12.5)).done();
+  g.add(lens(-55, y, 15.6, 0x7a4a5a, .13), lens(-139, y, 15.6, 0x20303a, .05), redDot(-60, y, 15.4)); return g;
+}
 /** 全像式瞄具（EOTech 型）：x 為視窗後緣，y 為導軌頂面；瞄準線在 y+36 */
 export function holo(mats: GunMats, x: number, y: number) {
   const win = poly([[-15.5, -12.5, 4], [-15.5, 11, 5], [-11, 12.8, 4], [11, 12.8, 4], [15.5, 11, 5], [15.5, -12.5, 4]]), hole = new THREE.Path(poly([[-15.5, y + 23.5, 4], [-15.5, y + 47, 5], [-11, y + 48.8, 4], [11, y + 48.8, 4], [15.5, y + 47, 5], [15.5, y + 23.5, 4]]).getPoints(8));

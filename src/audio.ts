@@ -4,7 +4,7 @@ import index from './assets/snd/guns.json';
 
 /** 槍聲與換彈聲取自真槍錄音（CC0，見 tools/gun_sounds.py），其餘由程式合成。 */
 type Bank = { buf: AudioBuffer; base: number };
-let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, bank: Bank | null = null;
+let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, indoor = false, bank: Bank | null = null;
 const CLIPS = index as unknown as Record<string, [number, number][]>, lastTake: Record<string, number> = {};
 /** 各槍的相對響度；槍口能量越大越響，經削波後聽感是更厚而不是破音 */
 const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
@@ -35,6 +35,9 @@ export function unlock() {
     const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate); // 開闊地回音
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * (Math.exp(-t * 3.2) * .5 + (t > .28 && t < .34 ? .5 : 0) + (t > .61 && t < .7 ? .25 : 0)) * Math.min(1, t * 20); } }
     verb = ctx.createConvolver(); verb.buffer = ir; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; const g = ctx.createGain(); g.gain.value = .5; verb.connect(lp).connect(g).connect(out);
+    // 室內回音：密集而短，另外接一條只給槍聲用
+    const hr = ctx.createBuffer(2, ctx.sampleRate * 1.5, ctx.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = hr.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 4.6) * Math.min(1, t * 90); } }
+    const hv = ctx.createConvolver(), hl = ctx.createBiquadFilter(), hg = ctx.createGain(); hv.buffer = hr; hl.type = 'lowpass'; hl.frequency.value = 2600; hg.gain.value = .5; hall = ctx.createGain(); hall.connect(hv).connect(hl).connect(hg).connect(limit);
   } catch { ctx = null; }
 }
 function burst(t: number, dur: number, vol: number, type: BiquadFilterType, f0: number, f1: number, q = .7, wet = 0) {
@@ -57,10 +60,12 @@ function throat(t: number, f: number, dur: number, vol: number, formant: number)
 function hiss(t: number, dur: number, vol: number) { burst(t, dur, vol, 'highpass', 5200, 3600); burst(t, dur * .8, vol * .5, 'bandpass', 2600, 1700, .8); for (let i = 0; i < dur * 9; i++) { const u = Math.random(); tone(t + u * dur, 260 + Math.random() * 620, 520 + Math.random() * 500, .03 + Math.random() * .03, vol * .55 * (1 - u)); } }
 const play = (f: (t: number) => void, delay = 0) => { if (ctx) f(ctx.currentTime + delay); };
 export const sfx = {
+  /** 在室內開槍時加上牆面回音 */
+  room(on: boolean) { indoor = on; },
   /** 自己開槍：全音量，並短暫壓低其他聲音（震耳後的耳鳴感） */
   gun(id: string, size = 1) {
     if (!ctx) return; const t = ctx.currentTime + .001; if (!bank || !CLIPS[id]) { sfx.shot(size); return; }
-    if (tailOf) { tailOf.gain.setTargetAtTime(tailOf.gain.value * .4, t + .05, .05); } tailOf = clip(id, t, LOUD[id] ?? 2, loud);
+    if (tailOf) { tailOf.gain.setTargetAtTime(tailOf.gain.value * .4, t + .05, .05); } tailOf = clip(id, t, LOUD[id] ?? 2, loud); if (indoor) clip(id, t, .5 + .3 * size, hall);
     const d = duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.28, t, .004); d.setTargetAtTime(1, t + .22, .25 + .2 * size);
   },
   /** 槍械動作聲；沒有錄音時回傳 false */

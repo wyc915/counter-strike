@@ -14,7 +14,7 @@ export interface Gun {
   /** 展示間：放大倍率與擺放中心（mm） */
   show: { scale: number; center: [number, number]; round: [number, number] };
   /** 第一人稱：瞄準時眼睛在槍身座標的 x（m）、腰射偏移（m）、瞄準時槍口上跳程度 */
-  view: { eye(p: Pose): number; hip: [number, number, number]; flip: number };
+  view: { eye(p: Pose): number; /** 瞄準線高度（m）；省略則為機械瞄具的高度 */ sight?(p: Pose): number; hip: [number, number, number]; flip: number };
   options: { optic?: boolean; stock?: boolean };
 }
 

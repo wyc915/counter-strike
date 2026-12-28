@@ -47,8 +47,9 @@ const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?
 export const sceneUrl = (n: string) => URLS[`../assets/scene/${n}.webp`];
 export const SIZES = { brick: 2.6, plaster: 3, concrete: 3.2, panel: 3.4, asphalt: 5, paving: 2.4, soil: 3, metal: 2, corrug: 2.4, shutter: 2, wood: 1.6, rubble: 1.6 };
 export type TileName = keyof typeof SIZES;
-export function makeTiles(r: THREE.WebGLRenderer, ready: Promise<unknown>[]) {
-  NOISE2.value = bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map; const L = new THREE.TextureLoader();
-  const one = (f: string, color: boolean) => { let ok = () => { /* 載入完成 */ }; ready.push(new Promise<void>(q => { ok = q; })); const t = L.load(sceneUrl(f), () => ok(), undefined, () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  return Object.fromEntries(Object.entries(SIZES).map(([k, size]) => [k, { map: one(`${k}.d`, true), normal: one(`${k}.n`, false), orm: one(`${k}.r`, false), size }])) as Record<TileName, Tile>;
+const cache = new Map<string, [THREE.Texture, Promise<void>]>();
+export function makeTiles(r: THREE.WebGLRenderer, ready: Promise<unknown>[], names = Object.keys(SIZES) as TileName[]) {
+  NOISE2.value ??= bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map; const L = new THREE.TextureLoader();
+  const one = (f: string, color: boolean) => { const had = cache.get(f); if (had) { ready.push(had[1]); return had[0]; } let ok = () => { /* 載入完成 */ }; const done = new Promise<void>(q => { ok = q; }); ready.push(done); const t = L.load(sceneUrl(f), () => ok(), undefined, () => ok()); cache.set(f, [t, done]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return Object.fromEntries(names.map(k => [k, { map: one(`${k}.d`, true), normal: one(`${k}.n`, false), orm: one(`${k}.r`, false), size: SIZES[k] }])) as Record<TileName, Tile>;
 }

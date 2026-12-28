@@ -3,7 +3,7 @@ import { alongX, box, circle, cut, lathe, loft, band, merge, move, pin, plate, p
 import { gunMaterials } from '../render/materials';
 import { M4A1 } from '../data/weapons';
 import { assemble, holed as cut2d, mark, newPose, Part, round556, type Gun, type PartInfo } from './kit';
-import { redDot } from './common';
+import { tubeDot } from './common';
 
 type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'optic' | 'rearSight'
   | 'lower' | 'trigger' | 'selector' | 'magazine' | 'grip' | 'buffer' | 'stock';
@@ -192,21 +192,7 @@ export function buildM4A1(): Gun {
   G.rearSight.add(part().add('anodized', railClamp(-190, -165, 35), box(-184, -171, 33, 41, -10, -6, 1), box(-184, -171, 33, 41, 6, 10, 1)).add('steel', pin(-177.5, 37, 2, -11.5, 11.5)).done(), flip);
 
   // ── M68 紅點 ──
-  let ot = lathe([[-142, 17.5], [-141, 19], [-128, 19], [-126.5, 17.6], [-74, 17.6], [-72, 20], [-52, 20], [-51, 18.6]], 56);
-  ot = cut(ot, rod(-160, -30, 15.6, .1, 56));
-  const knob = (g: Geo) => g, cap = () => lathe([[16.6, 8.8], [22, 8.8], [22.5, 8.2], [27, 8.2], [28.2, 7]], 32);
-  const knurl: Geo[] = []; for (let i = 0; i < 20; i++) knurl.push(rot(box(-103, -90, 7.6, 8.6, -.6, .6, .2), 'x', i * P / 10));
-  const bat = (g: Geo) => move(g, 0, -14.5, 21);
-  const optic = part().add('anodized', move(ot, 0, 66, 0),
-    move(rot(cap(), 'z', P / 2), -100, 66, 0), move(rot(cap(), 'y', -P / 2), -100, 66, 0),
-    move(bat(rod(-118, -88, 7.6, .8, 32)), 0, 66, 0), move(bat(merge(knurl)), 0, 66, 0), move(bat(rod(-87, -79, 8.8, .8, 32)), 0, 66, 0),
-    railClamp(-122, -78, 42), box(-118, -82, 38, 49.4, -11, 11, 2),
-    move(alongX(cut2d(circle(21.4) as THREE.Shape, circlePath(17.6)), -108, -92, 1, 2, 20), 0, 66, 0))
-    .add('dark', move(cut(rod(-140, -54, 15.75, .1, 56), rod(-160, -30, 15.45, .1, 56)), 0, 66, 0))
-    .add('steel', pin(-100, 25, 7.4, 11, 21, 1, 28), pin(-112, 47, 2.4, -12.5, 12.5), pin(-88, 47, 2.4, -12.5, 12.5));
-  G.optic = optic.done();
-  const glass = (x: number, tint: number, o: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(15.6, 48), new THREE.MeshPhysicalMaterial({ color: tint, metalness: 0, roughness: .03, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4 })); m.rotation.y = P / 2; m.position.set(x, 66, 0); return m; };
-  G.optic.add(glass(-55, 0x7a4a5a, .13), glass(-139, 0x20303a, .05), redDot(-60, 66, 15.4));
+  G.optic = tubeDot(mats, 66, [railClamp(-122, -78, 42), box(-118, -82, 38, 49.4, -11, 11, 2)], [pin(-100, 25, 7.4, 11, 21, 1, 28)]);
 
   // ── 組合 ──
   const pose = newPose(), a = assemble(PARTS, G, 396, [-55, 2, 20]);

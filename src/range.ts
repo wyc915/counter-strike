@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import type { Armory } from './armory';
 import { sfx } from './audio';
 import type { Rack } from './core/rack';
@@ -7,17 +6,22 @@ import { Weapon } from './core/weapon';
 import type { FireMode } from './data/weapons';
 import { type Bullet, clamp, Shooter } from './shooter';
 import type { Gun } from './weapons/kit';
+import { Decals } from './world/effects';
+import { Hall, HALL, LANE, RANGES, STAND } from './world/indoor';
 
-const $ = (id: string) => document.getElementById(id)!, smooth = THREE.MathUtils.smoothstep, EYE = 1.62;
+const $ = (id: string) => document.getElementById(id)!, EYE = 1.62;
+/** 靶面高度、上緣離地、靶心離上緣（m） */
+const PLATE = .76, TOP = 1.98, BULL = .47;
 interface Target { g: THREE.Group; plate: THREE.Mesh; d: number; w: number; h: number; swing: number; vel: number; cy: number }
 
-/** 試射場：25–500 m 鋼靶 */
+/** 試射場：廢棄室內靶場，5–200 m 吊掛鋼靶排成一直線 */
 export class Range extends Shooter {
-  private targets: Target[] = [];
+  private targets: Target[] = []; readonly hall: Hall; private holes = new Decals(120);
   /** 每把槍各自保留彈匣與射擊模式 */
   private mags = new Map<string, Weapon>(); private swapT = 0; private next = ''; private wheelT = -1e9;
   constructor(r: THREE.WebGLRenderer, private guns: Armory, private rack: Rack) {
-    super(r); this.buildWorld(r);
+    super(r); this.hall = new Hall(r, this.world, this.viewScene); this.world.add(this.holes.root); this.ambient = .55; this.exposure = 1.35; this.casingFloor = .008;
+    this.viewSun.position.set(.6, 5, 1.2); this.viewSun.color.set(0xffefd0); this.viewSun.intensity = 3.2; this.viewSky.color.set(0xe4dfce); this.viewSky.groundColor.set(0x6a6454); this.viewSky.intensity = 1.5; this.hang();
     addEventListener('wheel', e => { if (!this.active || !this.locked || !e.deltaY || e.timeStamp - this.wheelT < 130) return; this.wheelT = e.timeStamp; this.pick(rack.step(this.next || this.id, Math.sign(e.deltaY))); }, { passive: true });
     addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
   }
@@ -37,60 +41,47 @@ export class Range extends Shooter {
   }
   protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　${$('keys').textContent}`; }
   protected hud() { this.weapon.reserve = 999; super.hud(); $('reserve').textContent = '備彈不限'; }
-  enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.equip(gun, w); }
+  enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(STAND, EYE, 0); this.holes.clear(); sfx.room(true); this.equip(gun, w); }
+  exit() { super.exit(); sfx.room(false); }
   protected move(dt: number) {
+    this.hall.update(dt);
     if (this.swapT > 0) { this.swapT -= dt; if (this.next && this.swapT <= .25) { const n = this.next; this.next = ''; this.take(n); } }
     this.lower = THREE.MathUtils.damp(this.lower, this.swapT > 0 ? 1.8 : 0, 12, dt);
     const k = this.keys, sp = 2.2 * dt, f = +k.has('KeyW') - +k.has('KeyS'), s = +k.has('KeyD') - +k.has('KeyA'), mv = this.locked && (f || s) ? 1 : 0, p = this.cam.position;
-    if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); p.x = clamp(p.x + (s * c - f * n) * sp, -4.5, 4.5); p.z = clamp(p.z + (-s * n - f * c) * sp, -1.7, 3); }
+    if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); p.x = clamp(p.x + (s * c - f * n) * sp, -3.3, 3.3); p.z = clamp(p.z + (-s * n - f * c) * sp, -.35, 3.4); }
     p.y = EYE + Math.sin(this.time * 9) * .012 * mv; for (const t of this.targets) { t.vel += (-t.swing * 40 - t.vel * 1.6) * dt; t.swing += t.vel * dt; t.plate.rotation.x = t.swing; } return mv;
   }
-  private buildWorld(r: THREE.WebGLRenderer) {
-    const w = this.world, sunDir = new THREE.Vector3(-.55, .42, .5).normalize();
-    const sky = new Sky(); sky.scale.setScalar(3500); const u = sky.material.uniforms; u.rayleigh.value = 1.6; u.mieCoefficient.value = .02; u.mieDirectionalG.value = .8; u.sunPosition.value.copy(sunDir);
-    const es = new THREE.Scene(); es.add(sky); const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(es, 0, 1, 5000).texture; pm.dispose();
-    w.add(sky); w.environment = env; w.environmentIntensity = .3; this.viewScene.environment = env; this.viewScene.environmentIntensity = .2; w.fog = new THREE.FogExp2(0xb4b8b4, .0018);
-    const sun = new THREE.DirectionalLight(0xffdcb0, 5); sun.position.copy(sunDir).multiplyScalar(60); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 40, bottom: -40, far: 160 }); sun.target.position.set(0, 0, -20); w.add(sun, sun.target);
-    // 地形：射擊線平坦，兩側與後方為擋彈坡
-    const g = new THREE.PlaneGeometry(700, 1000, 140, 200); g.rotateX(-Math.PI / 2); g.translate(0, 0, -400); const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), n = Math.sin(x * .05 + z * .021) * Math.cos(z * .043 - x * .017) + .5 * Math.sin(x * .13) * Math.cos(z * .11);
-      p.setY(i, smooth(Math.abs(x), 22, 60) * (9 + n * 5) + smooth(-z, 515, 600) * (34 + n * 9) + (n * .06) * smooth(-z, 8, 40)); } g.computeVertexNormals();
-    const gm = new THREE.MeshStandardMaterial({ color: 0x7c7350, roughness: 1 });
-    gm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; float h(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.3);return fract((p.x+p.y)*p.x*7.);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>\nfloat a=n(vW.xz*.06)*.6+n(vW.xz*.4)*.4, b=n(vW.xz*3.)*.6+n(vW.xz*14.)*.4; float k=smoothstep(.42,.62,a+(b-.5)*.3); diffuseColor.rgb=mix(vec3(.30,.235,.15),vec3(.17,.19,.075),k)*(.65+b*.7);`); };
-    const ground = new THREE.Mesh(g, gm); ground.receiveShadow = true; w.add(ground);
-    const conc = new THREE.MeshStandardMaterial({ color: 0x8b8a84, roughness: .92 }), wood = new THREE.MeshStandardMaterial({ color: 0x5b4630, roughness: .9 });
-    const bx = (x: number, y: number, z: number, a: number, b: number, c: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; w.add(o); return o; };
-    bx(0, .02, .5, 10, .08, 6, conc); bx(-3.3, .45, -2.2, 3, .9, .3, conc); bx(3.3, .45, -2.2, 3, .9, .3, conc);
-    // 草叢
-    const blade = new THREE.BufferGeometry(), bp: number[] = []; for (let i = 0; i < 7; i++) { const a = i * 2.4, x = Math.cos(a) * .05, z = Math.sin(a) * .05, q = .3 + (i % 3) * .1; bp.push(x - .008, 0, z, x + .008, 0, z, x * 2.4, q, z * 2.4); } blade.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); blade.setAttribute('normal', new THREE.Float32BufferAttribute(bp.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
-    const N = 6000, grass = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ color: 0x8a8450, roughness: 1, side: THREE.DoubleSide }), N), o3 = new THREE.Object3D(), col = new THREE.Color();
-    for (let i = 0; i < N; i++) { const z = -4 - Math.pow(Math.random(), 1.8) * 90; o3.position.set((Math.random() - .5) * 44, 0, z); o3.rotation.y = Math.random() * 6; o3.scale.setScalar(.5 + Math.random() * .7); o3.updateMatrix(); grass.setMatrixAt(i, o3.matrix); grass.setColorAt(i, col.setHSL(.13 + Math.random() * .06, .35, .45 + Math.random() * .3)); } w.add(grass);
-    // 鋼靶
-    const paint = () => new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: .55, metalness: .2 });
-    for (const [d, x] of [[25, -3.5], [50, 2.6], [100, -5], [200, 6], [300, -9], [500, 9]] as const) {
-      const wd = .46, h = d >= 200 ? 1 : .76, s = new THREE.Shape([[-.23, 0], [.23, 0], [.23, h - .28], [.15, h - .18], [.08, h - .18], [.08, h], [-.08, h], [-.08, h - .18], [-.15, h - .18], [-.23, h - .28]].map(a => new THREE.Vector2(a[0], a[1] - h)));
-      const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: false }), paint()); plate.castShadow = true;
-      const grp = new THREE.Group(), top = 1.65; plate.position.y = top; grp.position.set(x, 0, -d); grp.add(plate); w.add(grp);
-      for (const q of [-1, 1]) bx(x + q * .42, .95, -d - .06, .06, 1.9, .06, wood); bx(x, 1.86, -d - .06, .95, .06, .06, wood);
-      const c = document.createElement('canvas'); c.width = 256; c.height = 128; const q = c.getContext('2d')!; q.fillStyle = '#c8321e'; q.fillRect(0, 0, 256, 128); q.fillStyle = '#fff'; q.font = '700 104px Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(String(d), 128, 68);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const k = 1 + d / 130, b = new THREE.Mesh(new THREE.PlaneGeometry(.8 * k, .4 * k), new THREE.MeshStandardMaterial({ map: t, roughness: .8 })); b.position.set(x + .8 + .4 * k, .1 + .2 * k, -d); w.add(b);
-      this.targets.push({ g: grp, plate, d, w: wd, h, swing: 0, vel: 0, cy: top - h / 2 });
+  /** 吊掛鋼靶：掛在天花板的靶軌上，全部位於同一條直線 */
+  private hang() {
+    const w = this.world, c = document.createElement('canvas'), K = 512 / .46; c.width = 512; c.height = Math.round(PLATE * K); const q = c.getContext('2d')!, by = BULL * K, rnd = Math.random;
+    q.fillStyle = '#d9d4c2'; q.fillRect(0, 0, 512, c.height); for (const [r, f] of [[.17, '#24241f'], [.128, '#d9d4c2'], [.086, '#24241f'], [.044, '#b3281a']] as const) { q.fillStyle = f; q.beginPath(); q.arc(256, by, r * K, 0, 7); q.fill(); }
+    for (let i = 0; i < 90; i++) { q.fillStyle = ['#6b3a1f', '#4a4844', '#8a5a34', '#55534e'][i % 4]; q.globalAlpha = .25 + rnd() * .5; q.beginPath(); q.ellipse(rnd() * 512, rnd() * c.height, 2 + rnd() * 9, 2 + rnd() * 7, rnd() * 3, 0, 7); q.fill(); } for (let i = 0; i < 16; i++) { const g = q.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, 'rgba(96,52,26,.5)'); g.addColorStop(rnd(), 'rgba(96,52,26,0)'); q.fillStyle = g; q.globalAlpha = .5; q.fillRect(rnd() * 512, 0, 4 + rnd() * 22, c.height); } q.globalAlpha = 1;
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1 / .46, 1 / PLATE); map.offset.set(.5, 1);
+    const s = new THREE.Shape(([[-.23, 0], [.23, 0], [.23, PLATE - .28], [.15, PLATE - .18], [.08, PLATE - .18], [.08, PLATE], [-.08, PLATE], [-.08, PLATE - .18], [-.15, PLATE - .18], [-.23, PLATE - .28]]).map(a => new THREE.Vector2(a[0], a[1] - PLATE)));
+    const face = new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: false }), steel = new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: .6, metalness: .6 }), chain = new THREE.CylinderGeometry(.007, .007, HALL.h - .36 - TOP + .06, 6);
+    for (const d of RANGES) {
+      const l = Math.max(.75, this.hall.lit([LANE, 1.5, -d], [0, 0, 0])[0]), plate = new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map, color: new THREE.Color(l, l * .97, l * .9), emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .12 + Math.min(.55, d * .005), roughness: .6, metalness: .1 })); plate.castShadow = plate.receiveShadow = true;
+      const grp = new THREE.Group(); plate.position.y = TOP; grp.position.set(LANE, 0, -d); grp.add(plate); for (const k of [-1, 1]) { const o = new THREE.Mesh(chain, steel); o.position.set(k * .06, (TOP - .03 + HALL.h - .36) / 2, .006); grp.add(o); } const bar = new THREE.Mesh(new THREE.BoxGeometry(.46, .05, .10), steel); bar.position.set(0, HALL.h - .37, 0); grp.add(bar); w.add(grp);
+      // 距離牌：吊在右側，愈遠愈大
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const p = cv.getContext('2d')!; p.fillStyle = '#d2a53a'; p.fillRect(0, 0, 256, 128); p.strokeStyle = '#1d1a12'; p.lineWidth = 8; p.strokeRect(8, 8, 240, 112); p.fillStyle = '#1d1a12'; p.font = '700 92px Arial'; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(String(d), 128, 69); p.fillStyle = '#6b3a1f'; for (let i = 0; i < 26; i++) { p.globalAlpha = .3 + rnd() * .4; p.fillRect(rnd() * 256, rnd() * 128, 2 + rnd() * 12, 2 + rnd() * 6); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const W = Math.min(1.5, .42 + d * .0075), b = new THREE.Mesh(new THREE.PlaneGeometry(W, W / 2), new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color().setScalar(l), emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .14 + Math.min(.4, d * .004), roughness: .7 })); b.position.set(2.75, 2.62 - W / 4, -d); w.add(b);
+      for (const k of [-1, 1]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, HALL.h - 2.6, 5), steel); o.position.set(2.75 + k * W * .4, (HALL.h + 2.6) / 2, -d - .01); w.add(o); }
+      this.targets.push({ g: grp, plate, d, w: .46, h: PLATE, swing: 0, vel: 0, cy: TOP - PLATE / 2 });
     }
   }
   protected collide(b: Bullet, p0: THREE.Vector3) {
     for (const t of this.targets) { const z = -t.d + .012; if (p0.z > z && b.p.z <= z) { const k = (p0.z - z) / (p0.z - b.p.z), x = p0.x + (b.p.x - p0.x) * k - t.g.position.x, y = p0.y + (b.p.y - p0.y) * k, rel = y - (t.cy + t.h / 2);
         if (rel <= 0 && rel >= -t.h && Math.abs(x) <= (rel > -.18 ? .08 : t.w / 2)) { this.hitTarget(t, x, rel, y, b); return true; } } }
-    const gy = b.p.z < -515 ? THREE.MathUtils.smoothstep(-b.p.z, 515, 600) * 34 : Math.abs(b.p.x) > 22 ? smooth(Math.abs(b.p.x), 22, 60) * 9 : 0;
-    if (b.p.y <= gy) { this.puff(b.p, 0xa08f6c, .5 + b.p.distanceTo(b.o) * .006, 1.4); return true; }
-    return b.p.z < -900;
+    // 牆、地、天花板與盡頭的收彈器：取最先碰到的面
+    const q = b.p, X = HALL.x, E = HALL.end + 2.4; let k = 2, n: THREE.Vector3 | null = null; const face = (a: number, c: number, at: number, x: number, y: number, z: number) => { const f = (at - a) / (c - a); if (f >= 0 && f < k) { k = f; n = new THREE.Vector3(x, y, z); } };
+    if (q.y <= 0) face(p0.y, q.y, 0, 0, 1, 0); if (q.y >= HALL.h) face(p0.y, q.y, HALL.h, 0, -1, 0); if (q.x <= -X) face(p0.x, q.x, -X, 1, 0, 0); if (q.x >= X) face(p0.x, q.x, X, -1, 0, 0); if (q.z <= E) face(p0.z, q.z, E, 0, 0, 1); if (q.z >= HALL.back) face(p0.z, q.z, HALL.back, 0, 0, -1);
+    if (!n) return false; const at = p0.clone().lerp(q, Math.min(1, k)), far = at.distanceTo(b.o); this.puff(at.clone().addScaledVector(n, .05), 0xa8a08c, .3 + far * .004, .5); this.chip(at, b.v, n, 8, q.z <= E); if (q.z > E) this.holes.hole(at, n, .07 + Math.random() * .04); return true;
   }
   private hitTarget(t: Target, x: number, rel: number, y: number, b: Bullet) {
     const v = b.v.length(), mass = b.mass; t.vel += (b.pellet ? .02 : .12) + mass * v * .28; sfx.ping(t.d);
     const m = this.marks[this.markI++ % this.marks.length]; t.plate.add(m); m.position.set(x, rel, .014); m.visible = true; m.scale.setScalar(1 + t.d / 150);
     this.puff(new THREE.Vector3(x + t.g.position.x, y, -t.d + .1), 0xc9c6ba, .25 + t.d * .003, .3); this.chip(new THREE.Vector3(x + t.g.position.x, y, -t.d + .03), b.v, new THREE.Vector3(0, 0, 1), 14, true);
-    const rows = [['命中距離', `${t.d} m`], ['飛行時間', `${b.t.toFixed(3)} s`], ['命中速度', `${Math.round(v)} m/s`], ['動能', `${Math.round(.5 * mass * v * v)} J${b.pellet ? '（單顆）' : ''}`]];
+    const rows = [['命中距離', `${t.d} m`], ['偏離靶心', `${(Math.hypot(x, rel + BULL) * 100).toFixed(1)} cm`], ['飛行時間', `${b.t.toFixed(3)} s`], ['命中速度', `${Math.round(v)} m/s`], ['動能', `${Math.round(.5 * mass * v * v)} J${b.pellet ? '（單顆）' : ''}`]];
     $('log').replaceChildren(...rows.flatMap(([a, c]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = c; return [d, e]; })); $('log').hidden = false;
   }
 }

@@ -77,7 +77,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
     gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
     const S = gun.spec; $('name').textContent = S.name; $('intro').textContent = S.intro; $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
-    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').textContent = id === 'm4a1' ? '紅點瞄準鏡' : '全像瞄準鏡'; $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
+    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').textContent = id === 'm4a1' || id === 'akm' ? '紅點瞄準鏡' : '全像瞄準鏡'; $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
     $('cycle').textContent = 'slide' in gun.info ? '拉動滑套' : S.pump ? '推拉護木' : '拉動槍機'; $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', p.name); $('labels').append(s); return { id: pid, s }; });
@@ -111,7 +111,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
     $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
   }
-  $('enter').onclick = async () => { hold(false); lock(); await prep(); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
+  $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
     $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
   // 暫停時的選槍畫面：點任一把就換上並繼續射擊
