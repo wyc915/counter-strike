@@ -66,6 +66,20 @@ def basehuman(n):
     m = re.match(r'^([LR])(Thigh|Calf|Foot|Collarbone|Upperarm1|Forearm1|Forearm3|Palm|Digit(\d)([123]))$', n)
     if m: return ({'Thigh': 'thigh', 'Calf': 'shin', 'Foot': 'foot', 'Collarbone': 'clav', 'Upperarm1': 'arm', 'Forearm1': 'fore', 'Forearm3': '=twist', 'Palm': 'hand'}.get(m[2]) or f'f{m[3]}{m[4]}') + m[1]
     return {'FootBone002': 'toeL', 'FootBone001': 'toeR'}.get(n)
+def biped(n):
+    n = re.sub(r'^Bip001 |_\d+$', '', n); c = {'Pelvis': 'hips', 'Spine': 'spine1', 'Spine1': 'spine2', 'Spine2': 'chest', 'Neck': 'neck', 'Head': 'head'}
+    if n in c: return c[n]
+    m = re.match(r'^([LR]) (Clavicle|UpperArm|Forearm|Hand|Thigh|Calf|Foot|Toe0|Finger([012])([12]?))$', n) # 只有三指：拇指、食指、無名指
+    return m and ({'Clavicle': 'clav', 'UpperArm': 'arm', 'Forearm': 'fore', 'Hand': 'hand', 'Thigh': 'thigh', 'Calf': 'shin', 'Foot': 'foot', 'Toe0': 'toe'}.get(m[2]) or f"f{ {'0': 1, '1': 2, '2': 4}[m[3]] }{int(m[4] or 0) + 1}") + m[1]
+def rigdef(n):
+    n = re.sub(r'_\d+$', '', n); c = {'DEF-spine': 'hips', 'DEF-spine.001': 'spine1', 'DEF-spine.002': 'spine2', 'DEF-spine.003': 'chest', 'DEF-spine.004': 'neck', 'DEF-spine.005': '=neck', 'DEF-spine.006': 'head', 'ORG-face': '=head', 'ORG-spine.004': '=neck', 'ORG-spine.005': '=neck', 'ORG-spine.006': '=head', 'ORG-spine.003': '=chest', 'ORG-spine': '=hips'}
+    if n in c: return c[n]
+    if n == 'DEF-jaw': return 'jaw'
+    if re.match(r'DEF-(jaw|chin|lip\.B|tongue)', n): return '=jaw'
+    m = re.match(r'^(?:DEF|ORG)-(shoulder|upper_arm|forearm|hand|thigh|shin|foot|toe|breast|palm\.0\d|pelvis)\.([LR])(\.001)?$', n)
+    if m: b = {'shoulder': 'clav', 'upper_arm': 'arm', 'forearm': 'fore', 'breast': '=chest', 'pelvis': '=hips'}.get(m[1], '=hand' if m[1][:4] == 'palm' else m[1]); b = '=' + b if n[:3] == 'ORG' and b[0] != '=' else b; b = {'fore': '=twist'}.get(b, '=' + b) if m[3] else b; return b + m[2] if b[1:] not in ('chest', 'hips') else b
+    m = re.match(r'^DEF-(thumb|f_index|f_middle|f_ring|f_pinky)\.0([123])\.([LR])$', n)
+    return m and f"f{['thumb', 'f_index', 'f_middle', 'f_ring', 'f_pinky'].index(m[1]) + 1}{m[2]}{m[3]}"
 def mirror(j):
     o = {}
     for k, v in j.items():
@@ -89,7 +103,7 @@ def complete(j, H):
         if 'f21' + s not in j:
             up = A3([0, 0, 1.]); d = unit(k - j['hand' + s]); side = unit(up - d * (up @ d)); L = np.linalg.norm(f - k)
             for n in range(1, 6): b = (k + side * (.018 * (3.5 - n)) * H / 1.75) if n > 1 else j['hand' + s] + side * .03; [j.__setitem__(f'f{n}{i}{s}', b + unit(f - k) * L * (i - 1) / 3) for i in (1, 2, 3)]
-        for i in (1, 2, 3): j.setdefault(f'f3{i}{s}', (j[f'f2{i}{s}'] + j[f'f4{i}{s}']) / 2)
+        for i in (1, 2, 3): j.setdefault(f'f3{i}{s}', (j[f'f2{i}{s}'] + j[f'f4{i}{s}']) / 2); j.setdefault(f'f5{i}{s}', j[f'f4{i}{s}'] + (j[f'f4{i}{s}'] - j[f'f2{i}{s}']) * .5)
         if 'toe' + s not in j: j['toe' + s] = j['foot' + s] * [1, .25, 1] + [0, 0, .11 * H / 1.75]
     h = j['head']; j.setdefault('jaw', h + [0, .02, .02]); j.setdefault('eyeL', h + [.032, .07, .09]); j.setdefault('eyeR', j['eyeL'] * [-1, 1, 1]); R = A3([j[b] for b in BONES]); T = []
     for i, b in enumerate(BONES): c = PARENTS.index(i) if i in PARENTS else -1; T.append(R[c] if c >= 0 and not re.match('head|hand', b) else A3([0, H, h[2]]) if b == 'head' else R[ID['f31' + b[-1]]] if b[:4] == 'hand' else R[PARENTS[i]] + (R[i] - R[PARENTS[i]]) * 1.8)
@@ -215,6 +229,8 @@ WHO = {
     'runner': dict(src='manthing.glb', H=1.9, map=basehuman, tris=16000),
     'crawler': dict(src='animated_injured_zombie_crawling_loop.glb', H=1.66, map=mixamo, tris=0, alpha=True),
     'brute': dict(src='bloodthirsty_zombie_monster.glb', H=2.2, tall=2.2, tris=17000, rebake=True, girth=dict(arm=1.5, fore=1.4, hand=1.3, thigh=1.5, shin=1.3, foot=1.4, toe=1.3, chest=1.5, spine2=1.35, spine1=1.2, hips=1.3, clav=1.5)),
+    'bloater': dict(src='mutant.glb', H=1.92, map=biped, tris=0, swell=[([0, 1.24, .05], [.46, .44, .46], .13), ([-.16, 1.62, -.12], [.30, .30, .30], .06), ([.14, 1.52, .16], [.10, .10, .12], .035), ([-.19, 1.30, .22], [.09, .09, .12], .035), ([.05, 1.06, .24], [.10, .09, .12], .03), ([.22, 1.24, -.16], [.12, .13, .14], .04), ([-.10, 1.36, -.24], [.11, .11, .14], .04), ([.55, 1.30, -.06], [.17, .22, .17], .035), ([-.17, .84, .06], [.14, .16, .16], .03)]),
+    'leaper': dict(src='creature_rigged.glb', H=1.7, map=rigdef, tris=15000),
     'tyrant': dict(src='zombie_bind_hunter.glb', H=2.4, tris=0, girth=dict(hips=1.4, spine1=1.5, spine2=1.6, chest=1.9, neck=1.2, head=1.3, clav=1.6, arm=1.9, fore=1.8, hand=1.8, thigh=1.2, shin=1.4, foot=1.6, toe=1.6)),
 }
 def build(who, folder):
@@ -256,6 +272,8 @@ def build(who, folder):
         else: a, n, r = next(iter(M.values())); tex = [x.resize((2048, 2048), Image.LANCZOS) for x in (a if C.get('alpha') else a.convert('RGB'), n, r)]
         if C['tris']:
             q = subprocess.run(['node', ROOT + '/tools/simplify.mjs'], input=struct.pack('<3I', len(P), F.size, C['tris'] * 3) + P.astype(np.float32).tobytes() + np.c_[N, U * 4].astype(np.float32).tobytes() + F.astype(np.uint32).tobytes(), capture_output=True, check=True); print(' ', q.stderr.decode().strip()); F = np.frombuffer(q.stdout, np.uint32).reshape(-1, 3).astype(int); F, (P, N, U, W) = compact(F, P, N, U, W)
+    for c, rad, amt in C.get('swell', []): # 腫脹：由中心往外推
+        d = P - A3(c); k = np.clip(1 - np.linalg.norm(d / A3(rad), axis=1), 0, 1); k = k * k * (3 - 2 * k); P = P + unit(d * [1, .5, 1]) * (k * amt)[:, None]; N = vnormals(P, F)
     if W is None or not W.any(): ids, W = autoweight(P, F, R, T, H, C.get('girth', {}))
     else: ids = np.arange(len(BONES))
     if who in POSE: # 扳直後重新貼地並縮到指定身高

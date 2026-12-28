@@ -7,6 +7,8 @@ const arms = (gone: number) => (gone & 1) + (gone >> 1 & 1);
 export const low = (type: MonsterId, gone: number) => type === 'crawler' || (gone & LEGS) > 0;
 /** 這隻怪物還能不能再斷這一肢；暴君最多斷一隻手 */
 export const canLose = (S: MonsterSpec, gone: number, limb: number) => Number.isInteger(limb) && limb >= 0 && limb < 4 && !lost(gone, limb) && S.limb[limb < 2 ? 0 : 1] > 0 && !(S.tier === 'Boss' && gone & ARMS);
+/** 自爆者的膿囊長在左手，手還在才能自爆 */
+export const armed = (type: MonsterId, gone: number) => type === 'bloater' && !lost(gone, 0);
 /** 斷肢後剩下的能力 */
 export function able(S: MonsterSpec, gone: number) {
   const n = arms(gone), legs = (gone & LEGS) > 0, down = low(S.id, gone);

@@ -102,6 +102,21 @@ export class Smoke {
   update(dt: number) { for (const s of this.list) { if (!s.m.visible) continue; s.t += dt; const k = s.t / s.life; if (k >= 1) { s.m.visible = false; continue; } s.v.multiplyScalar(Math.exp(-3.2 * dt)); s.v.y += .22 * dt; s.m.position.addScaledVector(s.v, dt); const q = (s.m.material as THREE.ShaderMaterial).uniforms, h = s.hot * Math.exp(-s.t * 26); q.k.value = s.size * .5 * (1 + s.grow * Math.sqrt(k)); q.t.value = s.t; q.a.value = s.a * (1 - k) ** 1.5; (q.c.value as THREE.Color).setRGB(s.c.r + h, s.c.g + h * .45, s.c.b + h * .14); } }
 }
 
+// ── 爆炸 ──
+/** 膿囊爆炸：一瞬間的火光，隨後是翻滾的血霧與濃煙 */
+export class Blast {
+  readonly root = new THREE.Group(); readonly at = V(); private fire = [flame(), flame()]; private smoke = new Smoke(22); private t = 9;
+  constructor() { this.root.add(...this.fire, this.smoke.root); this.fire.forEach(f => { f.visible = false; }); }
+  go(p: THREE.Vector3, ambient: number) {
+    this.at.copy(p); this.t = 0; this.fire.forEach((f, i) => { f.position.copy(p); f.position.y += i * .25; (f.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 7; });
+    const c = (h: number) => new THREE.Color(h).multiplyScalar(Math.max(.35, ambient)), d = V();
+    for (let i = 0; i < 6; i++) this.smoke.add(d.copy(p).add(V().set(rnd(-.4, .4), rnd(-.5, .4), rnd(-.4, .4))), c(0x3a312c), 1.7, V().set(rnd(-1.4, 1.4), rnd(.6, 1.6), rnd(-1.4, 1.4)), .95, 3.0, 1.5, .5);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + rnd(-.3, .3), v = V().set(Math.cos(a), rnd(-.1, .9), Math.sin(a)); this.smoke.add(d.copy(p).addScaledVector(v, .3), c(i % 3 ? 0x8a0f08 : 0xa03a18), rnd(.7, 1.2), v.clone().multiplyScalar(rnd(3.5, 6.5)), 1, 1.5, 1.9, i % 3 ? .8 : 3); }
+  }
+  /** 回傳火光亮度 0–1 */
+  update(dt: number) { this.smoke.update(dt); this.t += dt; const k = Math.max(0, 1 - this.t / .16); this.fire.forEach((f, i) => { f.visible = k > 0; const q = (f.material as THREE.ShaderMaterial).uniforms; q.a.value = 7 * k * k; q.dim.value.setScalar((i ? 1.3 : 2.1) * (.55 + this.t * 5)); }); return k * k; }
+}
+
 // ── 彈殼 ──
 interface Case { p: THREE.Vector3; q: THREE.Quaternion; v: THREE.Vector3; w: THREE.Vector3; t: number; k: number; still: boolean; hits: number }
 interface Kind { mesh: THREE.InstancedMesh; r: number; snd: string; list: Case[]; i: number }

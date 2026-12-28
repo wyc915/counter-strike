@@ -15,8 +15,8 @@ import { store } from './store';
 import { ARSENAL } from './weapons';
 import { BAT_SPEC } from './weapons/bat';
 import type { Gun } from './weapons/kit';
-import { able, canLose, swing } from './core/limbs';
-import { Creatures, type View } from './world/creatures';
+import { able, armed, canLose, swing } from './core/limbs';
+import { Creatures, swell, type View } from './world/creatures';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; return e; };
@@ -72,7 +72,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
 
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
-    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height)); $('loading').hidden = true;
+    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1))); $('loading').hidden = true;
       $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = tr('模型載入失敗，請重新整理後再試一次'); });
   }
@@ -93,7 +93,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     : Object.values(MONSTERS).map(m => option(m.id, tr(m.name), () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
-  $('do-walk').onclick = () => { act = -1; if (beast) beast.m.dead = -1; }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; beast.m.style = swing(beast.m.style ? 0 : 1, beast.gone); sfx.growl(beast.type, 0, 0); } }; $('do-die').onclick = () => { act = -1; if (beast) beast.m.dead = 0; };
+  $('do-walk').onclick = () => { act = -1; if (beast) beast.m.dead = -1; }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; const bomb = armed(beast.type, beast.gone); beast.m.style = bomb ? 3 : swing(beast.m.style ? 0 : 1, beast.gone); if (bomb) sfx.fuse(0, 0); else sfx.growl(beast.type, 0, 0); } }; $('do-die').onclick = () => { act = -1; if (beast) beast.m.dead = 0; };
 
   /** 依序打斷手腳，全部斷過後復原 */
   $('do-cut').onclick = () => { if (!beast) return; unlock(); const S = MONSTERS[beast.type], C = creatures(), l = [1, 2, 0, 3].find(q => canLose(S, beast!.gone, q)); if (l === undefined) C.sever(beast, 0); else { C.sever(beast, beast.gone | 1 << l); sfx.sever(0, 0); } beast.m.gait = Creatures.gait(beast.type, beast.gone); beast.m.dead = -1; act = -1; };
@@ -141,7 +141,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if ((held || beast) && isOn('slowmo')) dt *= .2;
     if (held) { holdFrame(dt); return; }
     if (range.active) { range.update(dt); r.toneMappingExposure = .5; range.render(r); r.toneMappingExposure = 1; return; }
-    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / (STRIDE[m.gait] * beast.rig.A.height); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
+    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / (STRIDE[m.gait] * beast.rig.A.height); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; swell(beast); if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
     const p = gun.pose; p.explode = Math.abs(p.explode - explode) < .0005 ? explode : damp(p.explode, explode, 8, dt); p.collapsed = damp(p.collapsed, collapse, 10, dt);
     cyc += dt; p.charge = c(cyc, 0, .3) * (1 - c(cyc, .4, .46)); p.bolt = p.charge; if (gun.spec.boltAction) { p.turn = c(cyc, 0, .16) * (1 - c(cyc, .52, .66)); p.bolt = c(cyc, .15, .32) * (1 - c(cyc, .38, .52)); } if (cyc < 1) p.cover = Math.max(p.cover, c(cyc, .02, .1)); else p.cover = damp(p.cover, 0, cyc > 3 ? 6 : 0, dt);
     gun.update(); demo.visible = p.explode > .5; stage.scale.setScalar(gun.show.scale * (1 - p.explode * .28)); stage.position.set(p.explode * -.03, p.explode * .03, 0);

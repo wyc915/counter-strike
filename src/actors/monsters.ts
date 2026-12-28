@@ -3,6 +3,7 @@ import { noise3 } from './skins';
 import { type Anatomy, NOISE } from './body';
 import type { Model } from './imported';
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ss = THREE.MathUtils.smoothstep;
 /** 鎮暴頭盔：盔體、護頸與破裂的面罩 */
@@ -61,6 +62,27 @@ const CRAWL: Model = { jaw: [0, 1.50, 0], bite: -.16, gape: .24, chin: chin(1.50
 /** 裝甲巨漢：ItsKrish7；護具與頭盔為另外加上 */
 const BERSERK: Model = { jaw: [-.05, 1.92, .48], bite: -.16, gape: .20, chin: chin(1.92, .48, .35, .50, 1.70, -.05, .125), mouth: [0, 1.7, .6], eye: [.035, 1.85, .6], thick: 1.25, hunch: .35, plates: true,
   skin: `col=mix(vec3(L),col,1.05)*vec3(.80,.76,.72)*(.62+.40*n1); rough=.62+.2*n2; height=D*.0022+(n3-.5)*.0009; float wet=sm(.04,.14,(ph.r-ph.g)/(ph.r+.03)*step(.02,ph.r))*sm(.45,.62,n2); rough=mix(rough,.36,wet*.7); float vr=sm(.88,.95,ridge(P*16.+n1*1.5)); col=mix(col,vec3(.05,.035,.05),vr*.35); height+=vr*.0007;` };
+/** 自爆者：Deko；膿囊為另外加上 */
+const BLOAT: Model = { jaw: [0, 1.70, .06], mouth: [0, 1.64, .30], eye: [.05, 1.75, .28], thick: 1.35, hunch: .55,
+  skin: `col=mix(vec3(L),col,.72)*vec3(.92,.84,.70)*(.34+.26*n1); rough=clamp(rough*.5+.30,.34,.82); height+=D*.0014; float belly=1.-sm(.10,.46,length((P-vec3(0.,1.24,.12))*vec3(1.,.9,1.))); col=mix(col,vec3(.105,.078,.056)*(.7+.6*n2),belly*.55); rough=mix(rough,.30,belly*.6);
+   float vr=sm(.86,.95,ridge(P*10.+n1*1.8))+.6*sm(.90,.96,ridge(P*23.+n2)); col=mix(col,vec3(.060,.018,.040),clamp(vr,0.,1.)*(.35+.4*belly)); height+=vr*.0016; col=mix(col,vec3(.055,.010,.007),sm(.55,.68,fbm(P*vec3(9.,5.,9.)+seed))*.62);
+   float sac=1.-sm(.12,.34,distance(P,vec3(.61,1.02,.06))); col=mix(col,mix(vec3(.16,.045,.012),vec3(.05,.010,.008),n2),sac*.85); rough=mix(rough,.28,sac*.8);` };
+/** 膿囊：許多泡泡黏成一團，半透明的膜底下透出光 */
+function blister(lobes: [number, number, number, number][], hot: number, detail = 22) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x3a1208, roughness: .27, emissive: 0xff5a10, emissiveIntensity: hot, vertexColors: true }); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float gap=vColor.r, w=fbm(vB*22.), v=.75*sm(.90,.99,ridge(vB*17.+w*1.4)*1.12)+.45*sm(.90,.99,ridge(vB*44.+w*2.)*1.12), f=clamp(dot(normalize(vViewPosition),normal),0.,1.), p=vn(vB*150.); v=clamp(v,0.,1.); diffuseColor.rgb=mix(vec3(.10,.022,.014),diffuseColor.rgb/max(gap,.05),gap)*(.55+.6*w+.2*p); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.006,.010),v*.8); totalEmissiveRadiance*=mix(vec3(.75,.16,.05),vec3(1.,.95,.75),pow(f,2.5)*sm(.35,.7,w))*(.05+.95*pow(f,2.2))*gap*gap*(.25+1.1*sm(.28,.66,w))*(1.-.75*v);'); };
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'), 1e-5), p = g.attributes.position, d = new THREE.Vector3(), q = new THREE.Vector3(), c = lobes.map(l => new THREE.Vector3(l[0], l[1], l[2])), K = 95, C = new Float32Array(p.count * 3);
+  const sdf = (x: THREE.Vector3) => { let s = 0; lobes.forEach((l, i) => { s += Math.exp(-K * (x.distanceTo(c[i]) - l[3])); }); return -Math.log(s) / K; };
+  for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i).normalize(); let t = .5; for (let k = 0; k < 48; k++) { const e = sdf(q.copy(d).multiplyScalar(t)); t -= e * .8; if (Math.abs(e) < 1e-4 || t < .01) break; } q.copy(d).multiplyScalar(t); q.addScaledVector(d, (noise3(q.x * 26, q.y * 26, q.z * 26) - .5) * .020); q.toArray(p.array, i * 3); let sum = 0, top = 0; lobes.forEach((l, j) => { const e = Math.exp(-K * .55 * (q.distanceTo(c[j]) - l[3])); sum += e; top = Math.max(top, e); }); C.fill(ss(top / sum, .42, .97), i * 3, i * 3 + 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.computeVertexNormals(); return new THREE.Mesh(g, mat);
+}
+/** 自爆者左手的膿囊；名為 heart 的可被打中，userData.limb 為跟著哪隻手 */
+function sacs(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
+  const up = A.at('foreL').sub(A.at('handL')).normalize(), at = (t: number, x = 0, y = 0, z = 0): [number, number, number] => [up.x * t + x, up.y * t + y, up.z * t + z];
+  const hand = blister([[...at(-.02), .105], [...at(.09, .06, 0, .06), .075], [...at(.10, -.055, .01, -.03), .066], [...at(-.10, .06, 0, .02), .072], [...at(-.09, -.06, 0, .05), .062], [...at(.0, .105, 0, -.04), .058], [...at(.02, -.075, .0, .085), .056], [...at(.19, .0, 0, .03), .056], [...at(-.17, .0, 0, .04), .046], [...at(.03, .02, 0, -.115), .054], [...at(-.03, .055, 0, .115), .044], [...at(.05, -.115, 0, .01), .040], [...at(.16, .055, 0, -.02), .040]], 2.6); hand.name = 'heart'; hand.userData.limb = 0;
+  const arm = blister([[0, 0, 0, .040], [.028, .035, .01, .028], [-.02, .05, .02, .022], [.01, -.045, .01, .026]], 1.6, 10), a = A.at('foreL'), m = a.clone().lerp(A.at('handL'), .30), s = surf(m, new THREE.Vector3(.5, 0, .85).normalize()); arm.position.copy(s?.p ?? m).sub(a); arm.userData.limb = 0;
+  return [['handL', hand], ['foreL', arm]];
+}
 /** 暴君：KIFIR（CC BY-NC 4.0） */
 const HUNTER: Model = { jaw: [0, 2.01, .22], bite: -.10, gape: .34, chin: p => ss(1.956 - p.y, 0, .007) * ss(p.y, 1.835, 1.865) * ss(p.z, .22, .31) * (1 - ss(Math.abs(p.x), .12, .15)), mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
   skin: `col=mix(vec3(L),col,.92)*vec3(.74,.70,.68)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
@@ -74,6 +96,7 @@ export const LOOKS: Record<string, Look> = {
   walker: look(1.3, ROTTEN, { blood: .7, wear: { tex: 'jean', nrm: 'jean_n', sat: .15, lum: .24, tear: .3, end: .17 } }),
   walker2: look(4.7, OFFICE), runner: look(8.2, SKULL), crawler: look(12.4, CRAWL), spitter: look(21.9, HAZMAT),
   brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x262b2f, false); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
+  bloater: look(27.4, BLOAT, { attach: sacs }),
   tyrant: look(45.7, HUNTER, { attach: core }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */
