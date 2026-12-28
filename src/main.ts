@@ -90,8 +90,8 @@ function start() {
   const songs = document.querySelectorAll<HTMLButtonElement>('.music'), showSong = () => { for (const b of songs) b.textContent = music.label; }; for (const b of songs) b.onclick = () => { unlock(); sfx.click(); music.next(); showSong(); }; onLang(showSong);
   const score = () => music.play(mode === 'home' || mode === 'game' && !$('end').hidden ? 'menu' : mode === 'game' ? game.song : gallery?.range.active ? null : 'menu');
   /** 瀏覽器規定點過頁面才能出聲，所以先請玩家點一下再進首頁；已放行或音樂關閉時略過 */
-  const enter = $('enter'), open = () => { if (enter.hidden) return; enter.hidden = true; unlock(); score(); };
-  if (!music.on) enter.hidden = true; else { const probe = new AudioContext(), test = () => { if (probe.state === 'running') open(); if (enter.hidden && probe.state !== 'closed') void probe.close(); }; probe.onstatechange = test; test(); enter.focus(); enter.onclick = () => { open(); test(); }; }
+  const gate = $('gate'), open = () => { if (gate.hidden) return; gate.hidden = true; unlock(); score(); };
+  if (!music.on) gate.hidden = true; else { const probe = new AudioContext(), test = () => { if (probe.state === 'running') open(); if (gate.hidden && probe.state !== 'closed') void probe.close(); }; probe.onstatechange = test; test(); gate.focus(); gate.onclick = () => { open(); test(); }; }
   shown.then(() => { unlock(); score(); }); const wake = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'], poke = () => { unlock(); if (awake()) for (const e of wake) removeEventListener(e, poke, true); }; for (const e of wake) addEventListener(e, poke, true);
 
   // ── 主迴圈 ──

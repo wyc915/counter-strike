@@ -22,8 +22,8 @@ button[aria-pressed=true]{--plate:var(--dark);color:var(--chalk)}
 .sheet:after{content:"";position:absolute;z-index:-1;inset:0;background:url(./assets/ui/paper.webp) center/100% 100%;filter:drop-shadow(0 6px 8px rgb(0 0 0/.55));transform:rotate(var(--tilt,0deg));pointer-events:none}
 .sheet :is(h2,p,dl,ul,fieldset,legend,.field,#nick){position:relative}
 .sheet:before{content:"";position:absolute;left:50%;top:-14px;width:112px;height:28px;margin-left:-60px;background:url(./assets/ui/tape.webp) center/100% 100%;transform:rotate(-2.5deg)}
-#enter{position:fixed;inset:0;z-index:3;width:100%;padding:0;border:0;border-image:none;background:rgb(8 7 5/.9);color:var(--chalk);font-size:26px;font-weight:700;letter-spacing:.08em;cursor:pointer}
-#enter span{border-bottom:3px solid #b3261e;padding-bottom:8px}
+#gate{position:fixed;inset:0;z-index:3;width:100%;padding:0;border:0;border-image:none;background:rgb(8 7 5/.9);color:var(--chalk);font-size:26px;font-weight:700;letter-spacing:.08em;cursor:pointer}
+#gate span{border-bottom:3px solid #b3261e;padding-bottom:8px}
 #loading{--plate:var(--dark);position:fixed;z-index:4;left:32px;top:28px;margin:0;padding:15px 26px;color:var(--chalk);font-weight:700}
 #loading.busy{left:50%;top:50%;width:340px;margin:-48px 0 0 -170px;padding:22px 30px 26px;text-align:center;font-size:18px;isolation:isolate}
 #loading.busy:before{content:"";position:fixed;inset:0;z-index:-1;background:rgb(10 8 5/.66)}
