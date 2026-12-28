@@ -24,7 +24,7 @@
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
       <dt><kbd>滑鼠</kbd></dt><dd>左鍵射擊，右鍵瞄準，滾輪或 1–4 換槍</dd>
       <dt><kbd>R</kbd><kbd>B</kbd></dt><dd>換彈／切換單發與全自動</dd>
-      <dt><kbd>E</kbd><kbd>Q</kbd></dt><dd>撿槍、救隊友／使用急救箱</dd>
+      <dt><kbd>E</kbd><kbd>Q</kbd><kbd>M</kbd></dt><dd>撿槍、救隊友／使用急救箱／地圖</dd>
     </dl>
   </header>
   <div id="board">
@@ -99,6 +99,7 @@
 </main>
 
 <section id="play" hidden>
+  <canvas id="mini" width="344" height="344" aria-label="小地圖"></canvas>
   <div id="blood"></div>
   <div id="bile"></div>
   <div id="spatter"></div>
@@ -114,6 +115,7 @@
   <ul id="mates"></ul>
   <ol id="slots"></ol>
   <p id="room-tag"></p>
+  <canvas id="bigmap" hidden aria-label="地圖"></canvas>
 </section>
 <section id="end" hidden>
   <div class="sheet"><h2 id="end-title"></h2><p id="end-text"></p><dl id="end-stats"></dl></div>

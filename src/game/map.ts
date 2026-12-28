@@ -1,0 +1,40 @@
+import paperUrl from '../assets/ui/paper.webp';
+import { type City, HALF_X, HALF_Z, ROAD, ROADS_X, ROADS_Z, rng } from '../core/city';
+import type { ZoneNow } from '../core/zone';
+/** 手繪地圖每公尺的像素與紙張留白 */
+const K = 4.8, PAD = 74, W = Math.round(HALF_X * 2 * K + PAD * 2), H = Math.round(HALF_Z * 2 * K + PAD * 2), INK = '#2a2117', RED = '#b0210f', BLUE = '#1f3f86';
+const X = (x: number) => (x + HALF_X) * K + PAD, Y = (z: number) => (z + HALF_Z) * K + PAD, $ = (id: string) => document.getElementById(id)!;
+export interface Mark { x: number; z: number; name: string; down: boolean }
+export interface MapState { me: { x: number; z: number; yaw: number }; mates: Mark[]; zone: ZoneNow | null }
+
+/** 破舊的手繪地圖：只憑印象畫出部分街道與房屋，還有污漬蓋住，刻意看不出完整布局。逃生點不會出現在上面 */
+function sketch(c: CanvasRenderingContext2D, city: City, paper: HTMLImageElement | null) {
+  const R = rng(90210), j = (a: number) => (R() - .5) * 2 * a; c.clearRect(0, 0, W, H); if (paper) c.drawImage(paper, 0, 0, W, H); else { c.fillStyle = '#b8a67d'; c.fillRect(20, 20, W - 40, H - 40); }
+  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = INK;
+  /** 炭筆線：抖動、深淺不一，偶爾重描一次 */
+  const line = (x0: number, y0: number, x1: number, y1: number, w = 2.4, a = .7) => { for (let n = R() < .35 ? 2 : 1; n--;) { c.globalAlpha = a * (.55 + R() * .45); c.lineWidth = w * (.6 + R() * .7); c.beginPath(); c.moveTo(x0 + j(4), y0 + j(4)); c.quadraticCurveTo((x0 + x1) / 2 + j(7), (y0 + y1) / 2 + j(7), x1 + j(5), y1 + j(5)); c.stroke(); } };
+  for (const [list, half, v] of [[ROADS_X, HALF_Z, true], [ROADS_Z, HALF_X, false]] as const) for (const r of list) for (const s of [-1, 1]) for (let t = -half; t < half; t += 13) { if (R() < .52) continue; const o = r + s * ROAD, e = Math.min(half, t + 9 + R() * 7); if (v) line(X(o), Y(t), X(o), Y(e)); else line(X(t), Y(o), X(e), Y(o)); }
+  for (const b of city.buildings) { if (R() < .5) continue; const q: [number, number][] = [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(([x, z]) => [X(x + j(1)), Y(z + j(1))]), skip = Math.floor(R() * 6); for (let i = 0; i < 4; i++) if (i !== skip) line(...q[i], ...q[(i + 1) % 4], 2.8, .75);
+    if (R() < .4) for (let y = q[0][1] + 8; y < q[2][1] - 4; y += 11 + R() * 6) line(q[0][0] + 5, y + 7, q[1][0] - 5, y - 7, 1.4, .3); }
+  c.globalAlpha = .7; c.font = '700 44px Iansui,"Noto Sans TC",sans-serif'; for (const [x, z] of [[-54, 58], [52, -62], [6, 4]]) { c.save(); c.translate(X(x), Y(z)); c.rotate(j(.4)); c.fillText('？', -20, 16); c.restore(); }
+  for (const [x, z] of [[-56, -8], [30, 66]]) { line(X(x - 9), Y(z - 8), X(x + 9), Y(z + 8), 4, .6); line(X(x + 9), Y(z - 9), X(x - 8), Y(z + 9), 4, .6); }
+  // 水漬與磨掉的地方蓋住部分線條
+  for (let i = 0; i < 15; i++) { const x = PAD + R() * (W - PAD * 2), y = PAD + R() * (H - PAD * 2), r = 50 + R() * 100, wear = i % 2, g = c.createRadialGradient(x, y, r * .1, x, y, r), k = wear ? '184,166,125' : '92,62,28'; g.addColorStop(0, `rgba(${k},${wear ? .92 : .30})`); g.addColorStop(.72, `rgba(${k},${wear ? .55 : .24})`); g.addColorStop(.86, `rgba(${k},${wear ? .2 : .42})`); g.addColorStop(1, `rgba(${k},0)`); c.globalAlpha = 1; c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (const u of [.34, .67]) { c.globalAlpha = .28; c.fillStyle = '#1d150b'; c.fillRect(W * u, 0, 2, H); c.fillRect(0, H * u, W, 2); c.globalAlpha = .3; c.fillStyle = '#efe3c0'; c.fillRect(W * u + 2, 0, 3, H); c.fillRect(0, H * u + 2, W, 3); }
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+}
+/** 左上角小地圖，以及按 M 展開的大地圖；上方一律為北 */
+export class MapView {
+  private base = document.createElement('canvas'); private mini = $('mini') as HTMLCanvasElement; private big = $('bigmap') as HTMLCanvasElement; private t = 0; open = false;
+  constructor(city: City) { this.base.width = this.big.width = W; this.base.height = this.big.height = H; const c = this.base.getContext('2d')!; sketch(c, city, null); const p = new Image(); p.onload = () => { sketch(c, city, p); }; p.src = paperUrl; }
+  toggle(on = !this.open) { this.open = on; this.big.hidden = !on; this.t = 0; }
+  update(dt: number, s: MapState) { if ((this.t -= dt) > 0) return; this.t = 1 / 20;
+    { const n = this.mini.width, k = .9, c = this.mini.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#15110b'; c.fillRect(0, 0, n, n); c.setTransform(k, 0, 0, k, n / 2 - X(s.me.x) * k, n / 2 - Y(s.me.z) * k); c.drawImage(this.base, 0, 0); this.marks(c, s, 1.5, false); }
+    if (this.open) { const c = this.big.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.drawImage(this.base, 0, 0); this.marks(c, s, 1.25, true); }
+  }
+  private marks(c: CanvasRenderingContext2D, s: MapState, k: number, names: boolean) {
+    const Z = s.zone; c.save(); c.globalCompositeOperation = 'source-atop'; c.strokeStyle = BLUE; if (Z) { c.globalAlpha = .9; c.lineWidth = 5 * k; if (Z.now.r > 0) { c.beginPath(); c.arc(X(Z.now.x), Y(Z.now.z), Z.now.r * K, 0, 7); c.stroke(); } c.lineWidth = 3 * k; c.setLineDash([12 * k, 9 * k]); c.beginPath(); c.arc(X(Z.next.x), Y(Z.next.z), Math.max(Z.next.r * K, 7), 0, 7); c.stroke(); } c.restore();
+    c.font = `700 ${19 * k}px Iansui,"Noto Sans TC",sans-serif`; c.textAlign = 'center'; for (const m of s.mates) { c.strokeStyle = c.fillStyle = m.down ? RED : BLUE; c.lineWidth = 3.4 * k; const x = X(m.x), y = Y(m.z), r = 6 * k; c.beginPath(); if (m.down) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); } else { c.arc(x, y, r, 0, 7); c.fill(); } if (names) c.fillText(m.name, x, y - 12 * k); }
+    c.save(); c.translate(X(s.me.x), Y(s.me.z)); c.rotate(-s.me.yaw); c.scale(k, k); c.beginPath(); c.moveTo(0, -15); c.lineTo(10, 11); c.lineTo(0, 5); c.lineTo(-10, 11); c.closePath(); c.fillStyle = RED; c.strokeStyle = '#f0e4c4'; c.lineWidth = 2.5; c.stroke(); c.fill(); c.restore();
+  }
+}

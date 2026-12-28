@@ -1,4 +1,5 @@
 import { shuffled, vacant } from './squad';
+import { outside, Zone } from './zone';
 import type { Load } from './weapon';
 import { DIFFICULTY, ELITE_DROPS, BOSS_DROPS, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
 import { HALF_X, HALF_Z, ROAD, ROADS_X, ROADS_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
@@ -7,7 +8,7 @@ export interface Monster { id: number; type: MonsterId; x: number; z: number; ya
 export interface Player { id: string; name: string; /** 外觀（core/squad.ts） */ look: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; down: number; /** 被救援進度 */ help: number; use: boolean; gun: string; crouch: boolean; moving: number; safe: number; kills: number; gone: boolean; /** 身上的急救箱數量 */ med: number; /** 槍的狀態，供其他玩家顯示動作 */ load?: Load }
 export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number }
 export interface Acid { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** >0 表示已落地成為酸池，為剩餘秒數 */ pool: number }
-export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
+export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; /** 空字串表示倒在安全區外 */ by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
 export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
@@ -20,7 +21,7 @@ export class Sim {
   readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
   monsters: Monster[] = []; players = new Map<string, Player>(); pickups: Pickup[] = []; acids: Acid[] = []; events: SimEvent[] = [];
   time = 0; phase: 'play' | 'won' | 'lost' = 'play'; hold = 0; private n = 1; private R: () => number; private fields = new Map<string, { f: Uint16Array<ArrayBuffer>; t: number }>(); private spawnT = 3; private bossId = -1;
-  private looks: string[]; /** 地上物品每次增減就加一，供連線判斷要不要重送 */ rev = 0; /** 對戰模式的出生點，依加入順序使用 */ readonly starts: Spot[] = []; private bags = new Map<string, Set<string>>(); private most = 0;
+  private looks: string[]; /** 地上物品每次增減就加一，供連線判斷要不要重送 */ rev = 0; /** 對戰模式的出生點，依加入順序使用 */ readonly starts: Spot[] = []; private bags = new Map<string, Set<string>>(); private most = 0; /** 對戰模式的安全區 */ zone: Zone | null = null;
   constructor(readonly difficulty: Difficulty, readonly seed = Math.floor(Math.random() * 1e9), city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids), readonly rules: Rules = 'escape') {
     this.looks = shuffled(seed); this.city = city; this.solids = solids; this.nav = nav; const R = this.R = rng(seed), D = DIFFICULTY[difficulty]; this.spawn = city.spawns[Math.floor(R() * city.spawns.length)];
     const far = city.exits.filter(e => Math.hypot(e.x - this.spawn.x, e.z - this.spawn.z) > 115); this.exit = far[Math.floor(R() * far.length)];
@@ -36,6 +37,7 @@ export class Sim {
     const pool = Array.from({ length: 220 }, road), S = this.starts, add = (q: { x: number; z: number; v: boolean }) => S.push({ name: '', x: q.x, z: q.z, yaw: q.v ? (q.z > 0 ? 0 : Math.PI) : q.x > 0 ? Math.PI / 2 : -Math.PI / 2 }); // 面向地圖中央
     const rim = pool.filter(q => Math.abs(q.x) > HALF_X * .8 || Math.abs(q.z) > HALF_Z * .8); add(rim[Math.floor(R() * rim.length)] ?? pool[0]);
     while (S.length < 8) { const D = pool.map(q => far(S, q.x, q.z)), best = Math.max(...D), ok = pool.filter((_, i) => D[i] >= best * .88); add(ok[Math.floor(R() * ok.length)]); }
+    const mid = pool.filter(q => Math.abs(q.x) < HALF_X * .7 && Math.abs(q.z) < HALF_Z * .7); this.zone = new Zone(this.seed, mid[Math.floor(R() * mid.length)] ?? pool[0]);
     const put = (kind: Pickup['kind'], gap: number, gun?: string) => { const same = this.pickups.filter(q => q.kind === kind); let p = road(); for (let i = 0; i < 60 && (far(same, p.x, p.z) < gap || far(S, p.x, p.z) < (kind === 'gun' ? 14 : 4) || far(this.pickups, p.x, p.z) < 1.5); i++) p = road(); this.drop(kind, p.x, p.z, gun); };
     for (const g of DUEL_GUNS) put('gun', 24, g); for (let i = 0; i < DUEL_AMMO; i++) put('ammo', 9); for (let i = 0; i < DUEL_MED; i++) put('med', 20);
   }
@@ -68,15 +70,18 @@ export class Sim {
   shoot(by: string, id: string, energy: number, part: Part) {
     const a = this.players.get(by), p = this.players.get(id); if (this.rules !== 'duel' || !a || !p || a === p || a.gone || p.gone || p.safe > 0 || this.phase !== 'play' || !(energy > 0)) return;
     const dmg = damage(Math.min(energy, 20000), part === 'heart' ? 'torso' : part, MONSTERS.walker); p.hp -= dmg; this.events.push({ e: 'hurt', id, dmg, x: a.x, z: a.z }); if (p.hp > 0) return;
-    p.hp = 0; a.kills++; this.spill(p); p.gone = true; this.events.push({ e: 'frag', id, by, gun: a.gun, head: part === 'head' });
+    a.kills++; this.out(p, by, a.gun, part === 'head');
   }
+  private out(p: Player, by: string, gun: string, head: boolean) { p.hp = 0; this.spill(p); p.gone = true; this.events.push({ e: 'frag', id: p.id, by, gun, head }); }
+  /** 圈外持續扣血；同時撐不住時，剩餘生命最多的人留到最後 */
+  private burn(dt: number, live: Player[]) { const Z = this.zone?.at(this.time); if (!Z || this.most < 2) return; let n = live.length; for (const p of [...live].sort((a, b) => a.hp - b.hp)) { if (outside(p, Z.now) <= 0) continue; p.hp -= Z.dps * dt; if (p.hp > 0) continue; if (n < 2) { p.hp = 1; continue; } n--; this.out(p, '', '', false); } }
   hurt(p: Player, dmg: number, x: number, z: number) { if (p.down || p.gone || p.safe > 0 || this.phase !== 'play') return; dmg *= DIFFICULTY[this.difficulty].dmg; p.hp -= dmg; this.events.push({ e: 'hurt', id: p.id, dmg, x, z }); if (p.hp <= 0) { p.hp = 0; p.down = BLEED; p.help = 0; this.events.push({ e: 'down', id: p.id }); } }
   private flow(p: Player) { let f = this.fields.get(p.id); if (!f) this.fields.set(p.id, f = { f: this.nav.field(p.x, p.z), t: this.time }); else if (this.time - f.t > .4) { this.nav.field(p.x, p.z, f.f); f.t = this.time; } return f.f; }
   update(dt: number) {
     if (this.phase !== 'play') { for (const m of this.monsters) { m.t += dt; m.speed = 0; m.hitT += dt; if (m.state === 'attack' && m.t > MONSTERS[m.type].attack) { m.state = 'idle'; m.t = 0; } } return; }
     this.time += dt; const live = this.alive(), D = DIFFICULTY[this.difficulty];
-    for (const p of this.players.values()) { p.safe -= dt; if (p.gone) continue; if (!p.down) { if (p.hp < 35) p.hp = Math.min(35, p.hp + dt * 1.5); continue; } const h = live.find(q => q !== p && q.use && Math.hypot(q.x - p.x, q.z - p.z) < 1.9); if (h) { p.help += dt / REVIVE; if (p.help >= 1) { p.down = 0; p.hp = 40; p.help = 0; p.safe = 2; this.events.push({ e: 'up', id: p.id }); } } else { p.help = Math.max(0, p.help - dt); p.down = Math.max(.001, p.down - dt); if (p.down <= .001) p.gone = true; } }
-    if (this.rules === 'duel') { if (this.most > 1 && live.length < 2) { this.phase = 'won'; this.events.push({ e: 'over', won: true, winner: live[0]?.id ?? '' }); } return; }
+    for (const p of this.players.values()) { p.safe -= dt; if (p.gone) continue; if (!p.down) { if (p.hp < 35 && !(this.zone && outside(p, this.zone.at(this.time).now) > 0)) p.hp = Math.min(35, p.hp + dt * 1.5); continue; } const h = live.find(q => q !== p && q.use && Math.hypot(q.x - p.x, q.z - p.z) < 1.9); if (h) { p.help += dt / REVIVE; if (p.help >= 1) { p.down = 0; p.hp = 40; p.help = 0; p.safe = 2; this.events.push({ e: 'up', id: p.id }); } } else { p.help = Math.max(0, p.help - dt); p.down = Math.max(.001, p.down - dt); if (p.down <= .001) p.gone = true; } }
+    if (this.rules === 'duel') { this.burn(dt, live); const left = this.alive(); if (this.most > 1 && left.length < 2) { this.phase = 'won'; this.events.push({ e: 'over', won: true, winner: left[0]?.id ?? '' }); } return; }
     if (this.players.size && !live.length) { this.phase = 'lost'; this.events.push({ e: 'over', won: false }); return; }
     for (const m of this.monsters) this.think(m, dt, live, D.speed);
     // 互相推開

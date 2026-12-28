@@ -1,5 +1,6 @@
 import { DIFFICULTY, type Difficulty } from '../data/monsters';
 import { EXIT_TIME, MAX_HP, type Player, type Sim } from '../core/sim';
+import { outside } from '../core/zone';
 import { ARSENAL } from '../weapons';
 import { sfx } from '../audio';
 const $ = (id: string) => document.getElementById(id)!, el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -8,7 +9,7 @@ export interface HudState { me: Player; sim: Sim; yaw: number; boss: number; inE
 /** 遊戲中的資訊顯示 */
 export class Hud {
   private wounds: { e: HTMLElement; x: number; z: number; t: number }[] = []; private noteT = 0; private bannerT = 0; private beatT = 0; private red = 0; private bile = 0; private drops: { e: HTMLCanvasElement; t: number; life: number; run: number; y: number }[] = [];
-  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', `${duel ? '互相對戰' : DIFFICULTY[d].name}${code ? `　房號 ${code}` : ''}`); if (duel) this.banner('活到最後', '槍散落在路上，每種只有一把'); else this.banner('前往綠煙撤離', '煙柱下方就是逃生點，待滿 12 秒即可離開'); $('keys').hidden = true; }
+  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', `${duel ? '互相對戰' : DIFFICULTY[d].name}${code ? `　房號 ${code}` : ''}`); if (duel) this.banner('活到最後', '槍散落在路上，每種只有一把；安全區會越縮越小'); else this.banner('前往綠煙撤離', '煙柱下方就是逃生點，待滿 12 秒即可離開'); $('keys').hidden = true; }
   end() { $('play').hidden = true; $('locker').hidden = $('shelf').hidden = false; $('keys').hidden = false; }
   slots(ids: string[], cur: number) { $('slots').replaceChildren(...ids.map((id, i) => { const e = el('li', i === cur ? 'on' : ''); e.append(el('kbd', '', String(i + 1)), el('span', '', ARSENAL.find(a => a.spec.id === id)!.spec.name)); return e; })); }
   feed(text: string, mine: boolean) { const f = $('feed'), e = el('li', mine ? 'mine' : '', text); f.append(e); while (f.children.length > 5) f.firstChild!.remove(); setTimeout(() => e.remove(), 6000); }
@@ -25,16 +26,17 @@ export class Hud {
       c.globalCompositeOperation = 'source-atop'; c.filter = `blur(${(1 + r * .05).toFixed(1)}px)`; c.fillStyle = 'rgba(240,238,205,.42)'; c.beginPath(); c.ellipse(cx - r * .38, cy - r * .5, r * .3, r * .09, -.6, 0, 7); c.fill();
       const a = Math.random() * 6.2832, d = n > 3 ? .24 + Math.random() * .28 : .42 + Math.random() * .1, y = 50 + Math.sin(a) * d * 100; e.style.left = `${50 + Math.cos(a) * d * 100}%`; e.style.top = `${y}%`; $('spatter').append(e); this.drops.push({ e, t: 0, life: 1.3 + Math.random() * 1.7, run: 8 + big * 60, y: 0 }); }
   }
+  /** 圈外失血：畫面邊緣持續泛紅 */ burn() { this.red = Math.max(this.red, .55); }
   sting(dt: number, on: boolean) {
     this.bile = Math.max(on ? .75 : 0, this.bile - dt * .5); $('bile').style.opacity = String(this.bile);
     for (const d of this.drops) { d.t += dt; const u = d.t / d.life; d.y += d.run * dt * (.25 + u); d.e.style.transform = `translate(-50%,-50%) translateY(${d.y.toFixed(1)}px) scale(${(1 - u * .12).toFixed(3)},${(1 + u * .3).toFixed(3)})`; d.e.style.opacity = String(Math.min(1, d.t * 14) * Math.min(1, (1 - u) * 2)); if (u >= 1) d.e.remove(); } this.drops = this.drops.filter(d => d.t < d.life);
   }
   update(dt: number, s: HudState) {
-    const { me, sim } = s, dx = sim.exit.x - me.x, dz = sim.exit.z - me.z, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rel = (x: number, z: number) => Math.atan2(x * Math.cos(s.yaw) - z * Math.sin(s.yaw), x * fx + z * fz);
+    const { me, sim } = s, Z = sim.zone?.at(sim.time), goal = Z ? Z.next : sim.exit, dx = goal.x - me.x, dz = goal.z - me.z, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rel = (x: number, z: number) => Math.atan2(x * Math.cos(s.yaw) - z * Math.sin(s.yaw), x * fx + z * fz);
     const hp = Math.max(0, Math.ceil(me.hp)); put('hp', String(hp)); $('life').style.setProperty('--v', String(hp / MAX_HP)); $('life').classList.toggle('low', hp < 35);
     if (hp < 35 && hp > 0 && (this.beatT -= dt) <= 0) { this.beatT = .85; sfx.beat(); } this.red = Math.max(hp < 35 ? .32 : 0, this.red - dt * .9); $('blood').style.opacity = String(this.red);
     // 方位帶：正前方 ±75°
-    const half = 200, at = (a: number) => a / 1.31 * half, a = rel(dx, dz), d = Math.hypot(dx, dz), x = Math.max(-half + 14, Math.min(half - 14, at(a))); const m = $('exit-mark'); m.style.transform = `translateX(${x}px)`; m.dataset.side = Math.abs(a) > 1.22 ? (a < 0 ? 'l' : 'r') : ''; const duel = sim.rules === 'duel', all = [...sim.players.values()]; put('exit-dist', duel ? `存活 ${all.filter(p => !p.gone).length}／${all.length} 人` : `${sim.exit.name}　${Math.round(d)} m`);
+    const half = 200, at = (a: number) => a / 1.31 * half, a = rel(dx, dz), d = Math.hypot(dx, dz), x = Math.max(-half + 14, Math.min(half - 14, at(a))); const m = $('exit-mark'); m.style.transform = `translateX(${x}px)`; m.dataset.side = Math.abs(a) > 1.22 ? (a < 0 ? 'l' : 'r') : ''; const far = Z ? outside(me, Z.next) : 0, zone = !Z || Z.left <= 0 ? '' : `　${Z.shrinking ? '縮圈中' : `${Math.floor(Math.ceil(Z.left) / 60)}:${String(Math.ceil(Z.left) % 60).padStart(2, '0')} 後縮圈`}${far > 0 && !me.gone ? `　距離 ${Math.ceil(far)} m` : ''}`; m.hidden = !!Z && (far <= 0 || me.gone); const duel = sim.rules === 'duel', all = [...sim.players.values()]; put('exit-dist', duel ? `存活 ${all.filter(p => !p.gone).length}／${all.length}${zone}` : `${sim.exit.name}　${Math.round(d)} m`);
     put('med-n', String(me.med)); $('med').classList.toggle('none', !me.med);
     [...$('dirs').children].forEach((e, i) => { let q = i * Math.PI / 4 + s.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); const h = e as HTMLElement; h.style.transform = `translateX(${at(q)}px) translateX(-50%)`; h.style.opacity = Math.abs(at(q)) < half - 16 ? '' : '0'; });
     $('hold').hidden = !(sim.hold > 0 || s.inExit) || sim.phase !== 'play'; if (!$('hold').hidden) { put('hold-text', sim.hold > 0 ? `撤離倒數 ${Math.ceil(EXIT_TIME - sim.hold)} 秒` : '等待其他隊友進入撤離區'); $('hold').style.setProperty('--v', String(sim.hold / EXIT_TIME)); }

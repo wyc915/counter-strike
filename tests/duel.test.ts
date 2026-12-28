@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { makeCity, Nav, Solids } from '../src/core/city';
+import { HALF_X, HALF_Z, makeCity, Nav, Solids } from '../src/core/city';
 import { DUEL_GUNS, MAX_HP, Sim } from '../src/core/sim';
+import { outside, ZONE_END } from '../src/core/zone';
 import { ARSENAL } from '../src/weapons';
 const city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids), make = (seed = 1, n = 2) => { const s = new Sim('normal', seed, city, solids, nav, 'duel'); for (let i = 0; i < n; i++) s.join('p' + i, 'P' + i).safe = 0; return s; };
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -23,3 +24,10 @@ describe('急救箱', () => {
     expect(s.heal('a')).toBe(false); expect(p.med).toBe(2); p.hp = 40; expect(s.heal('a')).toBe(true); expect(p.hp).toBe(85); expect(s.heal('a')).toBe(true); expect(p.hp).toBe(MAX_HP); p.hp = 50; expect(s.heal('a')).toBe(false); });
 });
 describe('連線快照', () => { it('物品沒變動時可以省略，成員端保留原本的', () => { const s = make(1), c = make(1); c.pickups = []; c.apply(s.snapshot(), 'p1'); const n = c.pickups.length; expect(n).toBeGreaterThan(80); c.apply(s.snapshot(false), 'p1'); expect(c.pickups.length).toBe(n); const r = s.rev; s.drop('ammo', 0, 0); expect(s.rev).toBeGreaterThan(r); }); });
+describe('縮圈', () => {
+  it('開場涵蓋全圖，每一圈都落在前一圈裡，最後縮到 0', () => { expect(ZONE_END).toBe(335); for (let i = 0; i < 80; i++) { const Z = make(i).zone!, L = Z.rings; for (const x of [-HALF_X, HALF_X]) for (const z of [-HALF_Z, HALF_Z]) expect(outside({ x, z }, L[0])).toBeLessThanOrEqual(1e-6); for (let k = 1; k < L.length; k++) expect(Math.hypot(L[k].x - L[k - 1].x, L[k].z - L[k - 1].z) + L[k].r).toBeLessThanOrEqual(L[k - 1].r + 1e-6); let r = 1e9; for (let t = 0; t < 345; t++) { const q = Z.at(t).now.r; expect(q).toBeLessThanOrEqual(r + 1e-9); r = q; } expect(r).toBe(0); } });
+  it('最後縮到走得到的路上，房主與成員算出的圈相同', () => { for (let i = 0; i < 30; i++) { const s = make(i), e = s.zone!.rings.at(-1)!; expect(nav.open[nav.cell(e.x, e.z)]).toBe(1); expect(make(i).zone!.at(123)).toEqual(s.zone!.at(123)); } });
+  it('圈內不扣血；圈外扣血、不回血，倒下後由圈內的人獲勝', () => { const s = make(1), [a, b] = [...s.players.values()]; s.time = 110; const n = s.zone!.at(110).now; a.x = n.x; a.z = n.z; b.x = n.x + n.r + 5; b.z = n.z; for (let i = 0; i < 30; i++) s.update(1 / 30); expect(a.hp).toBe(MAX_HP); expect(b.hp).toBeCloseTo(98.5, 1); b.hp = 1; for (let i = 0; i < 30; i++) s.update(1 / 30); expect(b.gone).toBe(true); expect(s.events.find(e => e.e === 'frag')).toMatchObject({ id: 'p1', by: '' }); expect(s.events.find(e => e.e === 'over')).toMatchObject({ winner: 'p0' }); });
+  it('都躲著不打也一定分出勝負，生命多的人贏', () => { const s = make(2, 4), P = [...s.players.values()]; P[2].hp = 101; for (let i = 0; i < 30 * 360 && s.phase === 'play'; i++) { const c = s.zone!.at(s.time).now; for (const p of P) { p.x = c.x; p.z = c.z + (c.r > 1 ? 0 : 1); } s.update(1 / 30); } expect(s.phase).toBe('won'); expect(s.time).toBeLessThan(350); expect(s.events.find(e => e.e === 'over')).toMatchObject({ winner: 'p2' }); });
+  it('撤離模式沒有安全區', () => { expect(new Sim('normal', 1, city, solids, nav).zone).toBeNull(); });
+});

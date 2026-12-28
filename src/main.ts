@@ -47,7 +47,7 @@ function start() {
 
   // ── 單人與房間 ──
   const lobby = () => { const names = [...roster.values()]; $('lobby-code').textContent = link!.code; $('lobby-list').replaceChildren(...names.map((n, i) => { const e = document.createElement('li'); e.textContent = n + (i ? '' : '（房主）'); return e; })); const host = link!.host, duel = rules === 'duel', alone = duel && names.length < 2; $('lobby-start').hidden = !host; $<HTMLButtonElement>('lobby-start').disabled = alone; $('lobby-hint').textContent = !host ? '等待房主開始遊戲' : alone ? '把房號傳給朋友，至少 2 人才能對戰' : `把房號傳給朋友${duel ? '' : `。難度：${DIFFICULTY[difficulty].name}`}`;
-    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('rules-note').textContent = duel ? '沒有怪物，各自在遠處出生，活到最後的人獲勝。每種槍全場只有一把。' : '一起對抗怪物，抵達逃生點撤離。'; };
+    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('rules-note').textContent = duel ? '沒有怪物，各自在遠處出生，活到最後的人獲勝。每種槍只有一把，安全區會越縮越小。' : '一起對抗怪物，抵達逃生點撤離。'; };
   const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules }); lobby(); };
   for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.onchange = () => { unlock(); sfx.click(); rules = i.value as Rules; if (link?.host) tell(); };
   const rulesOf = (v: unknown): Rules => v === 'duel' ? 'duel' : 'escape';
