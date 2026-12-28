@@ -7,6 +7,7 @@ import { Game } from './game/game';
 import { Creatures } from './world/creatures';
 import { createGallery } from './gallery';
 import { type Link, newCode, open as connect, solo } from './net';
+import { music } from './music';
 import type { Rules } from './core/sim';
 import { store } from './store';
 
@@ -41,7 +42,7 @@ function start() {
   $('to-gallery').onclick = async () => { unlock(); await wait('正在佈置展示間…'); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape') {
-    if (game.active) game.exit(); mode = 'game'; game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm('正在準備畫面…');
+    if (game.active) game.exit(); mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm('正在準備畫面…');
     const on = document.pointerLockElement === canvas; game.locked = on; $('pause').hidden = on; $('resume').textContent = '點一下進入戰場'; if (!on) lock();
   }
 
@@ -77,10 +78,15 @@ function start() {
   $('quality').textContent = high ? '畫質：高（切換為低）' : '畫質：低（切換為高）'; $('quality').onclick = () => { store.set('quality', high ? 'low' : 'high'); location.reload(); };
   $('setup').onsubmit = e => e.preventDefault();
 
+  // ── 配樂 ──
+  const songs = document.querySelectorAll<HTMLButtonElement>('.music'), showSong = () => { for (const b of songs) b.textContent = music.label; }; for (const b of songs) b.onclick = () => { unlock(); sfx.click(); music.next(); showSong(); }; showSong();
+  /** 瀏覽器規定點過頁面才能出聲，首頁音樂在第一次點擊或按鍵後開始 */ for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { once: true }); shown.then(() => music.prefetch('menu'));
+  const score = () => music.play(mode === 'home' || mode === 'game' && !$('end').hidden ? 'menu' : mode === 'game' ? game.song : gallery?.range.active ? null : 'menu');
+
   // ── 主迴圈 ──
   let last = performance.now(), pan = 0, lit = false; void shown.then(() => { lit = true; }); const bg = game.backdrop, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   r.setAnimationLoop(now => {
-    const dt = Math.min((now - last) / 1000, .05); last = now;
+    const dt = Math.min((now - last) / 1000, .05); last = now; score();
     if (mode === 'game') { r.toneMappingExposure = .5; game.update(dt); if (!game.warming) game.render(r); r.toneMappingExposure = 1;
       if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }

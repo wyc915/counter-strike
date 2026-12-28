@@ -4,7 +4,7 @@ import index from './assets/snd/guns.json';
 
 /** 槍聲與換彈聲取自真槍錄音（CC0，見 tools/gun_sounds.py），其餘由程式合成。 */
 type Bank = { buf: AudioBuffer; base: number };
-let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, cue: GainNode, indoor = false, bank: Bank | null = null;
+let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, cue: GainNode, song: GainNode, indoor = false, bank: Bank | null = null;
 const CLIPS = index as unknown as Record<string, [number, number][]>, lastTake: Record<string, number> = {};
 /** 各槍的相對響度；槍口能量越大越響，經削波後聽感是更厚而不是破音 */
 const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
@@ -23,6 +23,8 @@ function clip(name: string, t: number, vol: number, to: AudioNode, rate = 1, spr
 }
 function noise(c: AudioContext, s: number) { const b = c.createBuffer(1, c.sampleRate * s, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
 let nb: AudioBuffer;
+/** 配樂的輸出點；第一次點擊前為 null */
+export const songOut = () => ctx && { ctx, to: song };
 export function unlock() {
   if (ctx) { ctx.resume(); return; }
   try {
@@ -32,6 +34,7 @@ export function unlock() {
     // 槍聲不經過一般音效的壓縮器，改走柔性削波：能推到滿刻度又不會爆音
     const shape = ctx.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) cv[i] = Math.tanh((i / 1024 - 1) * 4) * .94; shape.curve = cv; shape.oversample = '2x'; loud = ctx.createGain(); loud.gain.value = .25; loud.connect(shape).connect(limit);
     cue = ctx.createGain(); cue.gain.value = .5; cue.connect(limit); // 命中提示不受開槍壓低影響
+    song = ctx.createGain(); song.connect(limit); // 音樂和槍聲共用最後的限幅器，開槍時自然被壓低
     decode(ctx).then(b => { bank = b; }, () => { /* 下載失敗時沿用合成音效 */ });
     const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate); // 開闊地回音
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * (Math.exp(-t * 3.2) * .5 + (t > .28 && t < .34 ? .5 : 0) + (t > .61 && t < .7 ? .25 : 0)) * Math.min(1, t * 20); } }
