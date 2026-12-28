@@ -1,23 +1,25 @@
 import { shuffled, vacant } from './squad';
 import { BAT, bash, KNOCK, REACH } from './melee';
-import { able, armed, canLose, low, swing } from './limbs';
+import { able, armed, ARMS, canLose, LEGS, low, swing } from './limbs';
 import { outside, Zone } from './zone';
 import type { Load } from './weapon';
-import { BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
+import { BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
 import { HALF_X, HALF_Z, ROAD, ROADS_X, ROADS_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
 export type MState = 'idle' | 'chase' | 'attack' | 'dead';
-export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number; /** 已斷的手腳（core/limbs.ts） */ gone: number; /** 各肢累積的傷害 */ wear: number[]; /** 斷肢後的踉蹌秒數 */ stun: number }
+export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number; /** 已斷的手腳（core/limbs.ts） */ gone: number; /** 各肢累積的傷害 */ wear: number[]; /** 斷肢後的踉蹌秒數 */ stun: number; /** 離地高度 */ y: number; /** 跳躍者：0 在地上、1 爬牆、2 掛在牆上、3 空中、4 摔倒；在牆上時 yaw 為牆面朝外的方向 */ act: number; jump?: Jump }
+/** 跳躍者的動作資料，只在房主端使用 */
+interface Jump { vx: number; vy: number; vz: number; /** 要爬到的高度 */ top: number; t: number; wait: number; fall: boolean; /** 正要跑去爬的牆面 */ wall: { x: number; z: number; yaw: number; t: number } | null }
 export interface Player { id: string; name: string; /** 外觀（core/squad.ts） */ look: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; down: number; /** 被救援進度 */ help: number; use: boolean; gun: string; crouch: boolean; moving: number; safe: number; kills: number; gone: boolean; /** 身上的急救箱數量 */ med: number; /** 槍的狀態，供其他玩家顯示動作 */ load?: Load }
 export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number }
 export interface Acid { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** >0 表示已落地成為酸池，為剩餘秒數 */ pool: number }
-export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash' | 'fuse' | 'boom'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; /** 空字串表示倒在安全區外 */ by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
+export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash' | 'fuse' | 'boom' | 'shriek' | 'land'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; /** 空字串表示倒在安全區外 */ by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
 export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
 /** 對戰模式撒在路上的槍，每種只有一把；開場身上只有球棒 */
 export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 60, DUEL_MED = 20;
 
-export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
+export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
 /** 房主執行的世界：只吃玩家輸入與時間，輸出狀態與事件 */
 export class Sim {
   readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
@@ -47,10 +49,10 @@ export class Sim {
   join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: this.rules === 'duel' ? BAT : 'glock17', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Set()); } } this.players.set(id, p); return p; }
   leave(id: string) { const p = this.players.get(id); if (p) this.spill(p); this.players.delete(id); this.fields.delete(id); }
   private alive() { return [...this.players.values()].filter(p => !p.down && !p.gone); }
-  private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; const v = this.R(); return v < .46 ? 'runner' : v < .72 ? 'spitter' : 'bloater'; }
+  private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; const v = this.R(); return v < .40 ? 'runner' : v < .62 ? 'spitter' : v < .80 ? 'bloater' : 'leaper'; }
   private free(away: number) { for (let i = 0; i < 400; i++) { const x = (this.R() * 2 - 1) * (HALF_X - 2), z = (this.R() * 2 - 1) * (HALF_Z - 2), c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) continue; if (Math.hypot(x - this.spawn.x, z - this.spawn.z) < away && !this.players.size) continue; if ([...this.players.values()].some(p => { const d = Math.hypot(p.x - x, p.z - z); return d < away || d > 75 || d < 60 && this.solids.sees(p.x, p.z, x, z); })) continue; return { x, z }; } return { x: this.exit.x, z: this.exit.z }; }
   private _reach?: Uint16Array; private get reach() { return this._reach ??= this.nav.field(this.spawn.x, this.spawn.z); }
-  add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0, gone: 0, wear: [0, 0, 0, 0], stun: 0 }; this.monsters.push(m); return m; }
+  add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0, gone: 0, wear: [0, 0, 0, 0], stun: 0, y: 0, act: 0 }; this.monsters.push(m); return m; }
   drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1) { const c = this.nav.snap(x, z), p: Pickup = { id: this.n++, kind, gun, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); this.rev++; return p; }
   /** 玩家換槍時放下手上的槍；對戰模式只能放下自己真的有的，才不會多出第二把 */
   put(id: string, gun: string, mag: number) { const p = this.players.get(id); if (!p || p.gone) return; if (this.rules === 'duel' && !this.bags.get(id)?.delete(gun)) return; this.drop('gun', p.x, p.z, gun, mag); }
@@ -67,7 +69,7 @@ export class Sim {
   hit(by: string, id: number, energy: number, part: Part, dx: number, dz: number, bat = false, limb = -1) {
     const m = this.monsters.find(q => q.id === id); if (!m || m.state === 'dead' || !(energy > 0)) return; const S = MONSTERS[m.type]; if (bat && !this.near(this.players.get(by), m, S.radius)) return; if (part === 'heart' && armed(m.type, m.gone)) return this.blast(m, by); const d = bat ? bash(part, S) : damage(Math.min(energy, 20000), part, S); m.hp -= d; if (part === 'limb') this.maim(m, limb, bat ? d * .5 : d); if (d > m.max * .08 || m.hitT > .5) { m.hitT = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; } if (d > m.max * .35 && m.state === 'attack' && S.tier !== 'Boss') { m.state = 'chase'; m.t = 0; m.cd = .5; }
     if (bat && S.tier === '一般') { const l = Math.hypot(dx, dz) || 1; m.x += dx / l * KNOCK; m.z += dz / l * KNOCK; this.solids.push(m, S.radius); m.speed = 0; if (m.state === 'attack' && !m.done) { m.state = 'chase'; m.t = 0; } m.cd = Math.max(m.cd, .45); } // 打退並打斷攻擊，沒子彈時才有機會活下來
-    if (m.state === 'idle') { m.state = 'chase'; m.t = 0; } m.target = by; m.mind = 1.5; if (m.hp > 0) return;
+    if (m.state === 'idle') { m.state = 'chase'; m.t = 0; } m.target = by; m.mind = 1.5; if (m.act > 0 && m.act < 4 && (m.act === 3 || d > m.max * .12 || m.gone & LEGS)) this.topple(m); if (m.hp > 0) return;
     m.hitDir = Math.atan2(dx, dz) - m.yaw; this.fell(m, by, part === 'head');
   }
   /** 倒下並掉落物品；by 為空字串表示不是玩家打倒的 */
@@ -77,9 +79,9 @@ export class Sim {
   }
   /** 膿囊爆炸：自己四分五裂，波及玩家與其他怪物，附近的膿囊會連鎖引爆 */
   private blast(m: Monster, by: string) {
-    m.gone = 15; m.hitT = 0; m.hitDir = 0; this.fell(m, by); this.events.push({ e: 'boom', x: m.x, z: m.z }); const force = (q: { x: number; z: number }) => { const d = Math.hypot(q.x - m.x, q.z - m.z); return d < BLAST.r && this.solids.sees(m.x, m.z, q.x, q.z, 1) ? 1 - (d / BLAST.r) ** 2 : 0; };
+    m.gone = 15; m.hitT = 0; m.hitDir = 0; this.fell(m, by); this.events.push({ e: 'boom', x: m.x, z: m.z }); const force = (q: { x: number; y?: number; z: number }) => { const d = Math.hypot(q.x - m.x, q.z - m.z, (q.y ?? 0) - m.y); return d < BLAST.r && this.solids.sees(m.x, m.z, q.x, q.z, 1) ? 1 - (d / BLAST.r) ** 2 : 0; };
     for (const p of this.alive()) if (p.y < 2.2) { const k = force(p); if (k > 0) this.hurt(p, BLAST.player * k, m.x, m.z); }
-    for (const q of [...this.monsters]) { if (q.state === 'dead') continue; const k = force(q); if (k <= 0) continue; q.hp -= BLAST.monster * k; q.hitT = 0; q.hitDir = Math.atan2(q.x - m.x, q.z - m.z) - q.yaw; if (q.state === 'idle') { q.state = 'chase'; q.t = 0; } if (q.hp > 0) continue; if (armed(q.type, q.gone)) this.blast(q, by); else this.fell(q, by); }
+    for (const q of [...this.monsters]) { if (q.state === 'dead') continue; const k = force(q); if (k <= 0) continue; q.hp -= BLAST.monster * k; q.hitT = 0; q.hitDir = Math.atan2(q.x - m.x, q.z - m.z) - q.yaw; if (q.state === 'idle') { q.state = 'chase'; q.t = 0; } if (q.act > 0 && q.act < 4) this.topple(q); if (q.hp > 0) continue; if (armed(q.type, q.gone)) this.blast(q, by); else this.fell(q, by); }
   }
   /** 槍聲引怪 */
   noise(x: number, z: number, r: number, by: string) { for (const m of this.monsters) if (m.state === 'idle' && Math.hypot(m.x - x, m.z - z) < r * (.6 + m.seed * .5)) { m.state = 'chase'; m.t = 0; m.target = by; } }
@@ -105,8 +107,8 @@ export class Sim {
     if (this.players.size && !live.length) { this.phase = 'lost'; this.events.push({ e: 'over', won: false }); return; }
     for (const m of this.monsters) this.think(m, dt, live, D.speed);
     // 互相推開
-    const A = this.monsters.filter(m => m.state !== 'dead'); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const a = A[i], b = A[j], dx = b.x - a.x, dz = b.z - a.z, r = MONSTERS[a.type].radius + MONSTERS[b.type].radius + .12, q = dx * dx + dz * dz; if (q > r * r || q < 1e-9) continue; const l = Math.sqrt(q), k = (r - l) / l * .25; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
-    for (const m of A) if (m.speed > 0 || m.t < .1) this.solids.push(m, MONSTERS[m.type].radius * .9);
+    const A = this.monsters.filter(m => m.state !== 'dead'), low = A.filter(m => !m.act || m.act === 4); for (let i = 0; i < low.length; i++) for (let j = i + 1; j < low.length; j++) { const a = low[i], b = low[j], dx = b.x - a.x, dz = b.z - a.z, r = MONSTERS[a.type].radius + MONSTERS[b.type].radius + .12, q = dx * dx + dz * dz; if (q > r * r || q < 1e-9) continue; const l = Math.sqrt(q), k = (r - l) / l * .25; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    for (const m of low) if (m.speed > 0 || m.t < .1) this.solids.push(m, MONSTERS[m.type].radius * .9);
     this.monsters = this.monsters.filter(m => !(m.state === 'dead' && m.t > 30));
     this.fly(dt, live);
     // 補充怪物：時間越久、人越多，場上越多
@@ -117,20 +119,20 @@ export class Sim {
   /** 成員端：套用房主快照 */
   apply(s: Snapshot, me: string) {
     this.time = s.time; this.hold = s.hold; this.phase = s.phase; const old = new Map(this.monsters.map(m => [m.id, m]));
-    this.monsters = s.m.map(([id, type, x, z, yaw, hp, max, state, t, style, speed, seed, hitT, hitDir, dash, look, gone]) => { const m = old.get(id) ?? { id, type, seed, cd: 0, done: false, mind: 0, target: '' } as Monster; return Object.assign(m, { x, z, yaw, hp, max, state, t, style, speed, hitT, hitDir, dash, look, gone }); });
+    this.monsters = s.m.map(([id, type, x, z, yaw, hp, max, state, t, style, speed, seed, hitT, hitDir, dash, look, gone, y, act]) => { const m = old.get(id) ?? { id, type, seed, cd: 0, done: false, mind: 0, target: '' } as Monster; return Object.assign(m, { x, z, yaw, hp, max, state, t, style, speed, hitT, hitDir, dash, look, gone, y, act }); });
     for (const p of s.p) { const q = this.players.get(p.id); if (!q) this.players.set(p.id, { ...p }); else if (p.id === me) Object.assign(q, { hp: p.hp, down: p.down, help: p.help, kills: p.kills, gone: p.gone, med: p.med, name: p.name, look: p.look }); else Object.assign(q, p); } for (const id of this.players.keys()) if (!s.p.some(p => p.id === id)) this.players.delete(id); if (s.u) this.pickups = s.u; this.acids = s.a;
   }
   /** 兩次快照之間只推進動作時間 */
   coast(dt: number) { this.time += dt; for (const m of this.monsters) { m.t += dt; m.hitT += dt; } for (const a of this.acids) if (a.pool <= 0) { a.vy -= 9.8 * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; } }
-  snapshot(items = true): Snapshot { const r = (v: number) => Math.round(v * 100) / 100; return { time: r(this.time), hold: r(this.hold), phase: this.phase, m: this.monsters.map(m => [m.id, m.type, r(m.x), r(m.z), r(m.yaw), Math.round(m.hp), Math.round(m.max), m.state, r(m.t), m.style, r(m.speed), r(m.seed), r(m.hitT), r(m.hitDir), r(m.dash), r(m.look), m.gone]), p: [...this.players.values()], u: items ? this.pickups : undefined, a: this.acids }; }
+  snapshot(items = true): Snapshot { const r = (v: number) => Math.round(v * 100) / 100; return { time: r(this.time), hold: r(this.hold), phase: this.phase, m: this.monsters.map(m => [m.id, m.type, r(m.x), r(m.z), r(m.yaw), Math.round(m.hp), Math.round(m.max), m.state, r(m.t), m.style, r(m.speed), r(m.seed), r(m.hitT), r(m.hitDir), r(m.dash), r(m.look), m.gone, r(m.y), m.act]), p: [...this.players.values()], u: items ? this.pickups : undefined, a: this.acids }; }
   private think(m: Monster, dt: number, live: Player[], mul: number) {
-    const S = MONSTERS[m.type]; m.t += dt; m.hitT += dt; if (m.state === 'dead') return; m.cd -= dt; m.mind -= dt; if (m.stun > 0) { m.stun -= dt; m.speed = 0; return; } const B = able(S, m.gone), flat = low(m.type, m.gone);
+    const S = MONSTERS[m.type]; m.t += dt; m.hitT += dt; if (m.act === 3) this.glide(m, dt, live); if (m.state === 'dead') return; m.cd -= dt; m.mind -= dt; if (m.act === 3) return; if (m.act === 4) { m.speed = 0; if ((m.jump!.t -= dt) <= 0) { m.act = 0; m.cd = Math.max(m.cd, .8); } return; } if (!m.act) m.y = Math.max(0, m.y - 6 * dt); if (m.stun > 0) { m.stun -= dt; m.speed = 0; return; } const B = able(S, m.gone), flat = low(m.type, m.gone);
     let tgt = live.find(p => p.id === m.target) ?? null; if (!tgt || m.mind <= 0) { m.mind = .5 + m.seed * .4; let bd = 1e9; const old = tgt; for (const p of live) { const d = Math.hypot(p.x - m.x, p.z - m.z) - (p === old ? 3 : 0); if (d < bd) { bd = d; tgt = p; } } m.target = tgt?.id ?? '';
       if (m.state === 'idle' && tgt) { const dx = tgt.x - m.x, dz = tgt.z - m.z, d = Math.hypot(dx, dz), front = (dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)) / (d || 1), see = (tgt.crouch ? 14 : 26) * (front > .1 ? 1 : .4); if (d < see && this.solids.sees(m.x, m.z, tgt.x, tgt.z)) { m.state = 'chase'; m.t = 0; this.events.push(m.type === 'tyrant' ? { e: 'boss', x: m.x, z: m.z } : { e: 'growl', type: m.type, x: m.x, z: m.z }); } } }
     if (!tgt) { m.speed = 0; m.state = 'idle'; return; }
     const dx = tgt.x - m.x, dz = tgt.z - m.z, d = Math.hypot(dx, dz) || .001, turn = (a: number, k: number) => { let q = a - m.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); m.yaw += q * Math.min(1, k * dt); };
     if (m.state === 'idle') { m.speed = 0; if (m.type !== 'tyrant' && Math.sin(this.time * .3 + m.seed * 40) > .55) { m.speed = Math.min(.45, B.speed * .35); turn(m.yaw + Math.sin(this.time * .7 + m.seed * 90) * .8, 2); const nx = m.x + Math.sin(m.yaw) * m.speed * dt, nz = m.z + Math.cos(m.yaw) * m.speed * dt, c = this.nav.cell(nx + Math.sin(m.yaw) * .6, nz + Math.cos(m.yaw) * .6); if (c >= 0 && this.nav.open[c]) { m.x = nx; m.z = nz; } else m.yaw += 1.8 * dt * (m.seed > .5 ? 1 : -1); } return; }
-    const bomb = armed(m.type, m.gone);
+    if (m.type === 'leaper' && this.stalk(m, dt, tgt, d, turn, B.speed * mul)) return; const bomb = armed(m.type, m.gone);
     if (m.state === 'attack' && bomb) { m.speed = 0; turn(Math.atan2(dx, dz), 5); if (m.t >= S.attack) this.blast(m, ''); return; }
     if (m.state === 'attack') {
       const u = m.t / S.attack; if (u < .42) turn(Math.atan2(dx, dz), 7); m.speed = 0; if (m.dash < 0 && u < .5 && d > 1.4) { m.x += Math.sin(m.yaw) * 6 * dt; m.z += Math.cos(m.yaw) * 6 * dt; m.speed = 6; }
@@ -143,6 +145,32 @@ export class Sim {
     if (bomb) { if (sees && d < BLAST.near && tgt.y < 1.9) { go(); m.style = 3; this.events.push({ e: 'fuse', x: m.x, z: m.z }); return; } } else if (sees && d < B.reach && tgt.y < 1.9) return go(); if (sees && m.type === 'spitter' && d > 4 && d < 15) return go();
     let [ux, uz] = d < 7 && this.solids.sees(m.x, m.z, tgt.x, tgt.z, .5) ? [dx / d, dz / d] : this.nav.dir(this.flow(tgt), m.x, m.z); if (!ux && !uz) { ux = dx / d; uz = dz / d; }
     const slow = m.hitT < .35 && S.tier !== 'Boss' ? .35 : 1, run = m.type === 'tyrant' && d > 14 ? 1.7 : 1, v = d < B.reach * .92 ? 0 : B.speed * mul * run * slow * (.88 + m.seed * .24); m.speed += (v - m.speed) * Math.min(1, dt * 5); turn(Math.atan2(ux, uz), 6); m.x += ux * m.speed * dt; m.z += uz * m.speed * dt; let q = Math.atan2(dx, dz) - m.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); m.look = Math.max(-.7, Math.min(.7, q));
+  }
+  // ── 跳躍者 ──
+  /** 牆上突出、不能從下面爬過去的東西（雨棚、陽台、逃生梯），由畫面端提供 */
+  juts: { x: number; z: number; r: number }[] = [];
+  private jump(m: Monster): Jump { return m.jump ??= { vx: 0, vy: 0, vz: 0, top: 0, t: 0, wait: m.seed * 2.5, fall: false, wall: null }; }
+  /** 從空中或牆上被打下來 */
+  private topple(m: Monster) { const J = this.jump(m); if (m.act !== 3) { J.vx = Math.sin(m.yaw) * 1.6; J.vz = Math.cos(m.yaw) * 1.6; J.vy = 0; } else if (!J.fall) { J.vx *= .15; J.vz *= .15; J.vy = Math.min(J.vy, .5); } m.act = 3; m.done = true; J.fall = true; if (m.state === 'attack') { m.state = 'chase'; m.t = 0; } }
+  /** 撲向目標的拋物線初速與飛行時間 */
+  private arc(m: Monster, p: Player) { const dx = p.x - m.x, dz = p.z - m.z, t = Math.max(.45, Math.min(1.05, Math.hypot(dx, dz) / 12)); return { t, vx: dx / t, vz: dz / t, vy: (p.y - m.y) / t + 4.9 * t }; }
+  private leap(m: Monster, p: Player) { const J = this.jump(m), V = this.arc(m, p); J.vx = V.vx; J.vz = V.vz; J.vy = V.vy; J.fall = false; m.yaw = Math.atan2(V.vx, V.vz); m.act = 3; m.done = false; }
+  private glide(m: Monster, dt: number, live: Player[]) {
+    const J = this.jump(m), S = MONSTERS.leaper; J.vy -= 9.8 * dt; m.x += J.vx * dt; m.z += J.vz * dt; m.y += J.vy * dt; m.speed = 0; if (this.solids.push(m, S.radius * .9, Math.max(0, m.y), 1)) { J.vx *= .3; J.vz *= .3; }
+    if (!m.done) for (const p of live) if (Math.hypot(p.x - m.x, p.z - m.z) < 1 && m.y - p.y < 1.7 && p.y - m.y < 1) { m.done = true; J.vx *= .2; J.vz *= .2; this.events.push({ e: 'swing', x: m.x, z: m.z }); this.hurt(p, LEAP.damage * able(S, m.gone).damage / S.damage, m.x, m.z); }
+    const f = this.solids.floor(m.x, m.z, m.y + .4); if (m.y > f || J.vy > 0) return; m.y = f; this.events.push({ e: 'land', x: m.x, z: m.z }); if (m.state === 'dead') { m.act = 0; return; } m.act = J.fall ? 4 : 0; J.t = LEAP.down; if (m.state === 'attack') { m.state = 'chase'; m.t = 0; } m.cd = Math.max(m.cd, 2.4 + this.R() * 1.6); if (!J.fall) m.stun = Math.max(m.stun, .3);
+  }
+  /** 找牆、爬牆、蓄力與起跳；回傳 true 表示這一幀已處理完 */
+  private stalk(m: Monster, dt: number, tgt: Player, d: number, turn: (a: number, k: number) => void, v: number) {
+    const J = this.jump(m), S = MONSTERS.leaper, wind = m.state === 'attack' && m.style === 4, r = S.radius + .04, to = Math.atan2(tgt.x - m.x, tgt.z - m.z), clear = () => { const V = this.arc(m, tgt); for (let i = 1; i < 10; i++) { const t = V.t * i / 10, q = { x: m.x + V.vx * t, z: m.z + V.vz * t }; if (this.solids.push(q, S.radius * .9, Math.max(0, m.y + V.vy * t - 4.9 * t * t), 1)) return false; } return true; };
+    const ready = () => { m.state = 'attack'; m.t = 0; m.style = 4; m.speed = 0; this.events.push({ e: 'shriek', x: m.x, z: m.z }); return true; };
+    if (wind) { m.speed = 0; if (!m.act) turn(to, 8); if (m.t >= LEAP.wind) this.leap(m, tgt); return true; }
+    if (m.act === 1) { m.y += 2.9 * dt; m.speed = 2.9; if (m.y >= J.top) { m.act = 2; m.speed = 0; J.t = 5; } return true; }
+    if (m.act === 2) { m.speed = 0; J.t -= dt; const out = Math.cos(to - m.yaw) > .15; if (m.cd <= 0 && out && d > 3.5 && d < LEAP.max + 1 && J.t < 4.5 && clear()) return ready(); if (J.t <= 0) { J.vx = Math.sin(m.yaw) * 2; J.vz = Math.cos(m.yaw) * 2; J.vy = 0; J.fall = false; m.done = true; m.act = 3; } return true; }
+    if (m.state !== 'chase' || m.gone & LEGS || (m.gone & ARMS) === 3) return false; J.wait -= dt;
+    if (J.wall) { const w = J.wall, dx = w.x - m.x, dz = w.z - m.z, l = Math.hypot(dx, dz); if ((w.t -= dt) <= 0 || m.gone & ARMS || d < 2.5) { J.wall = null; return false; } if (l < .3) { m.x = w.x; m.z = w.z; m.yaw = w.yaw; m.act = 1; m.y = .05; J.wall = null; J.wait = 7 + this.R() * 6; return true; } m.speed += (v - m.speed) * Math.min(1, dt * 6); turn(Math.atan2(dx, dz), 9); const k = Math.min(l, m.speed * dt) / l; m.x += dx * k; m.z += dz * k; return true; }
+    if (J.wait <= 0 && !(m.gone & ARMS) && d > 5 && d < 22) { J.wait = 1.2; for (let i = 0; i < 8; i++) { const a = m.seed * 6.28 + i * Math.PI / 4, h = this.solids.ray({ x: m.x, y: .6, z: m.z }, { x: Math.sin(a) * 7, y: 0, z: Math.cos(a) * 7 }); if (!h || h.box.kind !== 'building' || h.box.y1 < 5.5) continue; const x = m.x + Math.sin(a) * 7 * h.t + h.n[0] * r, z = m.z + Math.cos(a) * 7 * h.t + h.n[2] * r; if (Math.hypot(tgt.x - x, tgt.z - z) > LEAP.max + 1 || (tgt.x - x) * h.n[0] + (tgt.z - z) * h.n[2] < 1.5) continue; for (const o of [0, 1.6, -1.6, 3.2, -3.2]) { const w = { x: x + h.n[2] * o, z: z - h.n[0] * o }, B = h.box; if (Math.abs(w.x - B.x) > B.hx + 1 || Math.abs(w.z - B.z) > B.hz + 1 || o && Math.abs(h.n[0] ? w.z - B.z : w.x - B.x) > (h.n[0] ? B.hz : B.hx) - .8 || this.juts.some(j => Math.hypot(j.x - w.x, j.z - w.z) < j.r + .75) || this.solids.push({ ...w }, S.radius, .4, 4.5)) continue; J.top = 2.8 + this.R() * 1.5; J.wall = { ...w, yaw: Math.atan2(h.n[0], h.n[2]), t: 2.6 }; return true; } } }
+    if (m.cd <= 0 && d > LEAP.min && d < LEAP.max && tgt.y < 2.5 && clear()) return ready(); return false;
   }
   private spit(m: Monster, p: Player, d: number) { const y = low(m.type, m.gone) ? .45 : 1.45, v = 11 + this.R(), t = d / v, lead = .0; this.events.push({ e: 'spit', x: m.x, z: m.z }); const ex = (this.R() - .5) * .8, ez = (this.R() - .5) * .8; this.acids.push({ id: this.n++, x: m.x + Math.sin(m.yaw) * .4, y, z: m.z + Math.cos(m.yaw) * .4, vx: (p.x + ex - m.x) / t + lead, vy: (p.y + .9 - y) / t + 4.9 * t, vz: (p.z + ez - m.z) / t, pool: 0 }); }
   private fly(dt: number, live: Player[]) {

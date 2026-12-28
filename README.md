@@ -34,6 +34,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 爬行者 | [Animated Injured Zombie Crawling Loop](https://sketchfab.com/3d-models/animated-injured-zombie-crawling-loop-92e32f2303fa4a339590c243fd6c505a) | LasquetiSpice | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 重繪貼圖、修改衣著 |
 | 噴吐者 | [Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04) | LxNazarov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 加上可動下顎、重繪貼圖 |
 | 自爆者 | [Mutant](https://sketchfab.com/3d-models/mutant-849ce817170d42f7adc9c5d8a4b983b4) | Deko | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 身軀改為腫脹、加上膿囊、重繪貼圖 |
+| 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、加上可動下顎、重繪貼圖 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
 | 暴君 | [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708) | KIFIR | [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 補上骨架、重繪貼圖、加上弱點核心 |
 

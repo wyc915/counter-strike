@@ -15,7 +15,7 @@ const FOG = 0x0c0d10, zone = (x: number, z: number) => `${Math.floor((x + 110) /
 
 /** 雨後的深夜廢城：幾何分區合併，重複模型交給 Stream，光源交給 Night */
 export class CityView {
-  readonly root = new THREE.Group(); readonly moon = new THREE.DirectionalLight(0x9db8e8, 1.15); readonly night = new Night(); readonly ready: Promise<void>;
+  readonly root = new THREE.Group(); readonly moon = new THREE.DirectionalLight(0x9db8e8, 1.15); readonly night = new Night(); readonly juts: { x: number; z: number; r: number }[] = []; readonly ready: Promise<void>;
   private mats: Record<Mat, THREE.Material>; private tiles: ReturnType<typeof makeTiles>; private flare = new THREE.Group(); /** 一直留在場景裡，避免燈數改變而重編所有著色器 */ private glow = new THREE.PointLight(0x58ff7a, 0, 18); private time = { value: 0 }; private near: Stream; private far: Stream; private tick: ((at: THREE.Vector3) => void)[] = []; private fwd = new THREE.Vector3(0, 0, 1); private frame = 0;
   constructor(private r: THREE.WebGLRenderer, readonly city: City, scene: THREE.Scene, view: THREE.Scene, private quality = 1) {
     const wait: Promise<unknown>[] = [], t = this.tiles = makeTiles(r, wait), v = { vertexColors: true }, ds = { side: THREE.DoubleSide }, L = new THREE.TextureLoader(); let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const dm = L.load(sceneUrl('decals'), () => ok(), undefined, () => ok()); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;
@@ -35,7 +35,7 @@ export class CityView {
   private dress() {
     const zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
     const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick };
-    for (const b of this.city.buildings) building(b, { ...Y, pane: (x, z) => at(x, z).p }); props(Y); litter(Y); greens(this.city, this.root);
+    for (const b of this.city.buildings) building(b, { ...Y, juts: this.juts, pane: (x, z) => at(x, z).p }); props(Y); litter(Y); greens(this.city, this.root);
     const pm = paneMaterial(this.time); for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, m !== 'decal' && m !== 'sign' && m !== 'rubble'); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build(this.city.buildings);
   }
   private sky(w: THREE.Scene, view: THREE.Scene) {

@@ -230,7 +230,7 @@ WHO = {
     'crawler': dict(src='animated_injured_zombie_crawling_loop.glb', H=1.66, map=mixamo, tris=0, alpha=True),
     'brute': dict(src='bloodthirsty_zombie_monster.glb', H=2.2, tall=2.2, tris=17000, rebake=True, girth=dict(arm=1.5, fore=1.4, hand=1.3, thigh=1.5, shin=1.3, foot=1.4, toe=1.3, chest=1.5, spine2=1.35, spine1=1.2, hips=1.3, clav=1.5)),
     'bloater': dict(src='mutant.glb', H=1.92, map=biped, tris=0, swell=[([0, 1.24, .05], [.46, .44, .46], .13), ([-.16, 1.62, -.12], [.30, .30, .30], .06), ([.14, 1.52, .16], [.10, .10, .12], .035), ([-.19, 1.30, .22], [.09, .09, .12], .035), ([.05, 1.06, .24], [.10, .09, .12], .03), ([.22, 1.24, -.16], [.12, .13, .14], .04), ([-.10, 1.36, -.24], [.11, .11, .14], .04), ([.55, 1.30, -.06], [.17, .22, .17], .035), ([-.17, .84, .06], [.14, .16, .16], .03)]),
-    'leaper': dict(src='creature_rigged.glb', H=1.7, map=rigdef, tris=15000),
+    'leaper': dict(src='creature_rigged.glb', H=2.0, map=rigdef, tris=15000),
     'tyrant': dict(src='zombie_bind_hunter.glb', H=2.4, tris=0, girth=dict(hips=1.4, spine1=1.5, spine2=1.6, chest=1.9, neck=1.2, head=1.3, clav=1.6, arm=1.9, fore=1.8, hand=1.8, thigh=1.2, shin=1.4, foot=1.6, toe=1.6)),
 }
 def build(who, folder):

@@ -43,16 +43,17 @@ export class Rig {
   }
 }
 
-export type Gait = 'walk' | 'run' | 'crawl' | 'waddle' | 'stomp';
-export interface Motion { gait: Gait; speed: number; phase: number; time: number; /** 0–1 攻擊進度，<0 為未攻擊 */ attack: number; style: number; /** 受擊晃動 */ hit: number; hitDir: number; /** 死亡經過秒數，<0 為存活 */ dead: number; seed: number; look: number }
+export type Gait = 'walk' | 'run' | 'crawl' | 'waddle' | 'stomp' | 'prowl';
+export interface Motion { /** 凌空撲擊的程度 0–1 */ air?: number; /** 攀在牆上的程度 0–1，抬頭看向牆外 */ hang?: number; /** 摔倒經過秒數，0 為站著 */ down?: number;  gait: Gait; speed: number; phase: number; time: number; /** 0–1 攻擊進度，<0 為未攻擊 */ attack: number; style: number; /** 受擊晃動 */ hit: number; hitDir: number; /** 死亡經過秒數，<0 為存活 */ dead: number; seed: number; look: number }
 export const newMotion = (gait: Gait, seed: number): Motion => ({ gait, speed: 0, phase: seed % 1, time: seed * 10, attack: -1, style: 0, hit: 0, hitDir: 0, dead: -1, seed, look: 0 });
 /** 每跨一個週期前進的距離（以身高計） */
-export const STRIDE: Record<Gait, number> = { walk: .62, run: 1.65, crawl: .55, waddle: .6, stomp: .95 };
-const DUTY: Record<Gait, number> = { walk: .66, run: .40, crawl: .6, waddle: .68, stomp: .64 };
+export const STRIDE: Record<Gait, number> = { walk: .62, run: 1.65, crawl: .55, waddle: .6, stomp: .95, prowl: 1.15 };
+const DUTY: Record<Gait, number> = { walk: .66, run: .40, crawl: .6, waddle: .68, stomp: .64, prowl: .5 };
 const bump = (x: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, x)));
 
 /** 攻擊的四段節奏（0–1）；傷害在進度 .45 判定，擊出須在此之前到位 */
 function strike(a: number, style = 0) {
+  if (style === 4 && a >= 0) return { wind: ss(a, 0, .3), blow: 0, thru: 0, step: 0, open: ss(a, .05, .25) }; // 跳躍者：伏低蓄力並嘶吼
   if (style === 3 && a >= 0) return { wind: ss(a, 0, .55), blow: 0, thru: 0, step: ss(a, 0, .4) * .5, open: ss(a, 0, .3) }; // 自爆者：高舉膿囊，全身鼓脹
   if (a < 0) return { wind: 0, blow: 0, thru: 0, step: 0, open: 0 };
   return { /** 蓄力並停頓 */ wind: ss(a, 0, .26) * (1 - ss(a, .33, .42)), /** 擊出 */ blow: ss(a, .33, .43) * (1 - ss(a, .68, 1)), /** 順勢帶過 */ thru: ss(a, .44, .58) * (1 - ss(a, .70, 1)), /** 跨步 */ step: ss(a, .22, .42) * (1 - ss(a, .70, .96)), /** 張嘴：蓄力時張到最大，擊中後咬合 */ open: ss(a, .04, .28) * (1 - ss(a, .45, .53)) };
@@ -63,7 +64,8 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
   const A = r.A, H = A.height, k = H / 1.75, G = m.gait, moving = Math.min(1, m.speed / .35), ph = m.phase * Math.PI * 2, idle = Math.sin(m.time * 1.7 + m.seed * 9), nz = Math.sin(m.time * 1.1 + m.seed * 5) * .5 + Math.sin(m.time * 2.3 + m.seed) * .5 + (m.style === 3 && m.attack > 0 ? Math.sin(m.time * 62) * 2.2 * m.attack : 0);
   const lame = m.seed % 1 > .5 ? 'L' : 'R', a = m.attack, atk = a >= 0; r.reset();
   if (m.dead >= 0) return die(r, m, blend);
-  if (G === 'crawl') return crawl(r, m, blend);
+  if (m.down) return die(r, { ...m, dead: Math.min(m.down * 1.7, .86), hitDir: 0 }, blend);
+  if (G === 'crawl') return crawl(r, m, blend); if (G === 'prowl') return prowl(r, m, blend);
   const hu = hands ? .3 : A.hunch ?? 1, lean = hu * { walk: .16, run: .5, waddle: .17, stomp: .22, crawl: 0 }[G], stoop = hu * { walk: .2, run: .1, waddle: .26, stomp: .30, crawl: 0 }[G], drop = { walk: .035, run: .11, waddle: .055, stomp: .06, crawl: 0 }[G] * k + (hands ? hands.crouch * .42 * k : 0);
   // style：0、1 為右手、左手；2 為雙手（感染者撲抓、巨漢與暴君重砸）
   const { wind, blow, thru, step, open } = strike(a, m.style), both = m.style > 1 || G === 'walk' && m.style === 0, slam = G === 'stomp' && both, lead = m.style === 1 ? 'R' : 'L', push = { walk: .20, run: .34, waddle: .05, stomp: .26, crawl: 0 }[G] * k * (1 - moving), sway = { walk: .07, run: .05, waddle: .09, stomp: .06, crawl: 0 }[G];
@@ -108,6 +110,21 @@ function crawl(r: Rig, m: Motion, blend: number) {
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1; r.rot(`thigh${s}`, 1.42 + Math.sin(ph + q) * .06, 0, q * .12); r.rot(`shin${s}`, 1.5);
     const u = (m.phase + (s === 'L' ? 0 : .5)) % 1, st = u < .6, w = st ? u / .6 : (u - .6) / .4, S = STRIDE.crawl * A.height * .6, sh = r.at(`arm${s}`).clone(); const t = V(q * .24, .045 + (st ? 0 : bump(w) * .16 * mv), sh.z + .34 + (st ? lerp(.5, -.5, w) : lerp(-.5, .5, ss(w, 0, 1))) * S * mv);
     if (m.style === 3 ? m.attack >= 0 && s === 'L' : !m.style === (s === 'R')) { t.lerp(V(q * .34, .74, sh.z + .22), wind); t.lerp(V(-q * .02, .34, sh.z + .62), blow); t.lerp(V(-q * .10, .07, sh.z + .42), thru); } r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q, .55, -.2)); r.rot(`hand${s}`, st ? -.35 : .3, 0, q * .5); r.curl(s, st ? .55 : .2); }
+  r.apply(blend);
+}
+/** 四肢著地奔行，前後腳交替撐地；凌空時四肢張開 */
+function prowl(r: Rig, m: Motion, blend: number) {
+  const A = r.A, H = A.height, k = H / 1.75, ph = m.phase * Math.PI * 2, mv = Math.min(1, m.speed / .6), fast = ss(m.speed, 1.2, 4), air = m.air ?? 0, hang = m.hang ?? 0, { wind, blow, thru, open } = strike(m.attack, m.style), nz = Math.sin(m.time * 1.5 + m.seed * 7) * .6 + Math.sin(m.time * 3.7 + m.seed) * .4, spring = m.style === 4 ? wind * (1 - air) : 0, slash = m.style === 4 ? 0 : wind, flex = Math.sin(ph) * fast * mv, low = 1 - spring;
+  const len = A.rest[boneId('thighL')].distanceTo(A.rest[boneId('shinL')]) + A.rest[boneId('shinL')].distanceTo(A.rest[boneId('footL')]);
+  r.hips.set(Math.sin(ph) * .03 * mv, lerp(len * (.70 - spring * .24) + Math.abs(Math.cos(ph)) * .06 * mv * k + nz * .006, len * .8, air), (-.34 - spring * .16 + blow * .16) * k);
+  r.rot('hips', lerp(1.02 + flex * .22 + spring * .10, 1.32, air), 0, Math.sin(ph) * .05 * mv); r.rot('spine1', lerp(1.12 + flex * .10 + spring * .1, 1.30, air)); r.rot('spine2', lerp(1.26 - flex * .10 + spring * .12 - slash * .25 + m.hit * .2, 1.22, air), 0, nz * .03); r.rot('chest', lerp(1.30 - flex * .18 + spring * .12 - slash * .40 - blow * .1 + thru * .2 + m.hit * .3, 1.10, air), (m.style === 1 ? 1 : -1) * (slash * .4 - blow * .3), nz * .04);
+  const up = spring * .25 + slash * .2; r.rot('neck', .62 - up - air * .2 - hang * .75 + nz * .04, m.look * .5); r.rot('head', .02 - up - air * .25 - hang * .95 + thru * .25 - m.hit * .4, m.look + nz * .08, nz * .16 + (m.seed - .5) * .3); r.bend('jaw', lerp((A.bite ?? 0) + .05 + nz * .04, A.gape ?? .28, Math.max(open, air)));
+  const S = STRIDE.prowl * H * .5, stride = (off: number) => { const u = (m.phase + off) % 1, st = u < .5, w = st ? u / .5 : (u - .5) / .5; return { z: (st ? lerp(.5, -.5, w) : lerp(-.5, .5, ss(w, 0, 1))) * S * mv, y: st ? 0 : bump(w) * (.10 + .16 * fast) * k * mv, st, w }; };
+  for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1, f = A.rest[boneId(`foot${s}`)], g = stride(s === 'L' ? 0 : lerp(.5, .16, fast)), hip = r.at(`thigh${s}`).clone(), t = V(q * (.17 + spring * .05) * k, f.y + g.y + .04 * k, r.hips.z + (.13 + (1 - mv) * q * .05) * k + g.z), roll = (g.st ? ss(g.w, .5, 1) * .8 : (1 - g.w) * .7) * mv + .22;
+    t.lerp(V(hip.x + q * .10 * k, hip.y - len * .42, hip.z - len * (s === 'L' ? .80 : .66)), air); r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, t, V(q * .55, .1, 1)); r.rot(`foot${s}`, lerp(roll, 1.5, air), q * .25); r.rot(`toe${s}`, lerp(roll * .4, 1.6, air), q * .2);
+    const h = stride((s === 'L' ? .5 : lerp(0, .68, fast)) % 1), sh = r.at(`arm${s}`).clone(), L = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), a = V(q * (.27 + spring * .06) * k, .07 * k + h.y, sh.z + (.17 + spring * .10 - (1 - mv) * q * .06) * k + h.z);
+    if (m.style < 2 && m.attack >= 0 && !m.style === (s === 'R')) { a.lerp(V(q * .42 * k, sh.y + .42 * k, sh.z + .18 * k), slash); a.lerp(V(-q * .05, sh.y - .02, sh.z + L * .95), blow); a.lerp(V(-q * .25 * k, .18 * k, sh.z + L * .5), thru); }
+    a.lerp(V(sh.x + q * .22 * k, sh.y + .10 * k, sh.z + L * .92), air); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, a, V(q * 1, .75 * low + .2, -.35)); const lift = Math.max(air, m.style < 2 && !m.style === (s === 'R') ? slash : 0); r.rot(`hand${s}`, 0, q * -1.15, -q * lerp(h.st ? .05 : .7 * mv, -.7, lift)); r.claw(s, lerp(.16, .6, lift), .2); }
   r.apply(blend);
 }
 /** 倒地：膝蓋先軟，再向後或向前倒；四肢攤開。 */
