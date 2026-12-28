@@ -11,8 +11,6 @@ export class Hud {
   begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); put('room-tag', `${DIFFICULTY[d].name}${code ? `　房號 ${code}` : ''}`); this.banner('前往綠煙撤離', '煙柱下方就是逃生點，待滿 12 秒即可離開'); $('keys').hidden = true; }
   end() { $('play').hidden = true; $('locker').hidden = $('shelf').hidden = false; $('keys').hidden = false; }
   slots(ids: string[], cur: number) { $('slots').replaceChildren(...ids.map((id, i) => { const e = el('li', i === cur ? 'on' : ''); e.append(el('kbd', '', String(i + 1)), el('span', '', ARSENAL.find(a => a.spec.id === id)!.spec.name)); return e; })); }
-  hit(crit: boolean, plate: boolean) { const h = $('hit'); h.className = crit ? 'crit' : plate ? 'plate' : ''; h.style.transition = 'none'; h.style.opacity = '1'; requestAnimationFrame(() => { h.style.transition = 'opacity .3s'; h.style.opacity = '0'; }); }
-  kill() { $('hit').className = 'dead'; }
   feed(text: string, mine: boolean) { const f = $('feed'), e = el('li', mine ? 'mine' : '', text); f.append(e); while (f.children.length > 5) f.firstChild!.remove(); setTimeout(() => e.remove(), 6000); }
   note(t: string) { put('note-line', t); this.noteT = 2.4; }
   banner(a: string, b: string) { put('banner-a', a); put('banner-b', b); this.bannerT = 5; }

@@ -118,7 +118,7 @@ export class Game extends Shooter {
   }
   private strike(h: { id: number; part: Part; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS) {
     if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z });
-    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } this.hudx.hit(h.part === 'head' || h.part === 'heart', !!plate);
+    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } 
   }
 
   // ── 每幀 ──
@@ -140,7 +140,7 @@ export class Game extends Shooter {
   private events(list: SimEvent[]) {
     const me = this.me; for (const e of list) {
       if (e.e === 'hurt') { if (e.id === me.id) { this.hudx.hurt(e.x, e.z, e.dmg); if (e.dmg > 2) { sfx.hurt(); this.hurtKick = (Math.random() < .5 ? -1 : 1) * Math.min(.12, e.dmg * .004); } } }
-      else if (e.e === 'kill') { if (e.by === me.id) { sfx.kill(); this.hudx.kill(); } const who = this.sim.players.get(e.by)?.name ?? '隊友'; this.hudx.feed(`${e.by === me.id ? '你' : who} 擊倒 ${MONSTERS[e.type].name}${e.head ? '（爆頭）' : ''}`, e.by === me.id); this.decals.splat(e.x, e.z, .6); if (e.type === 'tyrant') this.hudx.banner('暴君已倒下', '重武器掉在地上，拿了就走'); }
+      else if (e.e === 'kill') { if (e.by === me.id) { sfx.kill(); } const who = this.sim.players.get(e.by)?.name ?? '隊友'; this.hudx.feed(`${e.by === me.id ? '你' : who} 擊倒 ${MONSTERS[e.type].name}${e.head ? '（爆頭）' : ''}`, e.by === me.id); this.decals.splat(e.x, e.z, .6); if (e.type === 'tyrant') this.hudx.banner('暴君已倒下', '重武器掉在地上，拿了就走'); }
       else if (e.e === 'growl') sfx.growl(e.type ?? 'walker', e.x, e.z); else if (e.e === 'swing') sfx.swing(e.x, e.z); else if (e.e === 'spit') sfx.spit(e.x, e.z); else if (e.e === 'splash') { sfx.splash(e.x, e.z); if (!me.gone && this.feet < 1.8 && Math.hypot(e.x - me.x, e.z - me.z) < 1.5) this.hudx.acid(11); }
       else if (e.e === 'slam') { sfx.slam(e.x, e.z); const d = Math.hypot(e.x - me.x, e.z - me.z); if (d < 9) this.hurtKick += (Math.random() - .5) * .08 * (1 - d / 9); }
       else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { sfx.growl('tyrant', e.x, e.z); this.hudx.banner('暴君發現你了', '瞄準腹部裂口中的核心'); }
