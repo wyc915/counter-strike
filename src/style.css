@@ -78,7 +78,7 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 #home{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 460px;color:var(--chalk);background:linear-gradient(90deg,rgb(14 11 8/.5),rgb(14 11 8/0) 60%),linear-gradient(0deg,rgb(14 11 8/.72),rgb(14 11 8/0) 55%)}
 #home header{align-self:end;padding:0 40px clamp(22px,5vh,52px) clamp(24px,4vw,60px)}
 #home h1{margin:0 0 0 -1.6%;max-width:900px;line-height:0}#home h1 img{width:100%;height:auto;filter:drop-shadow(0 3px 10px rgb(0 0 0/.5))}
-#home header p{margin:0;max-width:30em;font-size:18px;font-weight:500;color:var(--chalk);text-wrap:balance;text-shadow:0 1px 5px rgb(0 0 0/.85)}
+#home header .en{margin:2px 0 12px;font:400 30px/1.1 "Saira Stencil One","Noto Sans TC",sans-serif;letter-spacing:.05em}#home header p{margin:0;max-width:30em;font-size:18px;font-weight:500;color:var(--chalk);text-wrap:balance;text-shadow:0 1px 5px rgb(0 0 0/.85)}
 .how{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin-top:20px;align-items:center;text-shadow:0 1px 5px rgb(0 0 0/.9)}.how dt{display:flex;gap:3px}.how dd{margin:0}
 .how kbd{font:700 14px/1 "Saira Semi Condensed","Noto Sans TC",sans-serif;padding:6px 9px;border:0;color:var(--ink);background:url(./assets/ui/plate_pale.webp) 45% 50%/150px;border-radius:2px;text-shadow:none;box-shadow:0 2px 0 #4a4335}
 /* 鐵捲門底板 */

@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<title>廢城撤離</title>
-<meta name="claude:search" content="廢城撤離：網頁版寫實第一人稱射擊遊戲，可單人、多人合作或互相對戰。從廢棄城市的隨機出生點殺出感染者包圍，抵達逃生點撤離；含十五把寫實槍枝、六種怪物的展示間與試射場。First-person co-op survival shooter in the browser.">
+<title>廢城撤離 Ruined City Evac</title>
+<meta name="claude:search" content="廢城撤離（Ruined City Evac）：網頁版寫實第一人稱射擊遊戲，可單人、多人合作或互相對戰。從廢棄城市的隨機出生點殺出感染者包圍，抵達逃生點撤離；含十五把寫實槍枝、六種怪物的展示間與試射場。First-person co-op survival shooter in the browser.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#17150f">
@@ -19,6 +19,7 @@
 <main id="home" hidden>
   <header>
     <h1><img src="/src/assets/ui/title.webp" width="1960" height="640" alt="廢城撤離"></h1>
+    <p class="en" lang="en">Ruined City Evac</p>
     <p>從街口殺出一條路，抵達綠煙標示的逃生點。單人或和朋友一起都能玩。</p>
     <dl class="how">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
@@ -42,7 +43,7 @@
     <button id="make" type="button">建立多人房間</button>
     <div class="join"><label for="code">房號</label><input id="code" maxlength="5" placeholder="例如 K7M2P" autocapitalize="characters"><button id="join" type="button">加入</button></div>
     <p id="net-state" role="status"></p>
-    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button id="quality" type="button"></button></div>
+    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button class="music" type="button"></button><button id="quality" type="button"></button></div>
   </form>
   <section id="lobby" hidden>
     <div class="sheet">
@@ -130,7 +131,7 @@
   <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="state"></span><span id="mode"><kbd id="hud-key">B</kbd><i id="hud-semi">單發</i><i id="hud-auto">全自動</i></span></div>
   <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換單發／全自動　T 切換瞄具　Shift 屏息　WASD 移動</p>
   <ol id="shelf"></ol>
-  <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><p>按 Esc 放開滑鼠</p><button id="quit" type="button">離開對局</button>
+  <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><p>按 Esc 放開滑鼠</p><button class="music" type="button"></button><button id="quit" type="button">離開對局</button>
     <div id="locker"><div id="people" role="group" aria-label="角色"></div><div id="racks"></div><p>射擊時可用滾輪或 1–7 換槍、C 換角色，按 Tab 回到這裡</p><button id="back" type="button">返回槍枝選單</button></div></div>
 </section>
 <script type="module" src="/src/main.ts"></script>
