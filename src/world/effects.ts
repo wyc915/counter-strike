@@ -6,14 +6,22 @@ import { POOL } from './creatures';
 /** 彈孔與血跡：固定數量循環使用 */
 export class Decals {
   readonly root = new THREE.Group(); private holes: THREE.InstancedMesh; private blood: THREE.InstancedMesh; private i = 0; private j = 0; private o = new THREE.Object3D();
-  constructor(n = 160) {
+  constructor(n = 160, order = 0) {
     const hm = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 1, transparent: true, polygonOffset: true, polygonOffsetFactor: -3, depthWrite: false });
-    hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vq;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvq=position.xy*2.;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vq;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat r=length(vq),a=atan(vq.y,vq.x),e=.62+.16*sin(a*5.+1.)+.1*sin(a*11.); if(r>e)discard; float h=smoothstep(.20,.30,r); diffuseColor.rgb=mix(vec3(.012),diffuseColor.rgb*(.55+.5*smoothstep(.3,.6,r)),h); diffuseColor.a=smoothstep(e,e-.18,r);'); };
+    // 破口：中央黑洞、周圍不規則崩落的淺坑，再往外是細裂紋與粉塵；每個彈孔形狀都不同
+    hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vq; varying float vk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvq=position.xy*2.; vk=fract(sin(dot(instanceMatrix[3].xyz,vec3(127.1,311.7,74.7)))*43758.5)*50.;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vq; varying float vk; float hq(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float nq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hq(i),hq(i+vec2(1,0)),f.x),mix(hq(i+vec2(0,1)),hq(i+vec2(1,1)),f.x),f.y);}`).replace('#include <color_fragment>', `#include <color_fragment>
+float r=length(vq); if(r>1.)discard; vec2 dq=vq/max(r,.001); float n1=nq(dq*1.7+vk),n2=nq(vq*7.+vk),n3=nq(vq*18.+vk*2.);
+float e=.36+.34*n1+.16*(n2-.5),core=.17+.05*n2; float pit=1.-smoothstep(e-.07,e+.03,r),hole=1.-smoothstep(core,core+.07,r); float rim=smoothstep(e-.20,e-.04,r)*pit;
+vec3 cq=diffuseColor.rgb*(.30+.28*n3+.55*rim*(.6+.8*n2)); float dust=(1.-smoothstep(e,1.,r))*.34*n2; float ck=step(.80,nq(dq*6.+vk*3.))*(1.-smoothstep(e,e+.30,r));
+diffuseColor.rgb=mix(mix(mix(diffuseColor.rgb*.55,vec3(.03),ck*.7),cq,pit),vec3(.008),hole); diffuseColor.a=max(max(pit,dust),ck*.55);`); };
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hm, n); const bm = new THREE.MeshStandardMaterial({ color: 0x2a0303, roughness: .3, transparent: true, opacity: .85, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }); this.blood = new THREE.InstancedMesh(POOL, bm, n);
-    for (const m of [this.holes, this.blood]) { m.frustumCulled = false; m.receiveShadow = true; this.root.add(m); } this.clear();
+    if (order) { this.holes.renderOrder = order; this.holes.setColorAt(0, new THREE.Color(1, 1, 1)); } for (const m of [this.holes, this.blood]) { m.frustumCulled = false; m.receiveShadow = true; this.root.add(m); } this.clear();
   }
   clear() { this.o.scale.setScalar(0); this.o.updateMatrix(); for (const m of [this.holes, this.blood]) { for (let k = 0; k < m.count; k++) m.setMatrixAt(k, this.o.matrix); m.instanceMatrix.needsUpdate = true; } }
-  hole(p: THREE.Vector3, n: THREE.Vector3, size: number) { const o = this.o; o.position.copy(p).addScaledVector(n, .006); o.lookAt(p.x + n.x, p.y + n.y, p.z + n.z); o.rotateZ(Math.random() * 6.28); o.scale.setScalar(size); o.updateMatrix(); this.holes.setMatrixAt(this.i++ % this.holes.count, o.matrix); this.holes.instanceMatrix.needsUpdate = true; }
+  /** tint 為破口邊緣的顏色，依材質與所在亮度而定 */
+  hole(p: THREE.Vector3, n: THREE.Vector3, size: number, tint?: THREE.Color) { if (tint) { this.holes.setColorAt(this.i % this.holes.count, tint); this.holes.instanceColor!.needsUpdate = true; } const o = this.o; o.position.copy(p).addScaledVector(n, .006); o.lookAt(p.x + n.x, p.y + n.y, p.z + n.z); o.rotateZ(Math.random() * 6.28); o.scale.setScalar(size); o.updateMatrix(); this.holes.setMatrixAt(this.i++ % this.holes.count, o.matrix); this.holes.instanceMatrix.needsUpdate = true; }
   splat(x: number, z: number, size: number) { const o = this.o; o.position.set(x, ground(x, z) + .008 + Math.random() * .004, z); o.rotation.set(0, Math.random() * 6.28, 0); o.scale.set(size, 1, size * (.5 + Math.random() * .7)); o.updateMatrix(); this.blood.setMatrixAt(this.j++ % this.blood.count, o.matrix); this.blood.instanceMatrix.needsUpdate = true; }
 }
 

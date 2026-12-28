@@ -7,16 +7,20 @@ import type { FireMode } from './data/weapons';
 import { type Bullet, clamp, Shooter } from './shooter';
 import type { Gun } from './weapons/kit';
 import { Decals } from './world/effects';
-import { Hall, HALL, LANE, RANGES, STAND } from './world/indoor';
+import { type Hard, Hall, HALL, LANE, RANGES, STAND } from './world/indoor';
 
 const $ = (id: string) => document.getElementById(id)!, EYE = 1.62;
 /** 靶面高度、上緣離地、靶心離上緣（m） */
 const PLATE = .76, TOP = 1.98, BULL = .47;
+/** 各材質的彈痕：破口直徑（m）、邊緣顏色、揚塵與碎屑 */
+const MARK: Record<Hard, { size: number; rim: [number, number, number]; dust: number; chips: number }> = {
+  stone: { size: .15, rim: [1.9, 1.75, 1.5], dust: 0xa8a08c, chips: 8 }, wood: { size: .10, rim: [2.0, 1.35, .75], dust: 0x8a6a44, chips: 5 }, metal: { size: .075, rim: [2.0, 2.0, 2.05], dust: 0x77756e, chips: 14 }, soft: { size: .075, rim: [1.1, 1.05, .98], dust: 0x6e675a, chips: 2 },
+};
 interface Target { g: THREE.Group; plate: THREE.Mesh; d: number; w: number; h: number; swing: number; vel: number; cy: number }
 
 /** 試射場：廢棄室內靶場，5–200 m 吊掛鋼靶排成一直線 */
 export class Range extends Shooter {
-  private targets: Target[] = []; readonly hall: Hall; private holes = new Decals(120);
+  private targets: Target[] = []; readonly hall: Hall; private holes = new Decals(500, 2);
   /** 每把槍各自保留彈匣與射擊模式 */
   private mags = new Map<string, Weapon>(); private swapT = 0; private next = ''; private wheelT = -1e9;
   constructor(r: THREE.WebGLRenderer, private guns: Armory, private rack: Rack) {
@@ -61,21 +65,22 @@ export class Range extends Shooter {
     const face = new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: false }), steel = new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: .6, metalness: .6 }), chain = new THREE.CylinderGeometry(.007, .007, HALL.h - .36 - TOP + .06, 6);
     for (const d of RANGES) {
       const l = Math.max(.75, this.hall.lit([LANE, 1.5, -d], [0, 0, 0])[0]), plate = new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map, color: new THREE.Color(l, l * .97, l * .9), emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .12 + Math.min(.55, d * .005), roughness: .6, metalness: .1 })); plate.castShadow = plate.receiveShadow = true;
-      const grp = new THREE.Group(); plate.position.y = TOP; grp.position.set(LANE, 0, -d); grp.add(plate); for (const k of [-1, 1]) { const o = new THREE.Mesh(chain, steel); o.position.set(k * .06, (TOP - .03 + HALL.h - .36) / 2, .006); grp.add(o); } const bar = new THREE.Mesh(new THREE.BoxGeometry(.46, .05, .10), steel); bar.position.set(0, HALL.h - .37, 0); grp.add(bar); w.add(grp);
+      const grp = new THREE.Group(); plate.position.y = TOP; grp.position.set(LANE, 0, -d); grp.add(plate); for (const k of [-1, 1]) { const o = new THREE.Mesh(chain, steel); o.position.set(k * .06, (TOP - .03 + HALL.h - .36) / 2, .006); grp.add(o); } const bar = new THREE.Mesh(new THREE.BoxGeometry(.46, .05, .10), steel); bar.position.set(0, HALL.h - .37, 0); grp.add(bar); w.add(grp); this.hall.solid(LANE, HALL.h - .37, -d, .46, .05, .10, 'metal'); for (const k of [-1, 1]) this.hall.solid(LANE + k * .06, (TOP + HALL.h - .36) / 2, -d + .006, .014, HALL.h - .36 - TOP, .014, 'metal');
       // 距離牌：吊在右側，愈遠愈大
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const p = cv.getContext('2d')!; p.fillStyle = '#d2a53a'; p.fillRect(0, 0, 256, 128); p.strokeStyle = '#1d1a12'; p.lineWidth = 8; p.strokeRect(8, 8, 240, 112); p.fillStyle = '#1d1a12'; p.font = '700 92px Arial'; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(String(d), 128, 69); p.fillStyle = '#6b3a1f'; for (let i = 0; i < 26; i++) { p.globalAlpha = .3 + rnd() * .4; p.fillRect(rnd() * 256, rnd() * 128, 2 + rnd() * 12, 2 + rnd() * 6); }
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const W = Math.min(1.5, .42 + d * .0075), b = new THREE.Mesh(new THREE.PlaneGeometry(W, W / 2), new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color().setScalar(l), emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .14 + Math.min(.4, d * .004), roughness: .7 })); b.position.set(2.75, 2.62 - W / 4, -d); w.add(b);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const W = Math.min(1.5, .42 + d * .0075), b = new THREE.Mesh(new THREE.PlaneGeometry(W, W / 2), new THREE.MeshStandardMaterial({ map: t, color: new THREE.Color().setScalar(l), emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .14 + Math.min(.4, d * .004), roughness: .7 })); b.position.set(2.75, 2.62 - W / 4, -d); w.add(b); this.hall.solid(2.75, 2.62 - W / 4, -d, W, W / 2, .01, 'metal');
       for (const k of [-1, 1]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, HALL.h - 2.6, 5), steel); o.position.set(2.75 + k * W * .4, (HALL.h + 2.6) / 2, -d - .01); w.add(o); }
       this.targets.push({ g: grp, plate, d, w: .46, h: PLATE, swing: 0, vel: 0, cy: TOP - PLATE / 2 });
     }
   }
   protected collide(b: Bullet, p0: THREE.Vector3) {
-    for (const t of this.targets) { const z = -t.d + .012; if (p0.z > z && b.p.z <= z) { const k = (p0.z - z) / (p0.z - b.p.z), x = p0.x + (b.p.x - p0.x) * k - t.g.position.x, y = p0.y + (b.p.y - p0.y) * k, rel = y - (t.cy + t.h / 2);
-        if (rel <= 0 && rel >= -t.h && Math.abs(x) <= (rel > -.18 ? .08 : t.w / 2)) { this.hitTarget(t, x, rel, y, b); return true; } } }
-    // 牆、地、天花板與盡頭的收彈器：取最先碰到的面
-    const q = b.p, X = HALL.x, E = HALL.end + 2.4; let k = 2, n: THREE.Vector3 | null = null; const face = (a: number, c: number, at: number, x: number, y: number, z: number) => { const f = (at - a) / (c - a); if (f >= 0 && f < k) { k = f; n = new THREE.Vector3(x, y, z); } };
-    if (q.y <= 0) face(p0.y, q.y, 0, 0, 1, 0); if (q.y >= HALL.h) face(p0.y, q.y, HALL.h, 0, -1, 0); if (q.x <= -X) face(p0.x, q.x, -X, 1, 0, 0); if (q.x >= X) face(p0.x, q.x, X, -1, 0, 0); if (q.z <= E) face(p0.z, q.z, E, 0, 0, 1); if (q.z >= HALL.back) face(p0.z, q.z, HALL.back, 0, 0, -1);
-    if (!n) return false; const at = p0.clone().lerp(q, Math.min(1, k)), far = at.distanceTo(b.o); this.puff(at.clone().addScaledVector(n, .05), 0xa8a08c, .3 + far * .004, .5); this.chip(at, b.v, n, 8, q.z <= E); if (q.z > E) this.holes.hole(at, n, .07 + Math.random() * .04); return true;
+    // 槍口可能已伸過桌面，第一步改從眼睛算起，貼著物件開槍才不會漏掉
+    const from = p0.distanceTo(b.o) < .7 ? b.o : p0, i = this.hall.hit(from, b.p), lim = i?.k ?? 1;
+    for (const t of this.targets) { const z = -t.d + .012; if (from.z > z && b.p.z <= z) { const k = (from.z - z) / (from.z - b.p.z), x = from.x + (b.p.x - from.x) * k - t.g.position.x, y = from.y + (b.p.y - from.y) * k, rel = y - (t.cy + t.h / 2);
+        if (k <= lim && rel <= 0 && rel >= -t.h && Math.abs(x) <= (rel > -.18 ? .08 : t.w / 2)) { this.hitTarget(t, x, rel, y, b); return true; } } }
+    if (!i) return false; const M = MARK[i.kind], at = from.clone().lerp(b.p, i.k), far = at.distanceTo(b.o), l = this.hall.lit(at.toArray(), [0, 0, 0])[0];
+    this.puff(at.clone().addScaledVector(i.n, .05), M.dust, .3 + far * .004, .5); this.chip(at, b.v, i.n, M.chips, i.kind === 'metal'); if (i.kind === 'metal') sfx.ping(far);
+    this.holes.hole(at, i.n, Math.min(i.thin * .95, M.size * (b.pellet ? .7 : b.mass > .03 ? 1.8 : 1) * (.85 + Math.random() * .3)), new THREE.Color(...M.rim).multiplyScalar(.45 + l * .55)); return true;
   }
   private hitTarget(t: Target, x: number, rel: number, y: number, b: Bullet) {
     const v = b.v.length(), mass = b.mass; t.vel += (b.pellet ? .02 : .12) + mass * v * .28; sfx.ping(t.d);

@@ -11,11 +11,17 @@ export const HALL = { x: 4, h: 3.5, back: 5, end: -208 };
 export const RANGES = [5, 10, 15, 25, 50, 75, 100, 150, 200] as const;
 /** 靶道吊軌的 x；射手站在右邊，斜看過去每面靶都不會被前一面擋住 */
 export const LANE = -.7, STAND = 1.3;
-type P = [number, number, number]; interface Tube { x: number; z: number; on: number; bad: boolean }
+type P = [number, number, number]; 
+/** 彈著面的材質：決定破口大小、顏色與是否噴火星 */
+export type Hard = 'stone' | 'wood' | 'metal' | 'soft';
+export interface Impact { k: number; n: THREE.Vector3; kind: Hard; /** 物件最窄處（m），彈孔不可比它大 */ thin: number }
+interface Solid { b: THREE.Box3; kind: Hard; thin: number; mesh?: THREE.Mesh }
+interface Tube { x: number; z: number; on: number; bad: boolean }
 
 /** 廢棄地下靶場：光照預先算進頂點色，兩百公尺長也只需要三盞即時燈 */
 export class Hall {
   readonly root = new THREE.Group(); readonly ready: Promise<void>;
+  private solids: Solid[] = []; private ray = new THREE.Raycaster();
   private tubes: Tube[] = []; private t = 0; private bad: THREE.MeshBasicMaterial; private near: THREE.PointLight;
   constructor(r: THREE.WebGLRenderer, scene: THREE.Scene, view: THREE.Scene) {
     const wait: Promise<unknown>[] = [], T = makeTiles(r, wait, ['plaster', 'concrete', 'metal', 'wood', 'corrug', 'rubble']), R = rng(77), v = { vertexColors: true }, { x: X, h: H, back: B, end: E } = HALL;
@@ -36,17 +42,18 @@ export class Hall {
     sheet('roof', (a, b) => [X - a * 2 * X, H, B - b * L], [0, -1, 0], 2 * X, 6, L, seg, 3.2);
     sheet('wall', (a, b) => [-X, b * H, B - a * L], [1, 0, 0], L, seg, H, 4, 3); sheet('wall', (a, b) => [X, b * H, E + a * L], [-1, 0, 0], L, seg, H, 4, 3);
     sheet('wall', (a, b) => [X - a * 2 * X, b * H, B], [0, 0, -1], 2 * X, 8, H, 4, 3); sheet('metal', (a, b) => [-X + a * 2 * X, b * H, E], [0, 0, 1], 2 * X, 8, H, 4, 2);
-    const box = (k: string, x: number, y: number, z: number, a: number, b: number, c: number, tint = 1, yaw = 0, uv = 2) => { const l = lit([x, y - b / 2, z], [0, 0, 0]).map(q => q * tint) as P; M(k).box(x, y, z, a, b, c, uv, l, yaw); };
+    const box = (k: string, x: number, y: number, z: number, a: number, b: number, c: number, tint = 1, yaw = 0, uv = 2) => { this.solid(x, y, z, a, b, c, k === 'wood' ? 'wood' : k === 'conc' ? 'stone' : 'metal'); const l = lit([x, y - b / 2, z], [0, 0, 0]).map(q => q * tint) as P; M(k).box(x, y, z, a, b, c, uv, l, yaw); };
     // ── 結構：壁柱與橫梁，愈遠愈能看出距離 ──
     for (let z = 0; z > E + 2; z -= 10) { for (const s of [-1, 1]) box('conc', s * (X - .14), H / 2, z - 7.6, .28, H, .5, .9); box('conc', 0, H - .13, z - 7.6, 2 * X, .26, .4, .8); }
     // ── 管線：右側風管、左側水管與線槽 ──
     for (let z = B - .1; z > E; z -= 4) { const zz = z - 2; box('duct', X - .52, H - .34, zz, .5, .42, 3.94, .9); box('duct', X - .52, H - .34, z, .56, .48, .05, 1.1); if (zz < -40) continue; box('metal', X - .52, H - .06, zz, .04, .14, .04, .7); }
-    for (const [x, y, q] of [[-X + .16, H - .22, .055], [-X + .34, H - .16, .035], [-X + .10, 2.55, .025]] as const) for (let z = B; z > E; z -= 6) M('metal').tube([[x, y, z], [x, y, z - 6]], q, 7, 1, lit([x, y, z - 3], [0, 0, 0]));
+    for (const [x, y, q] of [[-X + .16, H - .22, .055], [-X + .34, H - .16, .035], [-X + .10, 2.55, .025]] as const) { this.solid(x, y, (B + E) / 2, q * 1.8, q * 1.8, L, 'metal'); for (let z = B; z > E; z -= 6) M('metal').tube([[x, y, z], [x, y, z - 6]], q, 7, 1, lit([x, y, z - 3], [0, 0, 0])); }
     // ── 靶軌：兩條平行鋼管，一路通到底 ──
+    for (const s of [-1, 1]) this.solid(LANE + s * .16, H - .36, (E + 4) / 2, .036, .036, -E - 8, 'metal');
     for (const s of [-1, 1]) for (let z = -2; z > E + 6; z -= 4) M('metal').tube([[LANE + s * .16, H - .36, z], [LANE + s * .16, H - .36, z - 4]], .02, 6, 1, lit([LANE, H - .4, z - 2], [0, 0, 0]));
     for (let z = -2; z > E + 6; z -= 5) { box('metal', LANE, H - .18, z, .05, .34, .05, .8); box('metal', LANE, H - .35, z, .44, .035, .05, .9); }
     // ── 射擊台：水泥墩、木檯面、隔板 ──
-    for (const x of [-3.6, -1.7, 0, 2.6, 3.7]) box('conc', x, .42, -.95, .24, .84, .5, .85); box('wood', -2.62, .87, -.95, 2.7, .06, .62, 1, 0, 1.4); box('wood', 2.42, .87, -.95, 3.1, .06, .62, 1, 0, 1.4); box('wood', -.2, .87, -.95, 2.1, .06, .62, .8, .015, 1.4);
+    for (const x of [-3.6, -1.7, 0, 2.6, 3.7]) box('conc', x, .42, -.95, .24, .84, .5, .85); box('wood', -2.62, .87, -.95, 2.7, .06, .62, 1, 0, 1.4); box('wood', 2.42, .87, -.95, 3.1, .06, .62, 1, 0, 1.4); box('wood', -.2, .87, -.95, 2.1, .06, .62, .8, 0, 1.4);
     for (const x of [-1.7, 3.3]) { box('metal', x, 1.55, -.95, .05, 1.35, .05); box('metal', x, 1.55, -.42, .05, 1.35, .05); box('wood', x, 1.55, -.68, .035, 1.2, .55, .8, 0, 1.4); }
     // ── 終端：斜鋼板收彈器與沙堤 ──
     { const q = M('metal'), l = lit([0, 1.5, E + 4], [0, 0, 1]); for (let i = 0; i < 5; i++) q.quad([-X, .2 + i * .66, E + 2.4 - i * .1], [X, .2 + i * .66, E + 2.4 - i * .1], [X, .9 + i * .66, E + 1.5 - i * .1], [-X, .9 + i * .66, E + 1.5 - i * .1], 2, l); M('berm').quad([-X, 0, E + 6], [X, 0, E + 6], [X, 1.2, E + 2.4], [-X, 1.2, E + 2.4], 1.6, l); }
@@ -76,6 +83,23 @@ export class Hall {
     const pm = new THREE.PMREMGenerator(r), env = pm.fromScene(es, .02, .1, 60).texture; pm.dispose(); scene.environment = env; scene.environmentIntensity = .5; view.environment = env; view.environmentIntensity = .9;
     this.ready = Promise.all([...wait, this.furnish(R)]).then(() => undefined);
   }
+  /** 登記一塊會擋子彈的長方體 */
+  solid(x: number, y: number, z: number, a: number, b: number, c: number, kind: Hard) { this.solids.push({ b: new THREE.Box3(new THREE.Vector3(x - a / 2, y - b / 2, z - c / 2), new THREE.Vector3(x + a / 2, y + b / 2, z + c / 2)), kind, thin: [a, b, c].sort((p, q) => p - q)[1] }); }
+  /** 子彈這一步（p0→p1）最先碰到的面；k 為 0–1 的比例。結構用長方體，雜物用實際模型 */
+  hit(p0: THREE.Vector3, p1: THREE.Vector3): Impact | null {
+    const { x: X, h: H, back: B, end } = HALL, E = end + 2.4, o = [p0.x, p0.y, p0.z], d = [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z]; let r: Impact | null = null, k = 1;
+    const face = (ax: number, at: number, s: number, kind: Hard) => { if (d[ax] * s >= 0) return; const f = (at - o[ax]) / d[ax]; if (f >= 0 && f <= k) { k = f; r = { k, n: new THREE.Vector3().setComponent(ax, s), kind, thin: 9 }; } };
+    face(0, -X, 1, 'stone'); face(0, X, -1, 'stone'); face(1, 0, 1, 'stone'); face(1, H, -1, 'stone'); face(2, E, 1, 'metal'); face(2, B, -1, 'stone');
+    { const s = (y: number, z: number) => (z - end - 6) * 1.2 + y * 3.6, a = s(p0.y, p0.z), b = s(p1.y, p1.z); if (a > 0 && b <= 0) { const f = a / (a - b); if (f <= k) { k = f; r = { k, n: new THREE.Vector3(0, 3.6, 1.2).normalize(), kind: 'soft', thin: 9 }; } } }
+    for (const q of this.solids) {
+      const lo = q.b.min.toArray(), hi = q.b.max.toArray(); let t0 = -Infinity, t1 = Infinity, ax = 0; for (let i = 0; i < 3 && t0 <= t1; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) t1 = -Infinity; continue; } let a = (lo[i] - o[i]) / d[i], b = (hi[i] - o[i]) / d[i]; if (a > b) [a, b] = [b, a]; if (a > t0) { t0 = a; ax = i; } t1 = Math.min(t1, b); }
+      if (t0 > t1 || t1 < 0 || t0 > k) continue;
+      if (!q.mesh) { if (t0 >= 0) { k = t0; r = { k, n: new THREE.Vector3().setComponent(ax, -Math.sign(d[ax])), kind: q.kind, thin: q.thin }; } continue; }
+      const v = new THREE.Vector3(...d), len = v.length(); this.ray.set(p0, v.divideScalar(len)); this.ray.far = len * k; const h = this.ray.intersectObject(q.mesh, false)[0];
+      if (h?.face) { const n = h.face.normal.clone().transformDirection(q.mesh.matrixWorld); if (n.dot(v) > 0) n.negate(); k = h.distance / len; r = { k, n, kind: q.kind, thin: q.thin }; }
+    }
+    return r;
+  }
   /** 某點的預算光照；n 為零向量時取平均 */
   lit(p: P, n: P): P {
     let s = .10; const flat = !n[0] && !n[1] && !n[2]; for (const q of this.tubes) { if (!q.on || Math.abs(q.z - p[2]) > 16) continue; for (const o of [-.4, .4]) { const dx = q.x - p[0], dy = HALL.h - .35 - p[1], dz = q.z + o - p[2], d2 = dx * dx + dy * dy + dz * dz + .25, d = Math.sqrt(d2), c = flat ? .55 : Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d); s += q.on * (c * 1.35 + .16) / (d2 * .55 + .7); } }
@@ -86,7 +110,7 @@ export class Hall {
     const kit = await loadKit(), at: Record<string, [number, number, number, number, number?][]> = { sofa: [[-2.3, 0, 4.2, Math.PI]], chair: [[2.9, 0, 2.4, 2.3], [-3.2, 0, 1.5, .6]], drum_r: [[-3.5, 0, -2.2, .4], [3.45, 0, -12, 1], [-3.45, 0, -38, 2]], drum_b: [[-3.4, 0, -3, 2], [3.4, 0, -27, .2]], carton: [[3.3, 0, 3.9, .3], [3.2, 0, 3.2, 1.1], [-3.3, 0, -16, .8]], tyre: [[3.3, 0, -20.5, .5], [3.35, .2, -20.4, 1.5], [-3.3, 0, -31, 1]], bag: [[3.4, 0, -4.2, .8], [2.9, 0, -4.7, 2], [-3.4, 0, -11.5, 1]], utility_a: [[-3.72, 0, 3, Math.PI / 2]], bin: [[3.5, 0, .9, -1.4]], block: [[-3.2, 0, -21, 1.5], [3.2, 0, -62, 1.6]], jug: [[-2.3, .9, -.95, 1]], tin: [[-3.1, .9, -.9, 0], [2.95, .9, -1.05, 2], [-2.9, .9, -1.05, 2]], chest: [[-3.35, 0, 4.3, 1.57]] };
     for (let i = 0; i < 10; i++) at[['carton', 'tyre', 'drum_r', 'bag'][i % 4]].push([(R() < .5 ? -1 : 1) * (3.2 + R() * .3), 0, -48 - R() * 130, R() * 6]);
     const o = new THREE.Object3D(), c = new THREE.Color(), box = new THREE.Box3();
-    for (const [k, list] of Object.entries(at)) { if (!kit[k]) continue; box.makeEmpty(); for (const p of kit[k]) { p.g.computeBoundingBox(); box.union(p.g.boundingBox!); } for (const p of kit[k]) { const im = new THREE.InstancedMesh(p.g, p.m, list.length); list.forEach(([x, y, z, yaw], i) => { o.position.set(x, y - box.min.y, z); o.rotation.y = yaw; o.updateMatrix(); im.setMatrixAt(i, o.matrix); const l = this.lit([x, .8, z], [0, 0, 0]); im.setColorAt(i, c.setRGB(...l)); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); } }
+    for (const [k, list] of Object.entries(at)) { if (!kit[k]) continue; box.makeEmpty(); for (const p of kit[k]) { p.g.computeBoundingBox(); box.union(p.g.boundingBox!); } for (const p of kit[k]) { const im = new THREE.InstancedMesh(p.g, p.m, list.length); list.forEach(([x, y, z, yaw], i) => { o.position.set(x, y - box.min.y, z); o.rotation.y = yaw; o.updateMatrix(); im.setMatrixAt(i, o.matrix); const h = new THREE.Mesh(p.g, p.m); h.matrixAutoUpdate = false; h.matrixWorld.copy(o.matrix); this.solids.push({ b: p.g.boundingBox!.clone().applyMatrix4(o.matrix), kind: /drum|tin|utility|bin/.test(k) ? 'metal' : k === 'block' ? 'stone' : k === 'chest' ? 'wood' : 'soft', thin: .2, mesh: h }); const l = this.lit([x, .8, z], [0, 0, 0]); im.setColorAt(i, c.setRGB(...l)); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.root.add(im); } }
   }
   /** 射擊線上散落的舊彈殼 */
   private brass(R: () => number) {
