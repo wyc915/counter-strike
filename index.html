@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>廢城撤離</title>
-<meta name="claude:search" content="廢城撤離：網頁版寫實第一人稱射擊遊戲，可單人或多人合作。從廢棄城市的隨機出生點殺出感染者包圍，抵達逃生點撤離；含十五把寫實槍枝、六種怪物的展示間與試射場。First-person co-op survival shooter in the browser.">
+<meta name="claude:search" content="廢城撤離：網頁版寫實第一人稱射擊遊戲，可單人、多人合作或互相對戰。從廢棄城市的隨機出生點殺出感染者包圍，抵達逃生點撤離；含十五把寫實槍枝、六種怪物的展示間與試射場。First-person co-op survival shooter in the browser.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-48.png" sizes="48x48" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#17150f">
@@ -23,7 +23,8 @@
     <dl class="how">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
       <dt><kbd>滑鼠</kbd></dt><dd>左鍵射擊，右鍵瞄準，滾輪或 1–4 換槍</dd>
-      <dt><kbd>R</kbd><kbd>B</kbd><kbd>E</kbd></dt><dd>換彈／切換單發與全自動／撿槍、救隊友</dd>
+      <dt><kbd>R</kbd><kbd>B</kbd></dt><dd>換彈／切換單發與全自動</dd>
+      <dt><kbd>E</kbd><kbd>Q</kbd></dt><dd>撿槍、救隊友／使用急救箱</dd>
     </dl>
   </header>
   <div id="board">
@@ -47,7 +48,11 @@
     <div class="sheet">
       <h2>房號 <b id="lobby-code"></b></h2>
       <p id="lobby-hint"></p>
-      <ul id="lobby-list" aria-label="隊員"></ul>
+      <ul id="lobby-list" aria-label="玩家"></ul>
+      <fieldset id="rules"><legend>玩法</legend>
+        <div class="pick"><label><input type="radio" name="rules" value="escape" checked><span>一起撤離</span></label><label><input type="radio" name="rules" value="duel"><span>互相對戰</span></label></div>
+        <p id="rules-note"></p>
+      </fieldset>
     </div>
     <button id="lobby-start" type="button" class="go">開始遊戲</button>
     <button id="lobby-leave" type="button">離開房間</button>
@@ -105,13 +110,14 @@
   <ul id="feed"></ul>
   <p id="prompt"></p><p id="note-line"></p>
   <div id="life"><b id="hp">100</b><span>生命值</span></div>
+  <p id="med"><kbd>Q</kbd>急救箱 <b id="med-n">0</b></p>
   <ul id="mates"></ul>
   <ol id="slots"></ol>
   <p id="room-tag"></p>
 </section>
 <section id="end" hidden>
   <div class="sheet"><h2 id="end-title"></h2><p id="end-text"></p><dl id="end-stats"></dl></div>
-  <div class="row"><button id="again" type="button" class="go">再玩一次</button><button id="end-home" type="button">回主選單</button></div>
+  <div class="row"><button id="again" type="button" class="go">再玩一次</button><button id="end-lobby" type="button">回到房間</button><button id="end-home" type="button">回主選單</button></div>
 </section>
 
 <section id="range" hidden>

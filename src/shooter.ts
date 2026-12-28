@@ -15,7 +15,7 @@ import { impulse, Spring6, type Sound, type V6 } from './viewmodel';
 
 const $ = (id: string) => document.getElementById(id)!;
 export const D2R = Math.PI / 180, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, smooth = THREE.MathUtils.smoothstep;
-export interface Bullet { p: THREE.Vector3; v: THREE.Vector3; t: number; o: THREE.Vector3; /** 開槍當時的彈頭資料 */ bc: number; mass: number; pellet: boolean; first?: boolean; hits?: Set<number> }
+export interface Bullet { p: THREE.Vector3; v: THREE.Vector3; t: number; o: THREE.Vector3; /** 開槍當時的彈頭資料 */ bc: number; mass: number; pellet: boolean; first?: boolean; hits?: Set<number>; /** 已穿過的玩家 */ struck?: Set<string> }
 
 /** 動作聲：與畫面同一時刻觸發。先用該槍的錄音，沒有的再用合成音 */
 const SYNTH: Partial<Record<Sound, () => void>> = {
