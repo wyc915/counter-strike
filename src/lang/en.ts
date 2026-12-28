@@ -586,7 +586,7 @@ export const EN: Record<string, string> = {
   "開始遊戲": "Start game",
   "離開房間": "Leave room",
   "版本": "Version",
-  "開發員 yunchin": "Developer yunchin",
+  "開發員": "Developer",
   "展示類別": "Gallery section",
   "槍枝": "Guns",
   "怪物": "Monsters",
