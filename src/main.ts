@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { Armory } from './armory';
-import { fetchSounds, sfx, unlock } from './audio';
+import { awake, fetchSounds, sfx, unlock } from './audio';
 import { DIFFICULTY, type Difficulty } from './data/monsters';
 import { Game } from './game/game';
 import { Creatures } from './world/creatures';
@@ -18,6 +18,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 type Mode = 'home' | 'gallery' | 'game';
 
 function start() {
+  music.ready('menu');
   bindPage(document.documentElement);
   const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -87,7 +88,8 @@ function start() {
 
   // ── 配樂 ──
   const songs = document.querySelectorAll<HTMLButtonElement>('.music'), showSong = () => { for (const b of songs) b.textContent = music.label; }; for (const b of songs) b.onclick = () => { unlock(); sfx.click(); music.next(); showSong(); }; onLang(showSong);
-  /** 瀏覽器規定點過頁面才能出聲，首頁音樂在第一次點擊或按鍵後開始 */ for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { once: true }); shown.then(() => music.prefetch('menu'));
+  /** 瀏覽器規定點過頁面才能出聲（常玩的網站可能直接放行）。先把音效系統備妥，第一次點擊或按鍵就能立刻播放 */
+  shown.then(() => { unlock(); score(); }); const wake = ['pointerdown', 'pointerup', 'keydown'], poke = () => { unlock(); if (awake()) for (const e of wake) removeEventListener(e, poke, true); }; for (const e of wake) addEventListener(e, poke, true);
   const score = () => music.play(mode === 'home' || mode === 'game' && !$('end').hidden ? 'menu' : mode === 'game' ? game.song : gallery?.range.active ? null : 'menu');
 
   // ── 主迴圈 ──

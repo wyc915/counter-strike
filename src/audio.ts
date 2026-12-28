@@ -24,6 +24,8 @@ function clip(name: string, t: number, vol: number, to: AudioNode, rate = 1, spr
 function noise(c: AudioContext, s: number) { const b = c.createBuffer(1, c.sampleRate * s, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
 let nb: AudioBuffer;
 /** 配樂的輸出點；第一次點擊前為 null */
+/** 瀏覽器是否已准許出聲 */
+export const awake = () => ctx?.state === 'running';
 export const songOut = () => ctx && { ctx, to: song };
 export function unlock() {
   if (ctx) { ctx.resume(); return; }
