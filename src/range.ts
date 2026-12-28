@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import type { Armory } from './armory';
 import { sfx } from './audio';
+import type { Rack } from './core/rack';
 import { Weapon } from './core/weapon';
 import type { FireMode } from './data/weapons';
 import { type Bullet, clamp, Shooter } from './shooter';
@@ -12,9 +14,33 @@ interface Target { g: THREE.Group; plate: THREE.Mesh; d: number; w: number; h: n
 /** 試射場：25–500 m 鋼靶 */
 export class Range extends Shooter {
   private targets: Target[] = [];
-  constructor(r: THREE.WebGLRenderer) { super(r); this.buildWorld(r); }
-  enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec); if (gun.spec.modes.includes(mode)) w.mode = mode; this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.equip(gun, w); }
+  /** 每把槍各自保留彈匣與射擊模式 */
+  private mags = new Map<string, Weapon>(); private swapT = 0; private next = ''; private wheelT = -1e9;
+  constructor(r: THREE.WebGLRenderer, private guns: Armory, private rack: Rack) {
+    super(r); this.buildWorld(r);
+    addEventListener('wheel', e => { if (!this.active || !this.locked || !e.deltaY || e.timeStamp - this.wheelT < 130) return; this.wheelT = e.timeStamp; this.pick(rack.step(this.next || this.id, Math.sign(e.deltaY))); }, { passive: true });
+    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
+  }
+  get id() { return this.spec.id; }
+  protected get armed() { return this.swapT <= 0; }
+  /** 換槍：先放下手上的槍，放到底時換成新的再舉起 */
+  pick(id: string) {
+    if (id === (this.next || this.id)) return; this.weapon.trigger(false); this.weapon.reload = null; this.rack.use(id); this.next = id === this.id ? '' : id;
+    if (this.next && this.swapT < .25) this.swapT = .5; sfx.rustle(0, 2); sfx.click(.05, 1700, .3); this.shelf(id);
+  }
+  private take(id: string) { let w = this.mags.get(id); if (!w) this.mags.set(id, w = new Weapon(this.guns.get(id).spec)); this.equip(this.guns.get(id), w); }
+  /** 右側槍架：目前種類列出全部槍名，其餘只列種類 */
+  private shelf(id: string) {
+    const at = this.rack.group(id), el = (t: string, c: string, x = '') => { const e = document.createElement(t); e.className = c; e.textContent = x; return e; };
+    $('shelf').replaceChildren(...this.rack.groups.map((g, i) => { const li = el('li', i === at ? 'on' : ''); li.append(...(i === at ? g.guns.map(s => el('span', s.id === id ? 'cur' : '', s.name)) : [el('span', '', g.kind)]), el('kbd', '', String(i + 1))); return li; }));
+    for (const b of document.querySelectorAll<HTMLElement>('#locker [data-gun]')) b.setAttribute('aria-pressed', String(b.dataset.gun === id));
+  }
+  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　${$('keys').textContent}`; }
+  protected hud() { this.weapon.reserve = 999; super.hud(); $('reserve').textContent = '備彈不限'; }
+  enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(0, EYE, 0); this.equip(gun, w); }
   protected move(dt: number) {
+    if (this.swapT > 0) { this.swapT -= dt; if (this.next && this.swapT <= .25) { const n = this.next; this.next = ''; this.take(n); } }
+    this.lower = THREE.MathUtils.damp(this.lower, this.swapT > 0 ? 1.8 : 0, 12, dt);
     const k = this.keys, sp = 2.2 * dt, f = +k.has('KeyW') - +k.has('KeyS'), s = +k.has('KeyD') - +k.has('KeyA'), mv = this.locked && (f || s) ? 1 : 0, p = this.cam.position;
     if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); p.x = clamp(p.x + (s * c - f * n) * sp, -4.5, 4.5); p.z = clamp(p.z + (-s * n - f * c) * sp, -1.7, 3); }
     p.y = EYE + Math.sin(this.time * 9) * .012 * mv; for (const t of this.targets) { t.vel += (-t.swing * 40 - t.vel * 1.6) * dt; t.swing += t.vel * dt; t.plate.rotation.x = t.swing; } return mv;

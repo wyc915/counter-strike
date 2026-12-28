@@ -4,8 +4,9 @@ import { animate, STRIDE } from './actors/rig';
 import type { Armory } from './armory';
 import { sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
-import { gunPower, MONSTERS, type MonsterId } from './data/monsters';
-import { GUN_KINDS, type FireMode, type WeaponSpec } from './data/weapons';
+import { Rack } from './core/rack';
+import { MONSTERS, type MonsterId } from './data/monsters';
+import { type FireMode, type WeaponSpec } from './data/weapons';
 import { Range } from './range';
 import { studioEnv } from './render/materials';
 import { store } from './store';
@@ -27,7 +28,7 @@ function specRows(S: WeaponSpec): [string, string][] {
 }
 
 /** 展示間：槍枝與怪物逐一檢視，並可進入試射場 */
-export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement, armory: Armory, creatures: () => Creatures, lock: () => void, resize: () => void) {
+export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement, armory: Armory, creatures: () => Creatures, lock: () => void, resize: () => void, prep: () => Promise<void>) {
   const scene = new THREE.Scene(); scene.environment = studioEnv(r);
   const cam = new THREE.PerspectiveCamera(24, 1, .05, 20); cam.position.set(.62, .22, 1.78);
   const orbit = new OrbitControls(cam, canvas); orbit.enableDamping = true; orbit.minDistance = .35; orbit.maxDistance = 4.5; orbit.enablePan = false; orbit.autoRotateSpeed = .5; orbit.enabled = false; orbit.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,7 +36,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const key = new THREE.DirectionalLight(0xfff2dd, 2.8); key.position.set(.5, 1.6, 1.1); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0002; key.shadow.normalBias = .0012; key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -.75, right: .75, top: .6, bottom: -.6, near: .3, far: 4 });
   const rim = new THREE.DirectionalLight(0xdde8ff, 3); rim.position.set(-.8, .9, -1.4); scene.add(key, rim);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 p; void main(){p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p; void main(){ float d=length(vec2(p.x/.52,p.y/.13)); gl_FragColor=vec4(.05,.06,.04,.42*exp(-d*d*1.4)); }' })); floor.rotation.x = -Math.PI / 2; floor.position.y = -.33; scene.add(floor);
-  const stage = new THREE.Group(), range = new Range(r); let open = false; scene.add(stage);
+  const stage = new THREE.Group(), rack = new Rack(ARSENAL.map(a => a.spec)), range = new Range(r, armory, rack); let open = false; scene.add(stage);
 
   // ── 選槍 ──
   const demos = new Map<string, THREE.Group>(); let beast: View | null = null, act = -1; let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
@@ -84,7 +85,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const option = (id: string, name: string, pick: () => void) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'radio'; i.name = 'gun'; i.value = id; i.id = `gun-${id}`; i.onchange = () => { unlock(); sfx.click(); pick(); }; l.append(i, el('span', name)); return l; };
   /** 槍枝依種類分直行，行內由弱到強；怪物排成一列 */
   const fill = (guns: boolean) => { $('guns').classList.toggle('kinds', guns); $('guns').replaceChildren(...(guns
-    ? GUN_KINDS.map(k => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', k); c.append(el('b', k), ...ARSENAL.map(a => a.spec).filter(S => S.kind === k).sort((a, b) => gunPower(a) - gunPower(b)).map(S => option(S.id, S.name, () => select(S.id)))); return c; })
+    ? rack.groups.map(({ kind: k, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', k); c.append(el('b', k), ...list.map(S => option(S.id, S.name, () => select(S.id)))); return c; })
     : Object.values(MONSTERS).map(m => option(m.id, m.name, () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
@@ -110,8 +111,11 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
     $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
   }
-  $('enter').onclick = () => { hold(false); stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('pause').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); lock(); };
-    $('back').onclick = () => { document.exitPointerLock?.(); range.exit(); modes.forEach(m => m.checked = m.value === range.mode); showMode(); seat(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
+  $('enter').onclick = async () => { hold(false); lock(); await prep(); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
+    $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
+
+  // 暫停時的選槍畫面：點任一把就換上並繼續射擊
+  $('racks').replaceChildren(...rack.groups.map(({ kind, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', kind); c.append(el('b', kind), ...list.map(S => { const b = el('button', S.name) as HTMLButtonElement; b.type = 'button'; b.dataset.gun = S.id; b.onclick = () => { range.pick(S.id); lock(); }; return b; })); return c; }));
 
   let W = 1, H = 1;
   /** 槍枝選單較高：把畫面中心移到選單上方的空間，並在空間不足時拉遠 */

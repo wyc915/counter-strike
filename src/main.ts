@@ -25,7 +25,8 @@ function start() {
   addEventListener('resize', size);
 
   // ── 滑鼠鎖定 ──
-  const shooter = () => mode === 'game' ? game : gallery?.range, lock = async () => { unlock(); try { await canvas.requestPointerLock(); } catch { $('resume').textContent = '無法鎖定滑鼠，請再點一次'; } };
+  const shooter = () => mode === 'game' ? game : gallery?.range, lock = async () => { unlock(); const go = () => canvas.requestPointerLock(); try { await go(); } catch { // 按 Esc 後約 1.3 秒內瀏覽器不准再鎖定，等一下自動重試
+    $('resume').textContent = '請稍候…'; await new Promise(ok => setTimeout(ok, 1400)); if ($('range').hidden || $('pause').hidden || document.pointerLockElement) return; try { await go(); } catch { $('resume').textContent = '無法鎖定滑鼠，請再點一次'; } } };
   document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas, s = shooter(); if (s) s.locked = on; $('pause').hidden = on || mode === 'game' && game.over; $('resume').textContent = mode === 'game' ? '繼續遊戲' : '點一下繼續射擊'; });
   $('resume').onclick = lock;
 
@@ -35,7 +36,7 @@ function start() {
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
   const load = () => ready ??= (async () => { await wait('正在載入模型…'); await shown; const steps = 16; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
-  $('to-gallery').onclick = async () => { unlock(); await wait('正在佈置展示間…'); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
+  $('to-gallery').onclick = async () => { unlock(); await wait('正在佈置展示間…'); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.ids.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][]) {
     if (game.active) game.exit(); mode = 'game'; game.begin(link!, link!.me, d, seed, names); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm('正在準備畫面…');

@@ -9,5 +9,6 @@ export class Armory {
     const m = g.root.clone(); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); this.models.set(id, m); return g;
   }
   model(id: string) { if (!this.ids.includes(id)) return undefined; this.get(id); return this.models.get(id); }
+  get full() { return this.guns.size === this.ids.length; }
   *build(): Generator<string> { for (const id of this.ids) { this.get(id); yield '正在組裝槍枝'; } }
 }
