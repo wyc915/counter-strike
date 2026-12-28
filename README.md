@@ -58,4 +58,4 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 設計文件：`docs/superpowers/specs/2026-12-26-fps-design.md`
 
-自動檢查：每次 push 或開 PR，GitHub Actions 會跑測試、型別檢查與打包（`.github/workflows/ci.yml`）。
+自動檢查：每次 push 或開 PR，GitHub Actions 會跑測試、型別檢查與打包（`.github/workflows/ci.yml`）。Vercel 部署前也會先跑測試（`vercel.json`），沒通過就不會上線，正式站維持上一版。
