@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { flame } from '../fx';
-import { HOLD } from '../actors/arms';
+import { knuckles, type Stance } from '../actors/arms';
 import { loadBodies, loadMaps } from '../actors/body';
 import { LOOKS, SOLDIER } from '../actors/monsters';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
@@ -17,14 +17,20 @@ const GAIT: Record<MonsterId, Gait> = { walker: 'walk', runner: 'run', crawler: 
 export interface Strike { id: number; part: Part; p: THREE.Vector3; t: number }
 interface Bone { a: THREE.Object3D; b: THREE.Object3D; r: number; part: Part; ext: number }
 export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number }
+/** 隊友舉槍：步槍以槍托抵住右肩，手槍雙手前伸。左手搆不到護木時，整把槍往後收 */
+function aimAt(r: Rig, st: Stance, pitch: number) {
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch), c = r.at('chest').clone(); if (st.pistol) return st.pose(r, new THREE.Vector3(-.03, .07, .44).applyQuaternion(q).add(c).add(new THREE.Vector3(0, .15, 0)), q);
+  const p = new THREE.Vector3(.095, .075, .070).applyQuaternion(r.quat(r.id('chest'))).add(r.at('armR')).add(new THREE.Vector3(0, 0, -st.butt).applyQuaternion(q)), sh = r.at('armL').clone(), back = new THREE.Vector3(0, 0, -.01).applyQuaternion(q), l = st.support.clone().applyQuaternion(q).add(p);
+  for (let i = 0; i < 14 && l.distanceTo(sh) > .505; i++) { l.add(back); p.add(back); } const gap = sh.sub(l), far = gap.length() - .505; if (far > 0) p.addScaledVector(gap.normalize(), far); /* 大仰角的重槍：整把往左肩靠 */ st.pose(r, p, q);
+}
 /** 怪物與隊友的畫面表現，並提供命中部位查詢 */
 export class Creatures {
-  readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; tag: THREE.Sprite }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
+  readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; tag: THREE.Sprite; pitch: number; crouch: number }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
   onStep: (x: number, z: number, heavy: number) => void = () => { /* 由遊戲設定 */ };
-  constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string) => THREE.Object3D | undefined) {}
+  constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string) => THREE.Object3D | undefined, private stance: (id: string) => Stance | undefined = () => undefined) {}
   static readonly names = [...Object.keys(LOOKS), 'soldier'];
   /** 下載貼圖並建好外觀 */
-  async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) this.built.set(name, buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, name)); }
+  async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) { const B = buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, name); if (name === 'soldier') knuckles(B.A); this.built.set(name, B); } }
   /** 先在背景下載，進場時就不必等 */
   prefetch() { for (const n of Creatures.names) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
@@ -60,11 +66,11 @@ export class Creatures {
   flash(id: string) { const v = this.mates.get(id); if (!v?.gun) return; let f = v.gun.getObjectByName('flash') as THREE.Mesh | undefined; if (!f) { f = flame(); f.name = 'flash'; { const q = (f.material as THREE.ShaderMaterial).uniforms; q.a.value = 5; q.dim.value.set(.30, .30); } const b = new THREE.Box3().setFromObject(v.gun.children[0]), inv = v.gun.matrixWorld.clone().invert(), c = [b.min, b.max].map(p => p.clone().applyMatrix4(inv)); f.position.z = Math.max(c[0].z, c[1].z) + .05; v.gun.add(f); } (f.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 7; f.visible = true; clearTimeout(f.userData.t); f.userData.t = setTimeout(() => { f.visible = false; }, 45); }
   /** 隊友 */
   team(dt: number, list: Player[]) {
-    const seen = new Set<string>(); for (const p of list) { seen.add(p.id); let v = this.mates.get(p.id); if (!v) { const base = this.make('soldier', 'walker'), c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d')!; x.font = '600 36px "Noto Sans TC",sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(p.name, 128, 44); x.fillStyle = '#e8efd8'; x.fillText(p.name, 128, 44); const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); tag.scale.set(.9, .225, 1); tag.position.y = 2.1; base.group.add(tag); base.m = newMotion('walk', .5); v = Object.assign(base, { id: p.id, tag }); v.x = p.x; v.z = p.z; this.mates.set(p.id, v); this.root.add(v.group); }
-      if (v.group.userData.gun !== p.gun) { v.gun?.removeFromParent(); const g = this.guns(p.gun)?.clone(); if (g) { g.position.set(0, 0, 0); g.rotation.set(0, -Math.PI / 2, 0); g.scale.setScalar(1); const w = new THREE.Group(); w.add(g); v.group.add(w); v.gun = w; } v.group.userData.gun = p.gun; }
+    const seen = new Set<string>(); for (const p of list) { seen.add(p.id); let v = this.mates.get(p.id); if (!v) { const base = this.make('soldier', 'walker'), c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d')!; x.font = '600 36px "Noto Sans TC",sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(p.name, 128, 44); x.fillStyle = '#e8efd8'; x.fillText(p.name, 128, 44); const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); tag.scale.set(.9, .225, 1); tag.position.y = 2.1; base.group.add(tag); base.m = newMotion('walk', .5); v = Object.assign(base, { id: p.id, tag, pitch: -p.pitch, crouch: +p.crouch }); v.x = p.x; v.z = p.z; this.mates.set(p.id, v); this.root.add(v.group); }
+      const st = this.stance(p.gun); if (v.group.userData.gun !== p.gun) { v.gun?.removeFromParent(); v.gun = undefined; const g = this.guns(p.gun)?.clone(); if (g && st) { g.position.set(0, 0, 0); g.rotation.set(0, -Math.PI / 2, 0); g.scale.setScalar(1); const w = new THREE.Group(); w.add(g); w.position.copy(st.mount.p); w.quaternion.copy(st.mount.q); v.rig.sk.getBoneByName('handR')!.add(w); v.gun = w; v.group.userData.gun = p.gun; } } // 槍固定在右手上，走動或轉身時手不會離開握把
       const m = v.m, ox = v.x, oz = v.z; v.x = damp(v.x, p.x, 14, dt); v.z = damp(v.z, p.z, 14, dt); const back = (v.x - ox) * Math.sin(p.yaw + Math.PI) + (v.z - oz) * Math.cos(p.yaw + Math.PI) < -.0005 ? -1 : 1; m.gait = p.moving > 4.2 ? 'run' : 'walk'; m.speed = damp(m.speed, p.moving, 8, dt); m.time += dt; m.phase += back * m.speed * dt / (STRIDE[m.gait] * 1.5 * 1.75); if (m.phase < 0) m.phase += 100; m.dead = p.down || p.gone ? Math.max(m.dead, 0) + dt : -1; m.hitDir = 0;
-      v.group.position.set(v.x, p.y + ground(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; const h = HOLD[p.gun], pitch = -p.pitch, at = new THREE.Vector3(-.09, h?.pistol ? .06 : .0, h?.pistol ? .48 : .30).applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch), pt = (x: number, y: number, z: number) => new THREE.Vector3(-z, y, x).multiplyScalar(.001).applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch).add(at), off = h ? h.trig[0] - 60 : 0;
-      const hands = h ? { R: pt(-55, h.trig[1] - 5, 25), L: h.pistol ? pt(-45, -50, -30) : pt(h.support[0] - off - 75, h.support[1] - 35, -30), pitch, crouch: p.crouch ? 1 : 0 } : undefined; animate(v.rig, m, 1 - Math.exp(-16 * dt), m.dead < 0 ? hands : undefined); if (v.gun) { v.gun.visible = m.dead < 0; v.group.updateMatrixWorld(true); const c = v.rig.sk.getBoneByName('chest')!; c.getWorldPosition(v.gun.position); v.group.worldToLocal(v.gun.position); v.gun.position.add(pt(-off, 0, 0)); v.gun.rotation.set(pitch, 0, 0); } }
+      v.group.position.set(v.x, p.y + ground(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; v.pitch = damp(v.pitch, -p.pitch, 18, dt); v.crouch = damp(v.crouch, +p.crouch, 10, dt);
+      animate(v.rig, m, 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, blade: st.pistol ? .08 : .5, cheek: st.pistol ? 0 : .16, pose: r => aimAt(r, st, v!.pitch) } : undefined); if (v.gun) v.gun.visible = m.dead < 0; }
     for (const [id, v] of this.mates) if (!seen.has(id)) { v.group.removeFromParent(); this.mates.delete(id); }
   }
   /** 子彈線段與身體的最近命中；part 依骨頭而定 */

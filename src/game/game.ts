@@ -29,7 +29,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id)); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.ids.includes(id) ? this.arms?.stance(guns.get(id)) : undefined); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
@@ -50,7 +50,7 @@ export class Game extends Shooter {
     this.viewSky.color.setRGB(.55 + this.lit.r * .5, .62 + this.lit.g * .5, .8 + this.lit.b * .5); this.viewSky.groundColor.setRGB(.30, .24, .18); this.viewSky.intensity = .55 + (this.torch ? .45 : 0) + Math.min(1, y * .12); this.ambient = Math.min(1, .05 + y * .05); N.torch.set(clamp(this.look.x * .0012, -.09, .09), clamp(-this.look.y * .0012, -.09, .09), this.torch && !this.me.down ? 150 : 0);
   }
   /** 預先建好怪物外觀，避免進場後才卡頓 */
-  async *preload(): AsyncGenerator<string> { for (const n of Creatures.names) { await this.creatures.load(n); yield '正在準備怪物'; } }
+  async *preload(): AsyncGenerator<string> { for (const n of Creatures.names) { await this.creatures.load(n); yield '正在準備怪物'; } await this.ready; for (const id of this.guns.ids) { this.arms?.stance(this.guns.get(id)); yield '正在準備隊友'; } }
 
   begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][]) {
     this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);

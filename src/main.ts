@@ -4,6 +4,7 @@ import { Armory } from './armory';
 import { fetchSounds, sfx, unlock } from './audio';
 import { DIFFICULTY, type Difficulty } from './data/monsters';
 import { Game } from './game/game';
+import { Creatures } from './world/creatures';
 import { createGallery } from './gallery';
 import { type Link, newCode, open as connect, solo } from './net';
 import { store } from './store';
@@ -35,7 +36,7 @@ function start() {
   const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
-  const load = () => ready ??= (async () => { await wait('正在載入模型…'); await shown; const steps = 16; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
+  const load = () => ready ??= (async () => { await wait('正在載入模型…'); await shown; const steps = armory.ids.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
   $('to-gallery').onclick = async () => { unlock(); await wait('正在佈置展示間…'); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.ids.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][]) {
