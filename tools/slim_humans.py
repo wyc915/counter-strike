@@ -11,4 +11,5 @@ def write(path, kinds):
         if n in used: out['parts'][n] = {k: put(v, k) if isinstance(v, list) else v for k, v in M['parts'][n].items()}
     open(ROOT + path + '.bin', 'wb').write(blob); json.dump(out, open(ROOT + path + '.json', 'w'), separators=(',', ':')); print(path, len(blob))
 if 'tyrant' in M['kinds']: write('tools/garments', {'tyrant': M['kinds']['tyrant']['wear']['cloth'], 'brute': M['kinds']['brute']['wear']['shoes']})
-write('src/assets/humans', {'soldier': None})
+SQUAD = ['eu_f', 'af_m', 'af_f', 'as_m', 'as_f', 'sa_m', 'la_f']
+write('src/assets/humans', {'soldier': None, **{k: [n for n in M['kinds'][k]['pos'] if n not in ('lash', 'tongue')] for k in SQUAD}})

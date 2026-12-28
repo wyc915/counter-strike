@@ -4,6 +4,7 @@ import type { Armory } from './armory';
 import { sfx } from './audio';
 import type { Rack } from './core/rack';
 import type { Player } from './core/sim';
+import { SQUAD_IDS } from './core/squad';
 import { Weapon } from './core/weapon';
 import type { FireMode } from './data/weapons';
 import { type Bullet, clamp, Shooter } from './shooter';
@@ -44,16 +45,24 @@ export class Range extends Shooter {
     super(renderer); this.hall = new Hall(renderer, this.world, this.viewScene); this.world.add(this.holes.root); this.ambient = .55; this.exposure = 1.35; this.casingFloor = .008;
     this.viewSun.position.set(.6, 5, 1.2); this.viewSun.color.set(0xffefd0); this.viewSun.intensity = 3.2; this.viewSky.color.set(0xe4dfce); this.viewSky.groundColor.set(0x6a6454); this.viewSky.intensity = 1.5; this.hang();
     addEventListener('wheel', e => { if (!this.active || !this.locked || !e.deltaY || e.timeStamp - this.wheelT < 130) return; this.wheelT = e.timeStamp; this.pick(rack.step(this.next || this.id, Math.sign(e.deltaY))); }, { passive: true });
-    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'KeyV' && !e.repeat) this.viewScene.visible = !this.viewScene.visible; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
+    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'KeyC' && !e.repeat) this.person(); if (e.code === 'KeyV' && !e.repeat) this.viewScene.visible = !this.viewScene.visible; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
   }
   // ── 身後的鏡子：鏡中的自己就是其他玩家看到的樣子 ──
   private mirror = new Reflector(new THREE.PlaneGeometry(MIRROR.w, MIRROR.h), { textureWidth: 1536, textureHeight: 864, multisample: 4, shader: GLASS }); private twin: Creatures | null = null; private shown = false; private tick = 0;
-  private self: Player = { id: 'me', name: '', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false };
-  /** 進場時呼叫；士兵外觀須已載入 */
+  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false };
+  /** 隨機換一個與目前不同的外觀 */
+  shuffle() { const o = SQUAD_IDS.filter(i => i !== this.self.look); this.self.look = o[Math.floor(Math.random() * o.length)]; }
+  protected get outfit() { return this.self.look; }
+  /** 依序換下一位；貼圖載好後鏡中才會換人 */
+  private person() { const q = this.self, id = SQUAD_IDS[(SQUAD_IDS.indexOf(q.look as typeof SQUAD_IDS[number]) + 1) % SQUAD_IDS.length]; this.want = id; this.twin?.load(id).then(() => { if (this.want === id) { q.look = id; this.dress(); } }, () => { /* 載入失敗就維持原樣 */ }); }
+  private want = ''; get wearing() { return this.self.look; }
+  /** 進場時呼叫；目前的外觀須已載入 */
   reflect(c: Creatures) {
     const m = this.mirror; if (!this.twin) {
       const t = this.twin = c.twin(), draw = m.onBeforeRender; t.root.visible = false; this.world.add(t.root, m); m.position.set(MIRROR.x, MIRROR.y + MIRROR.h / 2, MIRROR.z); m.rotation.y = Math.PI;
       m.onBeforeRender = (...a) => { t.root.visible = true; draw.apply(m, a); t.root.visible = false; }; // 自己只出現在鏡中，不會擋住第一人稱畫面
+      // 影子在挑選要畫的物件之後才計算，這時才讓身體現身，畫面上就只有影子
+      for (const l of this.hall.lamps) { const s = l.shadow, f = s.updateMatrices; s.updateMatrices = (...a: Parameters<typeof f>) => { t.root.visible = true; f.apply(s, a); }; }
     }
     this.twin.clear(); this.shown = true; this.tick = 1; this.pose(.016); const r = this.renderer, old = r.getRenderTarget(); r.setRenderTarget(m.getRenderTarget()); r.compile(this.world, this.cam); r.setRenderTarget(old); // 先編譯好，轉身時才不會卡
   }
@@ -63,6 +72,7 @@ export class Range extends Shooter {
   }
   protected onFire() { this.twin?.flash('me'); }
   update(dt: number) { super.update(dt); this.pose(dt); }
+  render(r: THREE.WebGLRenderer) { if (this.twin) this.twin.root.visible = false; super.render(r); }
   get id() { return this.spec.id; }
   protected get armed() { return this.swapT <= 0; }
   /** 換槍：先放下手上的槍，放到底時換成新的再舉起 */
@@ -77,7 +87,7 @@ export class Range extends Shooter {
     $('shelf').replaceChildren(...this.rack.groups.map((g, i) => { const li = el('li', i === at ? 'on' : ''); li.append(...(i === at ? g.guns.map(s => el('span', s.id === id ? 'cur' : '', s.name)) : [el('span', '', g.kind)]), el('kbd', '', String(i + 1))); return li; }));
     for (const b of document.querySelectorAll<HTMLElement>('#locker [data-gun]')) b.setAttribute('aria-pressed', String(b.dataset.gun === id));
   }
-  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　V 隱藏手上的槍（照身後的鏡子用）　${$('keys').textContent}`; }
+  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　身後有鏡子：V 隱藏手上的槍、C 換角色　${$('keys').textContent}`; }
   protected hud() { this.weapon.reserve = 999; super.hud(); $('reserve').textContent = '備彈不限'; }
   enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(STAND, EYE, 0); this.holes.clear(); sfx.room(true); this.equip(gun, w); }
   exit() { this.shown = false; this.viewScene.visible = true; super.exit(); sfx.room(false); }

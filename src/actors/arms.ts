@@ -57,6 +57,9 @@ export interface Stance { pistol: boolean; /** 槍托底到原點的距離（m�
 export class Arms {
   readonly root = new THREE.Group(); /** 左手掌中的位置（槍身座標，mm） */ readonly held = new THREE.Vector3(); private rig: Rig; private A: Anatomy; private rest: Record<Side, { d: THREE.Vector3; n: THREE.Vector3; ax: THREE.Vector3; palm: THREE.Vector3 }>;
   /** 把每節手指由掃描時的張開微彎轉成伸直併攏，之後的彎曲角才是真正的關節角 */ private flat = {} as Record<Side, THREE.Quaternion[]>; private grips = new Map<string, Record<string, Grip>>(); private cur: { gun: Gun; g: Record<string, Grip> } | null = null;
+  private cuff!: THREE.MeshStandardMaterial;
+  /** 袖子與自己的外觀同色 */
+  dress(c: THREE.Color) { this.cuff.color.copy(c); }
   constructor(r: THREE.WebGLRenderer) {
     this.A = knuckles(anatomy('soldier'));
     this.rig = new Rig(this.A); this.root.rotation.y = Math.PI / 2; this.root.add(this.rig.root);
@@ -84,7 +87,7 @@ export class Arms {
       for (let i = 0; i < x.count; i += 3) { const t = [x.getX(i), x.getX(i + 1), x.getX(i + 2)]; if (t.every(own)) out.push(...t); } glove.setIndex(out);
     }
     for (const g of [glove, sleeve]) { const si = g.attributes.skinIndex, p = g.attributes.position; for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (armOf[si.getComponent(i, k)] < 0) si.setComponent(i, k, boneId(p.getX(i) > 0 ? 'armL' : 'armR')); }
-    for (const [g, m] of [[glove, gm], [sleeve, sm]] as const) { const k = new THREE.SkinnedMesh(g, m); k.bind(this.rig.sk, new THREE.Matrix4()); k.frustumCulled = false; k.castShadow = k.receiveShadow = true; this.root.add(k); }
+    this.cuff = sm; for (const [g, m] of [[glove, gm], [sleeve, sm]] as const) { const k = new THREE.SkinnedMesh(g, m); k.bind(this.rig.sk, new THREE.Matrix4()); k.frustumCulled = false; k.castShadow = k.receiveShadow = true; this.root.add(k); }
     const rs = (s: Side) => { const h = A.at(`hand${s}`), m = A.at(`f31${s}`).sub(h), d = m.clone().normalize(), side = A.at(`f51${s}`).sub(A.at(`f21${s}`)), n = side.clone().cross(d).normalize(); const curl = A.end(`f33${s}`).sub(A.at(`f31${s}`)); if (n.dot(curl.clone().addScaledVector(d, -curl.dot(d))) < 0) n.negate(); return { d, n, ax: d.clone().cross(n), palm: d.clone().multiplyScalar(.072) }; };
     this.rest = { L: rs('L'), R: rs('R') };
     for (const s of ['L', 'R'] as const) { const { d, n, ax } = this.rest[s], q = (a: THREE.Vector3, r: number) => new THREE.Quaternion().setFromAxisAngle(a, r), out = s === 'L' ? 1 : -1; // out：ax 朝小指為 +1

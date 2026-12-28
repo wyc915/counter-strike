@@ -49,11 +49,12 @@ export function loadMaps(who: string, half = false): Promise<void> {
 export const baker: { on: ((name: string, hash: string, t: THREE.WebGLRenderTarget) => void) | null } = { on: null };
 const fingerprint = (main: string, uniforms: Record<string, THREE.IUniform>, size: number) => { const s = NOISE + main + size + JSON.stringify(Object.entries(uniforms).map(([k, u]) => [k, u.value === undefined || u.value instanceof THREE.Texture ? 0 : u.value]), (_k, v) => typeof v === 'number' ? +v.toFixed(5) : v); let h = 5381; for (let i = 0; i < s.length; i++) h = Math.imul(h, 33) ^ s.charCodeAt(i); return (h >>> 0).toString(36); };
 /** 取用烘焙好的貼圖；沒有圖檔時才即時計算（只會發生在開發中） */
-export function maps(name: string, r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: string, uniforms: Record<string, THREE.IUniform>, size: number, nrm = false): Baked {
+export function maps(name: string, r: THREE.WebGLRenderer, geo: THREE.BufferGeometry, main: string, uniforms: Record<string, THREE.IUniform>, size: number, nrm = false, /** 借用別人烘焙好的貼圖 */ shared = false): Baked {
   const hash = import.meta.env.DEV || baker.on ? fingerprint(main, uniforms, size) : '';
-  if (baker.on) { const t = bakeMaps(r, geo, main, uniforms, size, nrm); baker.on(name, hash, t); const [map, rough, bump, normal] = t.textures; return { map, rough, bump, normal }; }
+  if (baker.on && !shared) { const t = bakeMaps(r, geo, main, uniforms, size, nrm); baker.on(name, hash, t); const [map, rough, bump, normal] = t.textures; return { map, rough, bump, normal }; }
+  if (baker.on) { const t = new THREE.Texture(); return { map: t, rough: t, bump: t }; }
   const map = MAPS.get(name + '.c'), rough = MAPS.get(name + '.r'), bump = MAPS.get(name + '.h'); if (!map || !rough || !bump) throw new Error(`缺少貼圖 ${name}，請執行 node tools/bake_maps.mjs`);
-  if (hash && hash !== INFO[name].hash) console.warn(`貼圖 ${name} 已過期，請執行 node tools/bake_maps.mjs`);
+  if (hash && !shared && hash !== INFO[name].hash) console.warn(`貼圖 ${name} 已過期，請執行 node tools/bake_maps.mjs`);
   return { map, rough, bump, normal: MAPS.get(name + '.n'), span: INFO[name].span };
 }
 
@@ -68,7 +69,7 @@ export function anatomy(kind: Kind): Anatomy {
 export type Sculpt = (p: THREE.Vector3, n: THREE.Vector3, part: PartName, i: number) => number | void;
 
 /** 合併數個部位成一個蒙皮網格。`bind` 保留雕塑前的位置，供貼圖烘焙使用。 */
-export function bodyGeometry(kind: Kind, parts: PartName[], sculpt?: Sculpt, keep?: (p: THREE.Vector3, part: PartName) => boolean, place?: (part: PartName, u: number, v: number) => [number, number]) {
+export function bodyGeometry(kind: Kind, parts: PartName[], sculpt?: Sculpt, keep?: (p: THREE.Vector3, part: PartName) => boolean, place?: (part: PartName, u: number, v: number, /** 靜止姿勢下的高度（m） */ y: number) => [number, number]) {
   const K = KINDS[kind], U0: number[] = [], P: number[] = [], Q: number[] = [], N: number[] = [], U: number[] = [], S: number[] = [], W: number[] = [], I: number[] = [], T: number[] = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3();
   parts.forEach((name, pi) => {
@@ -79,7 +80,7 @@ export function bodyGeometry(kind: Kind, parts: PartName[], sculpt?: Sculpt, kee
       return acc; };
     const bind = pos.slice();
     if (sculpt) { const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); v.fromArray(pos, i * 3); const d = sculpt(v, n, name, i); if (d) v.addScaledVector(n, d); v.toArray(pos, i * 3); } }
-    const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); N.push(n.x, n.y, n.z); { let x = uv[i * 2] / 65535, y = uv[i * 2 + 1] / 65535; if (name === 'eyes') { x = .735 + (x - .752) * 3.9; y = .855 + (y - .925) * 3.4; } U0.push(x, y); if (place) [x, y] = place(name, x, y); U.push(x, y); } T.push(pi); }
+    const acc = normals(); for (let i = 0; i < m.n; i++) { n.fromArray(acc, weld[i] * 3).normalize(); N.push(n.x, n.y, n.z); { let x = uv[i * 2] / 65535, y = uv[i * 2 + 1] / 65535; if (name === 'eyes') { x = .735 + (x - .752) * 3.9; y = .855 + (y - .925) * 3.4; } U0.push(x, y); if (place) [x, y] = place(name, x, y, bind[i * 3 + 1]); U.push(x, y); } T.push(pi); }
     P.push(...pos); Q.push(...bind); S.push(...sk); W.push(...sw);
     for (let i = 0; i < idx.length; i += 3) { if (keep && ![0, 1, 2].some(j => keep(v.fromArray(bind, idx[i + j] * 3), name))) continue; I.push(idx[i] + base, idx[i + 1] + base, idx[i + 2] + base); }
   });

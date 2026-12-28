@@ -3,6 +3,8 @@ import { type Anatomy, anatomy, bakedMaterial, maps, bodyGeometry, hidden, type 
 import { buildModel, garment, geometry, type Model } from './imported';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
+/** 染色倍率：0x40 為 1 倍，可以比原色亮 */
+export const tint = (h = 0x404040) => new THREE.Color((h >> 16 & 255) / 64, (h >> 8 & 255) / 64, (h & 255) / 64);
 /** CPU 端雜訊，供幾何起伏使用 */
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 export function noise3(x: number, y: number, z: number) {
@@ -12,7 +14,7 @@ export function noise3(x: number, y: number, z: number) {
 const ss = THREE.MathUtils.smoothstep;
 
 export interface Look {
-  kind: Kind; seed: number; /** 改用外部模型 */ model?: Model;
+  kind: Kind; seed: number; /** 活人（隊員）：直接採用皮膚照片的顏色；beard 為鬍子濃密度，gain 為膚色倍率；衣服與護甲共用 soldier 的貼圖再染色 */ human?: { beard: number; /** 頭髮外擴（m） */ puff: number; gain: [number, number, number]; cloth: number; vest: number; under?: (p: THREE.Vector3, A: Anatomy) => boolean }; /** 改用外部模型 */ model?: Model;
   pale: number; sallow: number; livor: number; vein: number; veins: number;
   /** 0 光頭，1 全髮 */ hair: number; hairColor: number;
   blood: number; iris: number; eyeGlow?: number;
@@ -63,6 +65,21 @@ const SKIN = `
  if(tear.w>0.){ float d=length((P-tear.xyz)*vec3(.8,1.15,.8))/tear.w+(fbm(P*75.+seed)-.5)*.75, str=sm(.60,.66,vn(vec3(P.y*40.,(P.z+P.x)*330.,seed))); float ring=1.-sm(1.,1.65,d); vec3 mt=mix(vec3(.030,.002,.002),vec3(.13,.016,.012),sm(.3,.7,vn(vec3(P.y*70.,(P.z+P.x)*420.,2.)))); col=mix(col,mt,ring); rough=mix(rough,.30+.3*sm(1.05,.88,d),ring); height+=ring*.0008*str-(1.-sm(.9,1.6,d))*.0014; if(d<.88&&str<.5)alpha=0.; }
  if(T.x>.759&&T.y<.145){col=vec3(.030,.004,.004)*(.6+.8*fbm(P*150.));rough=1.;height=0.;}
  EXTRA`;
+/** 活人的皮膚：照片本身的顏色，加上毛孔、髮根、鬍子與手套 */
+const HUMAN = `
+ vec3 ph=pow(texture(skinT,T).rgb,vec3(2.2)), loc=pow(textureLod(skinT,T,3.).rgb,vec3(2.2)); float pl=dot(ph,vec3(.33)), ll=dot(loc,vec3(.33)); col=ph*gain*(.92+.16*fbm(P*60.+seed)); height=clamp((pl-ll)/max(ll,.02),-.5,.5)*.0012+(vn(P*1100.)-.5)*.00016; rough=.52+.12*vn(P*500.);
+ float ear=sm(.064,.074,abs(P.x))*sm(.05,.03,distance(P.yz,vec2(eyeL.y-.012,head.z))); col*=mix(vec3(1.),vec3(.72,.62,.60),ear);
+ float de=min(distance(P,eyeL),distance(P,eyeR)); col*=mix(vec3(1.),vec3(.62,.54,.52),sm(.021,.013,de)*.7);
+ vec3 hr=P-head; float hm=sm(-.006,.012,hr.y*.75-hr.z*.62-.028+(fbm(P*55.)-.5)*.03)*sm(-.005,.03,hr.y)*hairy, st=vn(P*vec3(900.,500.,900.)); col=mix(col,hairCol*(.25+.5*st),hm*.92); rough=mix(rough,.75,hm); height+=hm*st*.0005;
+ vec3 m=P-mouth; float ax=abs(m.x), wob=(fbm(P*70.+seed)-.5)*.012, face=sm(eyeL.z-.100,eyeL.z-.070,P.z); float jaw=sm(.012+ax*.42,-.002+ax*.42,m.y+wob)*sm(-.088,-.072,m.y+wob)*face, lip=1.-sm(.80,1.12,length(m*vec3(1./.030,1./.0125,0.)+vec3(0.,.1,0.))); float mus=sm(.036,.028,ax+wob*.4)*sm(.026,.020,m.y+wob*.3)*sm(.002,.006,m.y)*face, neckEnd=sm(-.10,-.07,m.y); float bd=max(jaw*neckEnd,mus)*(1.-lip)*beard, bs=vn(P*vec3(1300.,420.,1300.)); float thick=sm(1.05,.25,beard); bd*=mix(1.,sm(.25,.6,bs),thick);
+ col=mix(col,hairCol*(.22+.6*bs),bd*.93); height+=bd*bs*.0012; rough=mix(rough,.8,bd); col=mix(col,vec3(.050,.040,.028),sm(.52,.78,fbm(P*14.+seed*4.))*.22);
+ float gd=min(distance(P,handL),distance(P,handR)), gl=1.-sm(.165,.17,gd); col=mix(col,vec3(.022,.021,.018)*(.7+.6*fbm(P*90.)),gl); rough=mix(rough,.75,gl); height+=gl*ridge(P*60.)*.0006;
+ if(T.x>.759&&T.y<.145){col=vec3(.030,.004,.004);rough=1.;height=0.;}`;
+const EYES = `
+ if(part>1.5){ bool l=P.x>0.; vec3 ec=l?eyeL:eyeR; vec3 dir=normalize(vec3(l?-.05:.05,-.02,1.)), d=normalize(P-ec); float c=dot(d,dir), a=atan(d.y,d.x); col=mix(vec3(.50,.46,.42),vec3(.40,.17,.14),sm(.75,.95,ridge(vec3(a*3.,c*6.,seed)))*sm(.95,.6,c)*.5); col=mix(col,iris*(.5+.9*vn(vec3(a*22.,c*30.,1.)))*(1.-.7*sm(.915,.89,c)),sm(.885,.90,c)); col=mix(col,vec3(.006),sm(.972,.978,c)); col*=mix(.40,1.,sm(.55,-.1,d.y)); rough=.12; height=0.; }
+ else { col=pow(texture(teethT,T).rgb,vec3(2.2))*.6; rough=.4; }`;
+/** 隊員只畫看得到的頭頸與手，臉部佔去大半張貼圖：左邊是頭，右邊由下往上為手、領口、眼球、牙齒 */
+const PLACE = (eye: number) => (n: string, u: number, v: number, y: number): [number, number] => n === 'eyes' ? [.6 + (u - .766) * 1.8, .72 + (v - .877) * 1.8] : n === 'teeth' ? [.6 + (u - .678) * 2, .90 + (v - .875) * 2] : u > .63 && v > .145 && v < .82 && y > eye - .14 ? [(u - .63) * 1.54, .01 + (v - .145) * 1.40] : v < .2 && u > .3 ? [.6 + (u - .3) * .54, .004 + v] : [.6 + u * .5, .22 + (v - .2) * .6];
 const MISC = `
  if(part>2.5){ bool l=P.x>0.; vec3 ec=l?eyeL:eyeR; vec3 dir=normalize(vec3(l?-.05:.05,-.02,1.)), d=normalize(P-ec); float c=dot(d,dir); float a=atan(dot(d,vec3(0,1,0)),dot(d,vec3(1,0,0)));
    col=mix(vec3(.36,.31,.24),vec3(.30,.05,.035),sm(.55,.85,ridge(vec3(a*3.,c*6.,seed)))*sm(.97,.5,c)*.9+.12); col=mix(col,iris*(.35+.9*vn(vec3(a*22.,c*30.,1.)))*(1.-.75*sm(.915,.89,c)),sm(.885,.90,c)); col=mix(col,vec3(.006),sm(.977,.982,c)*.92); col=mix(col,vec3(.45,.46,.4),.04); col*=mix(.30,1.,sm(.55,-.1,d.y)); rough=.10; height=0.; }
@@ -84,7 +101,7 @@ const CLOTH = `
 const arms = (A: Anatomy) => { const arm = A.at('armL'), ad = A.at('handL').sub(arm), al = ad.length(); ad.normalize(); return (p: THREE.Vector3) => (Math.abs(p.x) - arm.x) * ad.x / al + (p.y - arm.y) * ad.y / al + (p.z - arm.z) * ad.z / al; };
 /** 髮片與眉毛合成一張貼圖，只需一次繪製 */
 function hairOf(L: Look) {
-  if (!L.hairTex && !L.brow) return null; const h = L.hairTex ? worn(L.kind, 'hair') : [], w = worn(L.kind, 'brow'), c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d')!, K = .84;
+  if (!L.hairTex && !L.brow) return null; const h = L.hairTex ? worn(L.kind, 'hair') : [], w = worn(L.kind, 'brow'), c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d', { willReadFrequently: true })!, K = .84;
   if (L.hairTex) { // 加強髮絲明暗並沿著髮絲挖出稀疏處，看得到頭皮
     const n = Math.round(1024 * K), y0 = 1024 - n; x.drawImage(photo(L.hairTex).image as CanvasImageSource, 0, y0, n, n); const im = x.getImageData(0, y0, n, n), d = im.data, l = new Float32Array(n * n), m = new Float32Array(n * n), R = 9;
     for (let i = 0; i < n * n; i++) l[i] = d[i * 4 + 3] > 40 ? d[i * 4] * .3 + d[i * 4 + 1] * .5 + d[i * 4 + 2] * .2 + 4 : 0;
@@ -92,9 +109,13 @@ function hairOf(L: Look) {
     for (let i = 0; i < n * n; i++) if (l[i]) { const u = i % n, v = (i / n) | 0, r = l[i] / (m[i] || 1), k = Math.min(1.9, Math.pow(r, 3.2)), thin = noise3(u / 90, v / 90, L.seed) * .75 + noise3(u / 26, v / 26, L.seed + 5) * .25; for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.min(255, 105 * k); d[i * 4 + 3] *= 1 - ss((thin - (1 - (L.bald ?? .3))) * 2.2 + (1.02 - r) * .9, .12, .3); }
     x.putImageData(im, 0, y0); }
   if (L.brow) x.drawImage(photo(L.brow).image as CanvasImageSource, 1024 * (K + .01), 0, 1024 * (.99 - K), 1024 * (.99 - K));
+  if (L.human && h.length) { // 染色用的灰階髮絲：亮度拉到平均約一半，再乘上髮色
+    const n = Math.round(1024 * K), y0 = 1024 - n; x.clearRect(0, 0, 1024, 1024); x.drawImage(photo(L.hairTex!).image as CanvasImageSource, 0, y0, n, n); const im = x.getImageData(0, y0, n, n), d = im.data; let s = 0, m = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { s += d[i]; m++; } const g = 150 / (s / m); for (let i = 0; i < d.length; i += 4) { const v = Math.min(255, 150 * Math.pow(d[i] * g / 150, 1.5)); d[i] = d[i + 1] = d[i + 2] = v; } x.putImageData(im, 0, y0); if (L.brow) x.drawImage(photo(L.brow).image as CanvasImageSource, 1024 * (K + .01), 0, 1024 * (.99 - K), 1024 * (.99 - K)); }
+  if (L.human && L.brow) { const b0 = Math.round(1024 * (K + .01)), bn = 1024 - b0, im = x.getImageData(b0, 0, bn, bn), d = im.data; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 120 + d[i] * .4; d[i + 3] *= .80; } x.putImageData(im, b0, 0); }
+  const eyeY = anatomy(L.kind).eye.y, under = L.human?.under, HA = under && anatomy(L.kind);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const geo = bodyGeometry(L.kind, [...h, ...w], (p, _n, part) => part.startsWith('hair') ? .002 + noise3(p.x * 46, p.y * 16, p.z * 46 + L.seed) * .013 + noise3(p.x * 120, p.y * 30, p.z * 120) * .004 : 0, undefined, (n, u, v) => n.startsWith('hair') ? [u * K, v * K] : [K + .01 + u * (.99 - K), K + .01 + v * (.99 - K)]);
-  const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: .64, bumpMap: map, bumpScale: 1.4, alphaTest: .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
+  const geo = bodyGeometry(L.kind, [...h, ...w], (p, _n, part) => part.startsWith('hair') ? L.human ? ((L.human.puff > .01 ? .008 : .003) + Math.max(0, L.human.puff - .008) * ss(p.y, eyeY + .055, eyeY + .095)) * (.8 + .4 * noise3(p.x * 40, p.y * 40, p.z * 40)) : .002 + noise3(p.x * 46, p.y * 16, p.z * 46 + L.seed) * .013 + noise3(p.x * 120, p.y * 30, p.z * 120) * .004 : 0, under && ((p, part) => !part.startsWith('hair') || under(p, HA!)), (n, u, v) => n.startsWith('hair') ? [u * K, v * K] : [K + .01 + u * (.99 - K), K + .01 + v * (.99 - K)]);
+  const mat = new THREE.MeshStandardMaterial({ map, color: L.hairColor, roughness: L.human ? .82 : .64, bumpMap: map, bumpScale: L.human ? .7 : 1.4, alphaTest: L.human ? .22 : .32, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q=vMapUv*vec2(textureSize(map,0)); float lod=.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q)))); diffuseColor.a*=1.+max(0.,lod)*.3; }\n#include <alphatest_fragment>'); };
   return { geo, mat };
 }
 /** 衣物貼圖；geo 的 part 為 1 的是鞋子 */
@@ -102,7 +123,7 @@ function dress(r: THREE.WebGLRenderer, L: Look, A: Anatomy, mouth: THREE.Vector3
   const w = L.wear!, pt = w.patch ?? [9, 9, 9, 9, 0, 0];
   const cu: Record<string, THREE.IUniform> = { seed: { value: L.seed }, blood: { value: L.blood }, mouth: { value: mouth }, waist: { value: waist }, armL: { value: A.at('armL') }, armR: { value: A.at('armR') }, handL: { value: A.at('handL') }, handR: { value: A.at('handR') }, clothT: { value: photo(w.tex) }, clothN: { value: photo(w.nrm) }, shoeT: { value: photo(w.shoe ?? 'shoe4') }, sat: { value: w.sat }, lum: { value: w.lum }, dye: { value: w.dye ?? 0 }, dyeA: { value: C(w.color ?? 0) }, dyeB: { value: C(w.color2 ?? 0) },
     tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
-  return { geo, mat: bakedMaterial(maps(`${name}-cloth`, r, geo, CLOTH, cu, size, true), { alphaTest: .5, side: THREE.DoubleSide }) };
+  return { geo, mat: bakedMaterial(maps(`${L.human ? 'soldier' : name}-cloth`, r, geo, CLOTH, cu, size, true, !!L.human), { alphaTest: .5, side: THREE.DoubleSide, color: tint(L.human?.cloth) }) };
 }
 /** 硬殼護具：板子各佔圖集一格，格內座標用來畫邊緣磨損、鉚釘與織帶 */
 const PLATE = `vec2 cg=vec2(6.,4.), lc=(fract(T*cg)-.06)/.88, id=floor(T*cg); float k=id.x+id.y*6., inner=step(min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)),-.008), e=min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)); bool strap=k==5.||k==6.||k==11.||k==12.||k==14.||k==16.||k==18.||k==20.||k==22.;
@@ -136,12 +157,13 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = '
     if (p.y > A.at('neck').y - .02 && p.y < my - .02) d -= .006 * (1 - ss(p.y, my - .05, my - .02)); const t = armT(p); if (t > .1 && t < .92) d -= .007 * ss(t, .1, .2) * (1 - ss(t, .82, .92)) * (1 - .6 * Math.exp(-(((t - .5) / .07) ** 2))); return d * G; };
   const skinSculpt: Sculpt = (p, n, part, i) => {
     if (part !== 'body') return; let d = G ? gauntAt(p) : 0;
-    if (L.wear && hide[i]) d -= .009; for (const w of W) if (w.w > 0) { const q = p.distanceTo(V(w.x, w.y, w.z)) / w.w; d -= (1 - ss(q, .4, 1)) * Math.min(.015, w.w * .26); }
+    if (L.wear && hide[i]) d -= .009; if (L.human && p.y < eyeL.y - .125 && p.z < A.at('head').z + .02) d -= .012; // 領口下的背部收進衣服裡 for (const w of W) if (w.w > 0) { const q = p.distanceTo(V(w.x, w.y, w.z)) / w.w; d -= (1 - ss(q, .4, 1)) * Math.min(.015, w.w * .26); }
     return d + (L.sculpt?.(p, n, part, i) || 0);
   };
-  const u: Record<string, THREE.IUniform> = { skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) }, gaunt: { value: G }, spine: { value: V(0, 0, spineZ) }, ribs: { value: ribs }, tear: { value: tear },
+  const hum: Record<string, THREE.IUniform> = L.human ? { beard: { value: L.human.beard }, gain: { value: V(...L.human.gain) } } : {};
+  const u: Record<string, THREE.IUniform> = { ...hum, skinT: { value: photo(L.skin) }, teethT: { value: photo('teeth') }, seed: { value: L.seed }, pale: { value: C(L.pale) }, sallow: { value: C(L.sallow) }, livor: { value: C(L.livor) }, vein: { value: C(L.vein) }, veins: { value: L.veins }, hairy: { value: L.hair }, hairCol: { value: C(L.hairColor) }, blood: { value: L.blood }, iris: { value: C(L.iris) }, gaunt: { value: G }, spine: { value: V(0, 0, spineZ) }, ribs: { value: ribs }, tear: { value: tear },
     wounds: { value: W }, mouth: { value: mouth }, head: { value: A.at('head') }, eyeL: { value: eyeL }, eyeR: { value: V(-eyeL.x, eyeL.y, eyeL.z) }, handL: { value: A.end('handL') }, handR: { value: A.end('handR') } };
-  const skin = bodyGeometry(L.kind, ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, undefined, (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${MISC}}`, u, size * 2);
+  const skin = bodyGeometry(L.kind, L.human ? ['body', 'teeth', 'eyes'] : ['body', worn(L.kind, 'teeth')[0] ?? 'teeth', 'tongue', 'eyes'], skinSculpt, L.human ? (p, n) => n !== 'body' || p.y > eyeL.y - (p.z > A.at('head').z + .02 ? .30 : .17) && Math.abs(p.x) < .2 || Math.min(p.distanceTo(A.end('handL')), p.distanceTo(A.end('handR'))) < .22 : undefined, L.human ? PLACE(eyeL.y) : (n, x, y) => n.startsWith('teeth') ? [.004 + x * .085, .2 + y * .085] : [x, y]), baked = maps(`${name}-skin`, r, skin, `if(part<.5){${L.human ? HUMAN : SKIN.replace('WN', '8').replace('EXTRA', L.extra ?? '')}}else{${L.human ? EYES : MISC}}`, u, L.human ? size : size * 2);
   const out = { A, armor: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, attach: [] as [string, THREE.Object3D][], hair: hairOf(L), skin: { geo: skin, mat: bakedMaterial(baked, { ...(L.cheek ? { alphaTest: .5, side: THREE.DoubleSide } : {}), skin: true }) }, cloth: null as null | { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }, mouth };
   if (L.wear) {
     const w = L.wear, shoes = w.shoe ? worn(L.kind, 'shoes') : [], K = .8;
@@ -152,7 +174,7 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = '
     const keep = L.armor, h = (p: THREE.Vector3) => keep(p, armT(p), A), geo = bodyGeometry(L.kind, ['cloth'], (p, n, part, i) => { const q = h(p); return .004 + .020 * ss(q, .001, .013) + .006 * ss(q, .02, .08) + (L.sculpt?.(p, n, part, i) || 0); }, p => h(p) > 0), uv = geo.attributes.uv;
     const lo = [9, 9], hi = [-9, -9]; for (let i = 0; i < uv.count; i++) { lo[0] = Math.min(lo[0], uv.getX(i)); hi[0] = Math.max(hi[0], uv.getX(i)); lo[1] = Math.min(lo[1], uv.getY(i)); hi[1] = Math.max(hi[1], uv.getY(i)); }
     for (let i = 0; i < uv.count; i++) uv.setXY(i, .004 + (uv.getX(i) - lo[0]) / (hi[0] - lo[0]) * .992, .004 + (uv.getY(i) - lo[1]) / (hi[1] - lo[1]) * .992);
-    out.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size), { metalness: .05, side: THREE.DoubleSide }) };
+    out.armor = { geo, mat: bakedMaterial(maps(`${L.human ? 'soldier' : name}-armor`, r, geo, ARMOR, { seed: { value: L.seed }, blood: { value: L.blood }, waist: { value: waist }, vestX: { value: A.at('armL').x * .95 }, plateC: { value: L.plate === undefined ? new THREE.Color(.030, .033, .038) : C(L.plate) } }, size, false, !!L.human), { metalness: .05, side: THREE.DoubleSide, color: tint(L.human?.vest) }) };
   }
   if (L.attach) out.attach = L.attach(A, surface(skin));
   return out;

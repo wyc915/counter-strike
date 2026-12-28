@@ -46,7 +46,8 @@ function make(f: Finish) {
         { float hgt = (vn(vO*5.)*uBump + vn(vO*1.6)*uStipple) * fine;
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1); vec3 g = sign(det)*(dFdx(hgt)*.001*r1 + dFdy(hgt)*.001*r2);
-          normal = normalize(abs(det)*normal - g); }`);
+          g /= max(abs(det), 1e-12); if (abs(det) > 1e-12 && dot(g, g) < .25) normal = normalize(normal - g); else { normal = normalize(vViewPosition); diffuseColor.rgb = diffuse * .5; metalnessFactor = 0.; roughnessFactor = 1.; } } // 三角面邊緣 det 趨近 0，算出的斜率不可信，不略過會閃白點
+`);
   };
   m.customProgramCacheKey = () => 'gun';
   return m;

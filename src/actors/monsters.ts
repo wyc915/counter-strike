@@ -6,7 +6,7 @@ import * as THREE from 'three';
 
 const ss = THREE.MathUtils.smoothstep;
 /** 鎮暴頭盔：盔體、護頸與破裂的面罩 */
-function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
+export function riotHelmet(A: Anatomy, color = 0x14171b, visor = true) {
   const g = new THREE.Group(), c = new THREE.Vector3(0, A.eye.y + .035, A.at('head').z - .002).sub(A.at('head')), paint = new THREE.MeshStandardMaterial({ color, roughness: visor ? .42 : .85, metalness: .3, side: THREE.DoubleSide });
   paint.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\nfloat q=fbm(vB*60.),z=sm(.86,.91,ridge(vec3(vB.x*70.+vB.y*170.,vB.yz*80.)))*sm(.5,.66,fbm(vB*26.)); diffuseColor.rgb=mix(diffuseColor.rgb*(.55+q),vec3(.13),z*.6); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.036,.024),sm(.42,.7,fbm(vB*14.+7.))*.6); ' + (visor ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.030,.003,.003),sm(.56,.60,fbm(vB*vec3(34.,14.,34.)+4.)));' : '')); };
   const rx = .1, ry = .125, rz = .125, P: number[] = [], I: number[] = [], U = 56, W = 30;

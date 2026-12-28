@@ -70,6 +70,20 @@ SPEC = {
   'tyrant': [(M('male', 'young', 'max', 'average'), 1.15), ('macrodetails/caucasian-male-old', .5), ('macrodetails/caucasian-male-young', .5), ('torso/torso-vshape-incr', 1), ('torso/torso-muscle-dorsi-incr', 1), ('torso/torso-muscle-pectoral-incr', 1), *both('armslegs/%s-upperarm-shoulder-muscle-incr', 1), *both('armslegs/%s-lowerarm-scale-vert-incr', 1), *both('armslegs/%s-hand-scale-incr', 1), *both('cheek/%s-cheek-volume-decr', 1.4), ('expression/units/caucasian/mouth-open', .9), ('expression/units/caucasian/mouth-retraction', .9), ('nose/nose-compression-compress', 1), ('macrodetails/height/male-young-maxmuscle-averageweight-maxheight', 1), ('head/head-scale-horiz-decr', .5)],
 }
 
+# 隊員：四種族裔各一男一女。手臂骨架一律與 soldier 相同，握槍與換彈的姿勢才能共用
+def person(sex, eth, mus, *more): return [(M(sex, 'young', 'average', 'average'), 1 - mus), (M(sex, 'young', 'max', 'average'), mus), *[(f'macrodetails/{e}-{sex}-young', w) for e, w in eth.items()], (f'macrodetails/proportions/{sex}-young-averagemuscle-averageweight-idealproportions', .6), *more]
+SQUAD = {
+  'eu_f': person('female', {'caucasian': 1}, .4, ('nose/nose-point-up', .3), ('chin/chin-width-decr', .3)),
+  'af_m': person('male', {'african': 1}, .75, ('chin/chin-width-incr', .35), ('neck/neck-scale-horiz-incr', .3)),
+  'af_f': person('female', {'african': 1}, .4, *both('cheek/%s-cheek-bones-incr', .4)),
+  'as_m': person('male', {'asian': 1}, .4, ('head/head-oval', .3)),
+  'as_f': person('female', {'asian': 1}, .3, ('head/head-oval', .3), ('chin/chin-width-decr', .2)),
+  'sa_m': person('male', {'caucasian': .6, 'african': .25, 'asian': .15}, .5, ('nose/nose-hump-incr', .5), ('nose/nose-scale-depth-incr', .35), ('eyebrows/eyebrows-trans-down', .3)),
+  'la_f': person('female', {'caucasian': .5, 'asian': .3, 'african': .2}, .4, ('mouth/mouth-lowerlip-volume-incr', .4), *both('cheek/%s-cheek-bones-incr', .3)),
+}
+SPEC |= SQUAD
+HAIR = {'eu_f': 'ponytail01', 'af_f': 'afro01', 'as_m': 'short04', 'as_f': 'toigo_blunt_bob_with_bangs', 'la_f': 'braid01'}; BROW = {'eu_f': 2, 'af_m': 1, 'af_f': 2, 'as_m': 1, 'as_f': 3, 'sa_m': 4, 'la_f': 2}
+
 # ── 穿戴：(素材檔, 取用範圍)；top 為上半身的連通塊、bot 為下半身 ──
 WEAR = {
   'soldier': {'cloth': [('outfit_male_casualsuit03', 'all')], 'shoes': 'shoes_shoes04', 'brow': 'eyebrows_eyebrow001'},
@@ -81,6 +95,7 @@ WEAR = {
   'brute': {'cloth': [('outfit_male_casualsuit03', 'all')], 'shoes': 'shoes_shoes04', 'brow': 'eyebrows_eyebrow001'},
   'tyrant': {'cloth': [('outfit_male_casualsuit02', 'bot')]},
 }
+WEAR |= {k: {**WEAR['soldier'], 'brow': f'eyebrows_eyebrow00{BROW[k]}', **({'hair': f'hair_{HAIR[k]}'} if k in HAIR else {})} for k in SQUAD}
 def pack(name):
     b = gzip.open(f'{X}/proxies/{name}.pack').read(); n = struct.unpack('<I', b[4:8])[0]; h = json.loads(b[8:8 + n]); o = (8 + n + 3) // 4 * 4
     T = {'Uint32Array': '<u4', 'Float32Array': '<f4', 'Uint8Array': 'u1', 'Uint16Array': '<u2'}
@@ -172,12 +187,21 @@ for k, spec in SPEC.items():
     for t, a in spec: P += target(t) * a
     P /= 10; J = lambda n: P[rig['joints'][n]].mean(axis=0)
     body = np.unique([v for f in groups['body'] for v, _ in f]); lo = P[body, 1].min(); P[:, 1] -= lo
+    rest, tip = np.array([J(h) for h in heads]), np.array([J(t) for t in tails])
+    if k == 'soldier': base = (P.copy(), rest, tip)
+    if k in SQUAD: # 換上 soldier 的手臂（女性略細），並統一身高
+        s = (1.70 if '_f' in k else {'af_m': 1.79, 'as_m': 1.72}.get(k, 1.75)) / P[body, 1].max(); P *= s; rest *= s; tip *= s; P0, r0, t0 = base
+        for side in 'LR':
+            c = [i for i, n in enumerate(names) if n[-1] == side and re.match(r'arm|fore|twist|hand|f\d', n)]; a = bid[f'arm{side}']; move = rest[a] - r0[a]; w = weights[:, c].sum(1)[:, None]; Q = P0 + move
+            if '_f' in k:
+                h = bid[f'hand{side}']; d = r0[h] - r0[a]; L = np.linalg.norm(d); d = d / L; t = (Q - rest[a]) @ d; ax = rest[a] + t[:, None] * d; Q = Q + (ax - Q) * (.13 * np.clip((L * .92 - t) / .12, 0, 1))[:, None]
+            P = P * (1 - w) + Q * w; rest[c] = r0[c] + move; tip[c] = t0[c] + move
     worn = {}; hide = set()
     for slot, it in {**WEAR[k], 'teeth': 'teeth_teeth_base'}.items():
-        if k == 'soldier' and slot == 'teeth': continue
+        if (k == 'soldier' or k in SQUAD) and slot == 'teeth': continue
         worn[slot] = []
-        for name, which in (it if isinstance(it, list) else [(it, 'all')]): n, q = proxy(name, which); worn[slot].append(n); hide |= set(q.hide.tolist())
-    rest, tip = np.array([J(h) for h in heads]), np.array([J(t) for t in tails]); fits = {n: prox[n].fit(P)[prox[n].src] for l in worn.values() for n in l}; lo, hi = np.minimum(P.min(0), np.min([f.min(0) for f in fits.values()], 0)) - .01, np.maximum(P.max(0), np.max([f.max(0) for f in fits.values()], 0)) + .01
+        for name, which in (it if isinstance(it, list) else [(it, 'all')]): n, q = proxy(name, which); worn[slot].append(n); hide |= set() if k in SQUAD and slot == 'hair' else set(q.hide.tolist())
+    fits = {n: prox[n].fit(P)[prox[n].src] for l in worn.values() for n in l}; lo, hi = np.minimum(P.min(0), np.min([f.min(0) for f in fits.values()], 0)) - .01, np.maximum(P.max(0), np.max([f.max(0) for f in fits.values()], 0)) + .01
     info = {'lo': lo.tolist(), 'hi': hi.tolist(), 'height': float(P[body, 1].max()), 'eyeC': np.round(P[np.unique([v for f in groups['helper-l-eye'] for v, _ in f])].mean(0), 5).tolist(), 'rest': np.round(rest, 5).tolist(), 'tip': np.round(tip, 5).tolist(), 'pos': {}}
     for p, (src, tri) in mesh.items():
         q = np.stack([P[list(s)].mean(axis=0) for s in src]); q = smooth(q, rest[order.index('foot.L')][1] + .03) if p == 'cloth' else q; info['pos'][p] = put(np.round((q - lo) / (hi - lo) * 65535).astype(np.uint16))
@@ -187,10 +211,14 @@ for k, spec in SPEC.items():
 os.makedirs(OUT, exist_ok=True); open(f'{OUT}/humans.bin', 'wb').write(blob); json.dump(meta, open(f'{OUT}/humans.json', 'w'), separators=(',', ':')); print(len(blob))
 
 # ── 貼圖 ──
-TEX = {'skin_walker': ('skin_old_caucasian_male_bare', 2048), 'skin_walkerf': ('skin_young_caucasian_female2_bare', 1536), 'skin_runner': ('skin_young_caucasian_male_bare', 1536), 'skin_crawler': ('skin_old_asian_male_bare', 1536), 'skin_spitter': ('skin_middleage_caucasian_male_bare', 1536),
-  'stripe': ('outfit_male_casualsuit03', 1536), 'stripe_n': ('outfit_male_casualsuit03_normal', 1024), 'fem': ('outfit_female_casualsuit01', 1536), 'fem_n': ('outfit_female_casualsuit01_normal', 1024), 'tee': ('outfit_male_casualsuit06', 1536), 'tee_n': ('outfit_male_casualsuit06_normal', 1024), 'vest': ('outfit_male_casualsuit05', 1536), 'vest_n': ('outfit_male_casualsuit05_normal', 1024), 'work': ('outfit_male_worksuit01', 1536), 'work_n': ('outfit_male_worksuit01_normal', 1024), 'jean': ('outfit_male_casualsuit02', 1024), 'jean_n': ('outfit_male_casualsuit02_normal', 1024),
-  'shoe1': ('outfit_shoes01', 768), 'shoe2': ('outfit_shoes02', 768), 'shoe4': ('outfit_shoes04', 768), 'hair2': ('hair_short02', 1024), 'hair4': ('hair_short04', 1024), 'bob2': ('hair_bob02', 1024), 'teeth': ('teeth_teeth_base', 512), **{f'brow{i}': (f'eyebrows_eyebrow00{i}', 256) for i in (1, 2, 3, 4)}}
+TEX = {'skin_runner': ('skin_young_caucasian_male_bare', 1536), 'stripe': ('outfit_male_casualsuit03', 1536), 'stripe_n': ('outfit_male_casualsuit03_normal', 1024), 'jean': ('outfit_male_casualsuit02', 1024), 'jean_n': ('outfit_male_casualsuit02_normal', 1024), 'shoe4': ('outfit_shoes04', 768), 'teeth': ('teeth_teeth_base', 512), **{f'brow{i}': (f'eyebrows_eyebrow00{i}', 256) for i in (1, 2, 3, 4)}}
+TEX |= {f'hair_{h}': (f'hair_{h}_dye', 1024) for h in HAIR.values()}
 os.makedirs(f'{OUT}/tex', exist_ok=True); total = 0
 for k, (f, n) in TEX.items():
     src = next(q for q in (f'{X}/textures/{f}.png', f'{X}/textures/{f}.jpg') if os.path.exists(q)); im = Image.open(src); im = im.convert('RGBA' if 'transparency' in im.info or im.mode == 'RGBA' else 'RGB').resize((n, n), Image.LANCZOS); p = f'{OUT}/tex/{k}.webp' if k.startswith(('hair', 'bob', 'brow')) else f'{HERE}/tex/{k}.webp'; im.save(p, quality=82 if k.endswith('_n') else 78, method=6); total += os.path.getsize(p)
+# 隊員的皮膚只留頭、頸與手，其餘塗成素色
+for k, f in {'eu_f': 'young_caucasian_female', 'af_m': 'young_african_male', 'af_f': 'young_african_female', 'as_m': 'young_asian_male', 'as_f': 'young_asian_female', 'sa_m': 'middleage_caucasian_male', 'la_f': 'young_caucasian_female2'}.items():
+    im = Image.open(f'{X}/textures/skin_{f}_bare.jpg').convert('RGB').resize((2048, 2048), Image.LANCZOS); flat = Image.new('RGB', im.size, im.resize((64, 64), Image.BOX).getpixel((22, 14)))
+    for q in [(1290, 360, 2048, 1750), (250, 0, 1300, 330), (760, 1640, 1560, 2048)]: flat.paste(im.crop(q), q[:2])
+    flat.save(f'{HERE}/tex/skin_{k}.webp', quality=84, method=6)
 print('textures', total)

@@ -47,10 +47,6 @@
   "hash": "bkssxk",
   "span": 0.007998
  },
- "soldier-skin": {
-  "hash": "1xi5cva",
-  "span": 0.006656
- },
  "soldier-cloth": {
   "hash": "v8umtu",
   "span": 0.00651
@@ -58,5 +54,37 @@
  "soldier-armor": {
   "hash": "uy1wfm",
   "span": 0.008285
+ },
+ "eu_m-skin": {
+  "hash": "6n1618",
+  "span": 0.006574
+ },
+ "eu_f-skin": {
+  "hash": "10mch57",
+  "span": 0.006609
+ },
+ "af_m-skin": {
+  "hash": "1q9th3f",
+  "span": 0.006873
+ },
+ "af_f-skin": {
+  "hash": "pupzmz",
+  "span": 0.006826
+ },
+ "as_m-skin": {
+  "hash": "o6l7c0",
+  "span": 0.006568
+ },
+ "as_f-skin": {
+  "hash": "qjrf16",
+  "span": 0.00658
+ },
+ "sa_m-skin": {
+  "hash": "sq02t",
+  "span": 0.007295
+ },
+ "la_f-skin": {
+  "hash": "cqm73q",
+  "span": 0.006586
  }
 }

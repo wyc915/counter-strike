@@ -1,3 +1,5 @@
+import { tint } from './actors/skins';
+import { SQUAD } from './actors/squad';
 import * as THREE from 'three';
 import { step, zeroAngle } from './core/ballistics';
 import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
@@ -50,6 +52,9 @@ export abstract class Shooter {
   protected abstract move(dt: number): number;
   /** 子彈由 p0 飛到 b.p；回傳 true 表示停止 */
   protected abstract collide(b: Bullet, p0: THREE.Vector3): boolean;
+  /** 自己的外觀（core/squad.ts） */
+  protected abstract get outfit(): string;
+  protected dress() { this.arms?.dress(tint(SQUAD[this.outfit as keyof typeof SQUAD]?.human?.cloth)); }
   protected onFire() { /* 由子類別回報槍聲 */ }
   protected casingFloor = .065;
   /** 瞄準線高度隨瞄具而變，歸零仰角也跟著換 */
@@ -61,7 +66,7 @@ export abstract class Shooter {
   protected exposure = 1; /** 槍口焰照亮周圍的強度 */ protected glare = 14; /** 煙塵受到的環境光 */ protected ambient = 1;
 
   constructor(r: THREE.WebGLRenderer) {
-    this.cam.rotation.order = 'YXZ'; this.ready = (hands ??= loadBodies().then(() => new Arms(r))).then(a => { this.arms = a; if (this.active) a.equip(this.gun); });
+    this.cam.rotation.order = 'YXZ'; this.ready = (hands ??= loadBodies().then(() => new Arms(r))).then(a => { this.arms = a; if (this.active) { a.equip(this.gun); this.dress(); } });
     this.viewScene.add(this.rig, this.viewSky); this.rig.add(this.sway);
     this.viewSun.position.set(-3, 4, 3.2); this.viewScene.add(this.viewSun);
     this.sway.add(this.light); this.world.add(this.wlight);
@@ -87,7 +92,7 @@ export abstract class Shooter {
     this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); });
     this.ads = 0; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
     $('keys').textContent = ['左鍵射擊', '右鍵瞄準', 'R 換彈', ...(S.modes.length > 1 ? ['B 切換單發／全自動'] : []), ...(gun.options.optic ? ['T 切換瞄具'] : []), 'Shift 屏息', 'WASD 移動'].join('　');
-    this.active = true; this.weapon = weapon; this.ejectT = this.pumpT = 0; this.boltT = 9; this.lastT = 0; this.force.clear(); this.drift.clear(); this.force.kick([.1, .35, .1, 2.2, -.5, -1.6]); this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0, fold: 1 }); this.hud(); }
+    this.active = true; this.weapon = weapon; this.ejectT = this.pumpT = 0; this.boltT = 9; this.lastT = 0; this.force.clear(); this.drift.clear(); this.force.kick([.1, .35, .1, 2.2, -.5, -1.6]); this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); this.dress(); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0, fold: 1 }); this.hud(); }
   private stow() { this.tossed?.o.removeFromParent(); this.tossed = null; this.weapon.trigger(false); this.weapon.reload = null; this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, fold: 0, magVisible: true, rounds: 2, charge: 0, turn: 0, feed: 1, optic: this.wasOptic }); }
   exit() { $('scope').toggleAttribute('hidden', true); this.active = false; this.locked = false; this.aim = false; this.stow(); }
 

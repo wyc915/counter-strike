@@ -23,6 +23,7 @@ interface Tube { x: number; z: number; on: number; bad: boolean }
 /** 廢棄地下靶場：光照預先算進頂點色，兩百公尺長也只需要三盞即時燈 */
 export class Hall {
   readonly root = new THREE.Group(); readonly ready: Promise<void>;
+  /** 會照出玩家影子的燈：天花板的與鏡子上方的 */ readonly lamps: THREE.SpotLight[] = [];
   private solids: Solid[] = []; private ray = new THREE.Raycaster();
   private tubes: Tube[] = []; private t = 0; private bad: THREE.MeshBasicMaterial; private near: THREE.PointLight;
   constructor(r: THREE.WebGLRenderer, scene: THREE.Scene, view: THREE.Scene) {
@@ -73,7 +74,7 @@ export class Hall {
     // ── 燈具 ──
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .95, .80).multiplyScalar(5), fog: false }), bad = this.bad = glow.clone(), dead = new THREE.MeshStandardMaterial({ color: 0x4a4b45, roughness: .5 }), g = [new Mesher(), new Mesher(), new Mesher()];
     for (const q of this.tubes) { box('metal', q.x, H - .30, q.z, .24, .06, 1.3, 1.3, q.on ? 0 : .05); for (const s of [-1, 1]) { g[q.on ? q.bad ? 1 : 0 : 2].box(q.x + s * .055, H - .345, q.z, .032, .032, 1.2); M('metal').tube([[q.x, H, q.z + s * .5], [q.x, H - .28, q.z + s * .5]], .008, 4, 1, [.3, .3, .3]); } }
-    g[0].box(MIRROR.x, MIRROR.y + MIRROR.h + .30, MIRROR.z - .10, 1.2, .03, .04); const lamp = new THREE.SpotLight(0xfff0d4, 26, 6, 1.0, .7, 1.3); lamp.position.set(MIRROR.x, MIRROR.y + MIRROR.h + .26, MIRROR.z - .12); lamp.target.position.set(MIRROR.x, 1, 2.4); this.root.add(lamp, lamp.target); // 照亮鏡前的人
+    g[0].box(MIRROR.x, MIRROR.y + MIRROR.h + .30, MIRROR.z - .10, 1.2, .03, .04); const lamp = new THREE.SpotLight(0xfff0d4, 15, 6, 1.0, .7, 1.3); lamp.position.set(MIRROR.x, MIRROR.y + MIRROR.h + .26, MIRROR.z - .12); lamp.target.position.set(MIRROR.x, 1, 2.4); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -.0006; lamp.shadow.normalBias = .03; lamp.shadow.camera.near = .25; lamp.shadow.radius = 2.5; this.lamps.push(lamp); this.root.add(lamp, lamp.target); // 照亮鏡前的人
     g.forEach((q, i) => { if (q.i.length) this.root.add(new THREE.Mesh(q.geo(), [glow, bad, dead][i])); });
     // ── 送進場景 ──
     const dm = new THREE.TextureLoader().load(sceneUrl('decals')); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;
@@ -81,7 +82,7 @@ export class Hall {
     for (const [k, q] of Object.entries(G)) { const o = new THREE.Mesh(q.geo(), m[k]); o.receiveShadow = true; o.castShadow = k === 'wood' || k === 'conc'; if (k === 'decal') o.renderOrder = 1; this.root.add(o); }
     this.brass(R);
     // ── 即時燈：只負責射擊線附近的立體感與影子 ──
-    const spot = new THREE.SpotLight(0xffeccb, 60, 26, 1.05, .8, 1.6); spot.position.set(1.7, H - .45, 1.4); spot.target.position.set(-.4, 0, -6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -.0006; spot.shadow.normalBias = .03; spot.shadow.camera.near = .3;
+    const spot = new THREE.SpotLight(0xffeccb, 60, 26, 1.05, .8, 1.6); spot.position.set(1.7, H - .45, 1.4); spot.target.position.set(-.4, 0, -6); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -.0006; spot.shadow.normalBias = .03; spot.shadow.camera.near = .3; this.lamps.push(spot);
     this.near = new THREE.PointLight(0xfff0d4, 9, 14, 1.8); this.near.position.set(-2.4, H - .5, -7.5); const far = new THREE.PointLight(0xfff0d4, 14, 22, 1.7); far.position.set(1.6, H - .5, -14); this.root.add(spot, spot.target, this.near, far, new THREE.HemisphereLight(0xf6efdc, 0x8c8470, 2.3)); scene.add(this.root);
     scene.background = new THREE.Color(0x0b0b09); scene.fog = new THREE.FogExp2(0x1b1a15, .0040);
     const es = new THREE.Scene(), room = new THREE.Mesh(new THREE.BoxGeometry(8, 3.5, 40), new THREE.MeshBasicMaterial({ color: 0x2b2a23, side: THREE.BackSide })); es.add(room); for (let i = 0; i < 8; i++) { const q = new THREE.Mesh(new THREE.BoxGeometry(.22, .05, 1.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .94, .80).multiplyScalar(26) })); q.position.set(i % 2 ? -2 : 1.4, 1.5, 14 - i * 5); es.add(q); }
