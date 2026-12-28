@@ -1,4 +1,5 @@
 import { shuffled, vacant } from './squad';
+import { BAT, bash, KNOCK, REACH } from './melee';
 import { outside, Zone } from './zone';
 import type { Load } from './weapon';
 import { DIFFICULTY, ELITE_DROPS, BOSS_DROPS, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
@@ -12,8 +13,8 @@ export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: numbe
 export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
-/** 對戰模式撒在路上的槍，每種只有一把（Glock 17 人人都有，不列入） */
-export const DUEL_GUNS = [...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 60, DUEL_MED = 20;
+/** 對戰模式撒在路上的槍，每種只有一把；開場身上只有球棒 */
+export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 60, DUEL_MED = 20;
 
 export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
 /** 房主執行的世界：只吃玩家輸入與時間，輸出狀態與事件 */
@@ -42,7 +43,7 @@ export class Sim {
     for (const g of DUEL_GUNS) put('gun', 24, g); for (let i = 0; i < DUEL_AMMO; i++) put('ammo', 9); for (let i = 0; i < DUEL_MED; i++) put('med', 20);
   }
   /** late：對戰開始後才加入的人先觀戰 */
-  join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: 'glock17', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Set()); } } this.players.set(id, p); return p; }
+  join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: this.rules === 'duel' ? BAT : 'glock17', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Set()); } } this.players.set(id, p); return p; }
   leave(id: string) { const p = this.players.get(id); if (p) this.spill(p); this.players.delete(id); this.fields.delete(id); }
   private alive() { return [...this.players.values()].filter(p => !p.down && !p.gone); }
   private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; return this.R() < .62 ? 'runner' : 'spitter'; }
@@ -51,26 +52,29 @@ export class Sim {
   add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0 }; this.monsters.push(m); return m; }
   drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1) { const c = this.nav.snap(x, z), p: Pickup = { id: this.n++, kind, gun, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); this.rev++; return p; }
   /** 玩家換槍時放下手上的槍；對戰模式只能放下自己真的有的，才不會多出第二把 */
-  put(id: string, gun: string, mag: number) { const p = this.players.get(id); if (!p || p.gone) return; if (this.rules === 'duel' && gun !== 'glock17' && !this.bags.get(id)?.delete(gun)) return; this.drop('gun', p.x, p.z, gun, mag); }
+  put(id: string, gun: string, mag: number) { const p = this.players.get(id); if (!p || p.gone) return; if (this.rules === 'duel' && !this.bags.get(id)?.delete(gun)) return; this.drop('gun', p.x, p.z, gun, mag); }
   /** 對戰模式：倒下或離線時身上的東西掉在原地 */
   private spill(p: Player) { const b = this.bags.get(p.id); if (!b) return; let n = 0; const at = () => { const a = n++ * 2.4, r = .5 + n * .12; return [p.x + Math.sin(a) * r, p.z + Math.cos(a) * r] as const; }; for (const g of b) this.drop('gun', ...at(), g); for (let i = 0; i < Math.min(p.med, 5); i++) this.drop('med', ...at()); if (!p.gone) this.drop('ammo', ...at()); p.med = 0; b.clear(); this.bags.delete(p.id); }
-  /** 命中：由開槍者回報著彈動能與部位 */
-  hit(by: string, id: number, energy: number, part: Part, dx: number, dz: number) {
-    const m = this.monsters.find(q => q.id === id); if (!m || m.state === 'dead' || !(energy > 0)) return; const S = MONSTERS[m.type], d = damage(Math.min(energy, 20000), part, S); m.hp -= d; if (d > m.max * .08 || m.hitT > .5) { m.hitT = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; } if (d > m.max * .35 && m.state === 'attack' && S.tier !== 'Boss') { m.state = 'chase'; m.t = 0; m.cd = .5; }
+  /** 球棒打不打得到：容許連線延遲造成的位置誤差 */
+  private near(a: Player | undefined, b: { x: number; z: number }, r: number) { return !!a && !a.down && !a.gone && Math.hypot(a.x - b.x, a.z - b.z) < REACH + r + 1; }
+  /** 命中：由開槍者回報著彈動能與部位；bat 為用球棒打的 */
+  hit(by: string, id: number, energy: number, part: Part, dx: number, dz: number, bat = false) {
+    const m = this.monsters.find(q => q.id === id); if (!m || m.state === 'dead' || !(energy > 0)) return; const S = MONSTERS[m.type]; if (bat && !this.near(this.players.get(by), m, S.radius)) return; const d = bat ? bash(part, S) : damage(Math.min(energy, 20000), part, S); m.hp -= d; if (d > m.max * .08 || m.hitT > .5) { m.hitT = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; } if (d > m.max * .35 && m.state === 'attack' && S.tier !== 'Boss') { m.state = 'chase'; m.t = 0; m.cd = .5; }
+    if (bat && S.tier === '一般') { const l = Math.hypot(dx, dz) || 1; m.x += dx / l * KNOCK; m.z += dz / l * KNOCK; this.solids.push(m, S.radius); m.speed = 0; if (m.state === 'attack' && !m.done) { m.state = 'chase'; m.t = 0; } m.cd = Math.max(m.cd, .45); } // 打退並打斷攻擊，沒子彈時才有機會活下來
     if (m.state === 'idle') { m.state = 'chase'; m.t = 0; } m.target = by; m.mind = 1.5; if (m.hp > 0) return;
     m.state = 'dead'; m.t = 0; m.speed = 0; m.hitDir = Math.atan2(dx, dz) - m.yaw; const p = this.players.get(by); if (p) p.kills++; this.events.push({ e: 'kill', m: m.id, type: m.type, by, head: part === 'head', x: m.x, z: m.z });
     if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); if (S.tier === 'Boss') this.drop('gun', m.x - .2, m.z + 1.1, BOSS_DROPS[Math.floor(this.R() * 2)]); }
   }
   /** 槍聲引怪 */
   noise(x: number, z: number, r: number, by: string) { for (const m of this.monsters) if (m.state === 'idle' && Math.hypot(m.x - x, m.z - z) < r * (.6 + m.seed * .5)) { m.state = 'chase'; m.t = 0; m.target = by; } }
-  take(id: string, pid: number) { const p = this.players.get(id), k = this.pickups.findIndex(q => q.id === pid); if (!p || p.down || k < 0) return false; const u = this.pickups[k]; if (Math.hypot(u.x - p.x, u.z - p.z) > 2.6 || p.gone) return false; this.pickups.splice(k, 1); this.rev++; if (u.kind === 'med') p.med++; else if (u.kind === 'gun' && u.gun !== 'glock17') this.bags.get(id)?.add(u.gun!); this.events.push({ e: 'got', id, p: u }); return true; }
+  take(id: string, pid: number) { const p = this.players.get(id), k = this.pickups.findIndex(q => q.id === pid); if (!p || p.down || k < 0) return false; const u = this.pickups[k]; if (Math.hypot(u.x - p.x, u.z - p.z) > 2.6 || p.gone) return false; this.pickups.splice(k, 1); this.rev++; if (u.kind === 'med') p.med++; else if (u.kind === 'gun') this.bags.get(id)?.add(u.gun!); this.events.push({ e: 'got', id, p: u }); return true; }
   /** 使用一個急救箱 */
   heal(id: string) { const p = this.players.get(id); if (!p || p.down || p.gone || p.med < 1 || p.hp >= MAX_HP || this.phase !== 'play') return false; p.med--; p.hp = Math.min(MAX_HP, p.hp + HEAL); this.events.push({ e: 'healed', id }); return true; }
   /** 對戰模式：玩家打中玩家 */
-  shoot(by: string, id: string, energy: number, part: Part) {
-    const a = this.players.get(by), p = this.players.get(id); if (this.rules !== 'duel' || !a || !p || a === p || a.gone || p.gone || p.safe > 0 || this.phase !== 'play' || !(energy > 0)) return;
-    const dmg = damage(Math.min(energy, 20000), part === 'heart' ? 'torso' : part, MONSTERS.walker); p.hp -= dmg; this.events.push({ e: 'hurt', id, dmg, x: a.x, z: a.z }); if (p.hp > 0) return;
-    a.kills++; this.out(p, by, a.gun, part === 'head');
+  shoot(by: string, id: string, energy: number, part: Part, bat = false) {
+    const a = this.players.get(by), p = this.players.get(id); if (this.rules !== 'duel' || !a || !p || a === p || a.gone || p.gone || p.safe > 0 || this.phase !== 'play' || !(energy > 0) || bat && !this.near(a, p, .3)) return;
+    const dmg = bat ? bash(part) : damage(Math.min(energy, 20000), part === 'heart' ? 'torso' : part, MONSTERS.walker); p.hp -= dmg; this.events.push({ e: 'hurt', id, dmg, x: a.x, z: a.z }); if (p.hp > 0) return;
+    a.kills++; this.out(p, by, bat ? BAT : a.gun, part === 'head');
   }
   private out(p: Player, by: string, gun: string, head: boolean) { p.hp = 0; this.spill(p); p.gone = true; this.events.push({ e: 'frag', id: p.id, by, gun, head }); }
   /** 圈外持續扣血；同時撐不住時，剩餘生命最多的人留到最後 */

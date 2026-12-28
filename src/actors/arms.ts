@@ -8,8 +8,9 @@ import type { Gun } from '../weapons/kit';
 
 /** 槍身座標（mm）：握把由扳機推得，其餘逐槍指定 */
 interface Hold { half: number; trig: [number, number]; support: [number, number]; pistol?: boolean; /** 握把後傾角 */ rake?: number; charge: [number, number, number]; pump?: boolean; /** 直槍托：右手抬高並順著槍托頸部 */ straight?: boolean;
-  /** 支撐手握直立前握把 */ vert?: boolean; /** 拉柄所在零件 */ part?: string; /** 左手勾拉柄 */ hook?: boolean; /** 機蓋把手、彈鏈鋪放處 */ lid?: [number, number, number]; belt?: [number, number, number]; /** 無托：彈匣在握把後方 */ bull?: boolean }
+  /** 支撐手握直立前握把 */ vert?: boolean; /** 拉柄所在零件 */ part?: string; /** 左手勾拉柄 */ hook?: boolean; /** 機蓋把手、彈鏈鋪放處 */ lid?: [number, number, number]; belt?: [number, number, number]; /** 無托：彈匣在握把後方 */ bull?: boolean; /** 雙手握棒，沒有扳機 */ melee?: boolean }
 export const HOLD: Record<string, Hold> = {
+  bat: { half: 14, trig: [44, 0], support: [-58, 0], charge: [0, 0, 0], melee: true },
   glock17: { half: 15, trig: [10, -42], support: [0, 0], pistol: true, charge: [-60, 6, -16] },
   deagle: { half: 17, trig: [-13, -46], support: [0, 0], pistol: true, charge: [-75, 4, -20] },
   m4a1: { half: 13, trig: [-117, -60], support: [104, -37], charge: [-62, -14, -20] },
@@ -50,7 +51,7 @@ const toChar = (v: THREE.Vector3) => V(-v.z, v.y, v.x);
 /** 掌指關節在指蹼後方約 1 公分；自己與隊友的手都要套用，同一組彎曲角才會得到同樣的手形 */
 export function knuckles(A: Anatomy) { for (const s of ['L', 'R'] as const) { const h = A.at(`hand${s}`), d = A.at(`f31${s}`).sub(h).normalize(); [.013, .010, .009, .009].forEach((k, i) => A.rest[boneId(`f${i + 2}1${s}`)].addScaledVector(d, -k)); } return A; }
 /** 隊友持槍所需的資料：與第一人稱共用同一組握點 */
-export interface Stance { pistol: boolean; /** 槍托底到原點的距離（m，負值在後） */ butt: number; /** 槍掛在右手骨底下的位置與朝向 */ mount: { p: THREE.Vector3; q: THREE.Quaternion }; /** 左手握點（m，槍身空間換成角色方向） */ support: THREE.Vector3; pose(r: Rig, p: THREE.Vector3, q: THREE.Quaternion): void;
+export interface Stance { pistol: boolean; melee: boolean; /** 槍托底到原點的距離（m，負值在後） */ butt: number; /** 槍掛在右手骨底下的位置與朝向 */ mount: { p: THREE.Vector3; q: THREE.Quaternion }; /** 左手握點（m，槍身空間換成角色方向） */ support: THREE.Vector3; pose(r: Rig, p: THREE.Vector3, q: THREE.Quaternion): void;
   /** 換彈：雙手依握點移動，gun 的零件須已擺好；belt 為左右腰彈匣袋的位置（角色空間）。回傳槍相對右手骨的位置與朝向 */
   act(r: Rig, p: THREE.Vector3, q: THREE.Quaternion, gun: Gun, L: HandAt, R: HandAt, belt: Record<Side, THREE.Vector3>, shell: number): { p: THREE.Vector3; q: THREE.Quaternion } }
 
@@ -124,11 +125,11 @@ export class Arms {
       /** 手掌沿掌心方向靠近，直到掌面碰到槍身 */
       const settle = (k: Grip, s: Side, only?: string, from = .05, max = .11) => { const n = this.rest[s].n.clone().applyQuaternion(k.q), pts = [2, 3, 4, 5].flatMap(f => [.95, .55].map(t => bone(`f${f}1`, s).multiplyScalar(t).applyQuaternion(k.q))), p0 = k.p.clone();
         for (let d = -from; d < max - from; d += .002) { k.p.copy(p0).addScaledVector(n, d); if (pts.some(q => near(q.clone().add(k.p).applyMatrix4(back), .0145, only))) return k; } k.p.copy(p0); return k; };
-      g.R = H.straight ? this.grip('R', V(.88, -.36, .30), V(.32, -.10, -.94), V(tx - 68, ty + (H.pump ? -6 : 10), H.half + 13), 'index', V(1))
+      g.R = H.melee ? this.grip('R', V(.42, -.88, -.10), V(-.08, .06, -.99), V(tx, ty, 30), 'palm', V(.7, -.5, -.4)) : H.straight ? this.grip('R', V(.88, -.36, .30), V(.32, -.10, -.94), V(tx - 68, ty + (H.pump ? -6 : 10), H.half + 13), 'index', V(1))
         : this.grip('R', V(Math.cos(rake) * .94, -Math.sin(rake) * .94, .34), V(Math.cos(rake) * .34, -Math.sin(rake) * .34, -.94), V(tx - (H.pistol ? 58 : 70), ty - 2, H.half + 15), 'index', id === 'aug' ? [V(.62, .76, -.16), V(.95, .24, -.18), V(.98, -.10, -.16)] : [V(.02, .42, -.90), V(.72, .12, -.68), V(.97, -.16, .02)]);
       if (!H.pistol) settle(g.R, 'R', undefined, .02, .05);
       const [sx, sy] = H.support;
-      g.support = H.pistol ? this.grip('L', V(.90, -.28, .33), V(-.33, .10, .94), V(tx - 34, ty - 30, -H.half - 23), 'palm', [V(.90, .30, .10), V(.98, .02, .15), V(.99, -.10, .12)])
+      g.support = H.melee ? settle(this.grip('L', V(.42, -.88, .10), V(-.08, .06, .99), V(sx, sy, -30), 'palm', V(.7, -.5, .4)), 'L') : H.pistol ? this.grip('L', V(.90, -.28, .33), V(-.33, .10, .94), V(tx - 34, ty - 30, -H.half - 23), 'palm', [V(.90, .30, .10), V(.98, .02, .15), V(.99, -.10, .12)])
         : H.vert ? settle(this.grip('L', V(.86, .10, .46), V(-.46, 0, .88), V(sx - 8, sy, -24), 'palm', [V(.80, .46, .12), V(.94, .14, .28), V(.92, -.10, .36)]), 'L') // 握住直立前握把
         : settle(this.grip('L', V(.80, .10, .58), V(-.10, .95, .28), V(sx, sy - 22, 0), 'palm', [V(.93, .32, -.06), V(.99, .08, .02), V(.99, -.10, .06)], H.pump ? 'forend' : undefined), 'L'); // 掌心朝上由下方托住，掌骨順著前臂往前；四指包到右側，拇指貼左側
       if (!mb.isEmpty() && id !== 'kar98k') { const lo = mb.min.clone().applyMatrix4(inv), hi = mb.max.clone().applyMatrix4(inv), x0 = Math.min(lo.x, hi.x) * 1000, x1 = Math.max(lo.x, hi.x) * 1000, y0 = Math.min(lo.y, hi.y) * 1000, z0 = Math.min(lo.z, hi.z) * 1000, zc = (lo.z + hi.z) * 500;
@@ -172,7 +173,7 @@ export class Arms {
         k.thumb = best; };
       for (const [name, k] of Object.entries(g)) { const s = RIGHT.has(name) ? 'R' as const : 'L' as const, held = k.follow === 'magazine' ? 'magazine' : undefined;
         if (k.follow === 'charge') continue;
-        press(k, s, THUMB[name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
+        press(k, s, THUMB[H.melee ? 'wrap' : name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
         if (LOOSE[name]) k.c = [0, 1, 2, 3].flatMap(f => LOOSE[name].map(v => v * (1 + f * .07))); else k.c = bend(k, s, H.pistol && name === 'support' ? .015 : 0, held);
         if (H.pistol && name === 'support') k.c = k.c.map((v, i) => Math.max(v, [.62, .95, .50][i % 3])); } // 疊在右手三指外
       this.grips.set(id, g);
@@ -185,7 +186,7 @@ export class Arms {
   stance(gun: Gun): Stance {
     const id = gun.spec.id; let S = this.stances.get(id); if (S) return S; const g = this.prepare(gun), H = HOLD[id], b = new THREE.Box3(); gun.root.updateMatrixWorld(true); const inv = gun.root.matrixWorld.clone().invert();
     for (const o of Object.values(gun.parts)) o.traverse(x => { const m = x as THREE.Mesh; if (m.isMesh && m.geometry.type === 'BufferGeometry') { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox!.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld))); } });
-    const iq = g.R.q.clone().invert(); S = { pistol: !!H.pistol, butt: b.min.x, mount: { p: g.R.p.clone().applyQuaternion(iq).negate(), q: iq }, support: g.support.p,
+    const iq = g.R.q.clone().invert(); S = { pistol: !!H.pistol, melee: !!H.melee, butt: b.min.x, mount: { p: g.R.p.clone().applyQuaternion(iq).negate(), q: iq }, support: g.support.p,
       pose: (r, p, q) => { for (const s of ['L', 'R'] as const) { const k = s === 'L' ? g.support : g.R; this.limb(r, s, { p: k.p.clone().applyQuaternion(q).add(p), q: q.clone().multiply(k.q), c: k.c, thumb: k.thumb.map(t => t.clone().applyQuaternion(q)) }, H.pistol ? .75 : .55); } this.finger(r, H, 0, p, q); },
       act: (r, p, q, gun, l, d, belt, shell) => this.reload(g, r, p, q, gun, l, d, belt, shell) };
     this.stances.set(id, S); return S;
@@ -218,6 +219,7 @@ export class Arms {
   }
   /** 扣扳機的食指；p、q 為槍身在角色空間的位置與朝向 */
   private finger(R: Rig, H: Hold, pull: number, p = V(), q = new THREE.Quaternion()) {
+    if (H.melee) return;
     const dir = (x: number, y: number, z: number) => toChar(V(x, y, z)).applyQuaternion(q), [tx, ty] = H.trig; R.ik('f21R', 'f22R', 'f23R', toChar(V(tx - 3 - pull * 4, ty + 3, 13).multiplyScalar(.001)).applyQuaternion(q).add(p), dir(.2, .3, 1)); const i23 = R.at('f23R').clone(); R.aim('f22R', 'f23R', i23.clone().sub(R.at('f22R')));
     const tip = this.A.end('f23R').sub(this.A.at('f23R')).normalize(), want = dir(.35, -.1, -.95).normalize(), pq = R.quat(R.id('f22R')).clone(); R.setQ('f23R', new THREE.Quaternion().setFromUnitVectors(tip.clone().applyQuaternion(pq), want).multiply(pq));
   }
@@ -227,7 +229,7 @@ export class Arms {
     const away = (s: number) => toChar(V(0, -.05, .06 * s)), L = this.between(g, l, gun, away(-1)), D = this.between(g, r, gun, away(1));
     const pm = this.rest.L, inHand = pm.palm.clone().multiplyScalar(1.30).addScaledVector(pm.n, .040).applyQuaternion(L.q).add(L.p); this.held.set(inHand.z, inHand.y, -inHand.x).multiplyScalar(1000);
     R.setQ('chest', new THREE.Quaternion());
-    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar((H.pistol ? V(-.21 * q, -.25, .20) : q > 0 ? V(-.21, -.31, .22) : V(.22, -.36, .60)).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); R.pin(`arm${s}`, sh);
+    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar((H.pistol || H.melee ? V(-.21 * q, -.25, .20) : q > 0 ? V(-.21, -.31, .22) : V(.22, -.36, .60)).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); R.pin(`arm${s}`, sh);
       this.limb(R, s, h, H.pistol ? .75 : .55);
     }
     // 扣扳機的食指

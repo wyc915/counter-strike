@@ -46,6 +46,7 @@ export class Weapon {
     while (this.cool <= 1e-9 && (this.pulled || (this.held && this.mode === 'auto'))) {
       const fresh = this.pulled; this.pulled = false;
       if (this.mode === 'safe') break;
+      if (S.melee) { ev.push('fire'); this.cool = Math.max(this.cool, -dt) + interval; continue; }
       if (this.rounds === 0) { if (fresh) ev.push('dry'); break; }
       ev.push('fire');
       this.cool = Math.max(this.cool, -dt) + interval;

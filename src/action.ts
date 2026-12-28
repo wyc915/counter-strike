@@ -1,6 +1,7 @@
 import type { Reload } from './core/weapon';
 import type { WeaponSpec } from './data/weapons';
-import { act, boltCycle, curve, hand, reach, track, type Act, type HandAt, type V6 } from './viewmodel';
+import { SWING } from './core/melee';
+import { act, boltCycle, curve, swing, hand, reach, track, type Act, type HandAt, type V6 } from './viewmodel';
 import type { Gun, Pose } from './weapons/kit';
 
 /** 槍此刻的狀態。自己由 Weapon 取得，隊友由連線資料推得，之後的零件與手部動作完全相同。 */
@@ -17,6 +18,7 @@ export const pumpTime = ({ r, boltT }: GunState) => r?.empty && r.t > r.dur - .5
 
 /** 依狀態擺好零件姿態，並算出槍身位移與雙手位置 */
 export function pose(s: GunState, p: Pose): Action {
+  if (s.S.melee) return { A: null, C: null, rt: 0, gun: swing(s.boltT / SWING), carry: 0, load: 0, L: go('support'), R: R0 };
   const { S, r, boltT } = s, rt = r ? r.t / r.dur : 0, A = r && (!S.shellReload || r.clip) ? act(S, r.empty) : null, C = cycling(s) ? boltCycle(boltT / S.boltAction!, S.id === 'awm') : null, load = r && S.shellReload && !r.clip ? reach(r.t / .34) * (1 - reach((r.t - r.dur + .34) / .3)) : 0;
   const gun: V6 = A ? curve(A.gun, rt) : C ? C.gun : load && S.boltAction ? [-.026 * load, .042 * load, -.07 * load, .15 * load, .12 * load, .17 * load] : load ? [-.035 * load, .075 * load, -.07 * load, .20 * load, .20 * load, -.46 * load] : NONE;
   const cyc = boltT / .062; p.bolt = s.rounds === 0 && S.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下面處理

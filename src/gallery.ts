@@ -12,6 +12,7 @@ import { Range } from './range';
 import { studioEnv } from './render/materials';
 import { store } from './store';
 import { ARSENAL } from './weapons';
+import { BAT_SPEC } from './weapons/bat';
 import type { Gun } from './weapons/kit';
 import type { Creatures, View } from './world/creatures';
 
@@ -37,7 +38,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const key = new THREE.DirectionalLight(0xfff2dd, 2.8); key.position.set(.5, 1.6, 1.1); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0002; key.shadow.normalBias = .0012; key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -.75, right: .75, top: .6, bottom: -.6, near: .3, far: 4 });
   const rim = new THREE.DirectionalLight(0xdde8ff, 3); rim.position.set(-.8, .9, -1.4); scene.add(key, rim);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 p; void main(){p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p; void main(){ float d=length(vec2(p.x/.52,p.y/.13)); gl_FragColor=vec4(.05,.06,.04,.42*exp(-d*d*1.4)); }' })); floor.rotation.x = -Math.PI / 2; floor.position.y = -.33; scene.add(floor);
-  const stage = new THREE.Group(), rack = new Rack(ARSENAL.map(a => a.spec)), range = new Range(r, armory, rack); let open = false; scene.add(stage);
+  const stage = new THREE.Group(), rack = new Rack(ARSENAL.map(a => a.spec)), all = new Rack([...ARSENAL.map(a => a.spec), BAT_SPEC]), range = new Range(r, armory, all); let open = false; scene.add(stage);
 
   // ── 選槍 ──
   const demos = new Map<string, THREE.Group>(); let beast: View | null = null, act = -1; let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
@@ -120,7 +121,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const people = SQUAD_IDS.map(id => { const b = el('button', '') as HTMLButtonElement, i = new Image(88, 88); b.type = 'button'; i.src = faces[`./assets/squad/${id}.webp`]; i.alt = ''; b.append(i, el('span', SQUAD_NAMES[id])); b.onclick = () => { range.wear(id); lock(); }; return { id, b }; });
   $('people').replaceChildren(...people.map(q => q.b)); range.worn = () => people.forEach(({ id, b }) => b.setAttribute('aria-pressed', String(id === range.wearing)));
   // 暫停時的選槍畫面：點任一把就換上並繼續射擊
-  $('racks').replaceChildren(...rack.groups.map(({ kind, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', kind); c.append(el('b', kind), ...list.map(S => { const b = el('button', S.name) as HTMLButtonElement; b.type = 'button'; b.dataset.gun = S.id; b.onclick = () => { range.pick(S.id); lock(); }; return b; })); return c; }));
+  $('racks').replaceChildren(...all.groups.map(({ kind, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', kind); c.append(el('b', kind), ...list.map(S => { const b = el('button', S.name) as HTMLButtonElement; b.type = 'button'; b.dataset.gun = S.id; b.onclick = () => { range.pick(S.id); lock(); }; return b; })); return c; }));
 
   let W = 1, H = 1;
   /** 槍枝選單較高：把畫面中心移到選單上方的空間，並在空間不足時拉遠 */

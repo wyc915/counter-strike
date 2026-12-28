@@ -1,6 +1,6 @@
 export type FireMode = 'safe' | 'semi' | 'auto';
 /** 槍種，順序即選單由左到右 */
-export const GUN_KINDS = ['手槍', '衝鋒槍', '霰彈槍', '突擊步槍', '狙擊步槍', '機槍'] as const;
+export const GUN_KINDS = ['手槍', '衝鋒槍', '霰彈槍', '突擊步槍', '狙擊步槍', '機槍', '近戰'] as const;
 export type GunKind = typeof GUN_KINDS[number];
 /** 決定後座力的物理量 */
 export interface RecoilInput {
@@ -21,6 +21,7 @@ export interface WeaponSpec extends RecoilInput {
   effectiveRange: number;      // m（點目標）
   holdOpen: boolean;           // 打空後槍機是否停在後方
   boltFirst?: boolean;         // 空倉換彈時先把拉柄鎖在後方，裝上彈匣再放開
+  melee?: boolean;             // 近戰武器：不吃子彈，揮到指定時刻才判定命中
   openBolt?: boolean;          // 開膛待擊：膛內平時沒有子彈
   pump?: boolean;              // 每發之後手動推拉護木
   shellReload?: { start: number; each: number; end: number }; // 逐發裝填，可中途停下射擊

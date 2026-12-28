@@ -6,6 +6,7 @@ import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
 import type { Reload, Weapon } from './core/weapon';
 import type { FireMode, WeaponSpec } from './data/weapons';
 import type { Gun } from './weapons/kit';
+import { STRIKE_AT } from './core/melee';
 import { sfx } from './audio';
 import { Casings, EJECT, MuzzleFx, Smoke, Sparks, type Place } from './fx';
 import { Arms } from './actors/arms';
@@ -55,6 +56,7 @@ export abstract class Shooter {
   /** 自己的外觀（core/squad.ts） */
   protected abstract get outfit(): string;
   protected dress() { this.arms?.dress(tint(SQUAD[this.outfit as keyof typeof SQUAD]?.human?.cloth)); }
+  /** 球棒揮到打擊點的那一刻 */ protected smash() { /* 由子類別判定打到什麼 */ } private swung = true;
   protected onFire() { /* 由子類別回報槍聲 */ }
   protected casingFloor = .065;
   /** 瞄準線高度隨瞄具而變，歸零仰角也跟著換 */
@@ -75,7 +77,7 @@ export abstract class Shooter {
     const mg = new THREE.CircleGeometry(.017, 12), mm = new THREE.MeshStandardMaterial({ color: 0x55575a, roughness: .4, metalness: .8, polygonOffset: true, polygonOffsetFactor: -4 });
     for (let i = 0; i < 60; i++) { const m = new THREE.Mesh(mg, mm); m.visible = false; this.marks.push(m); }
     addEventListener('keydown', e => { if (!this.active) return; this.keys.add(e.code); if (!this.locked || e.repeat || !this.armed) return;
-      if (e.code === 'KeyR') this.on(this.weapon.startReload()); if (e.code === 'KeyB') this.on(this.weapon.cycleMode()); if (e.code === 'KeyT' && this.gun.options.optic) this.gun.pose.optic = !this.gun.pose.optic; });
+      if (e.code === 'KeyR') this.on(this.weapon.startReload()); if (e.code === 'KeyB' && !this.spec.melee) this.on(this.weapon.cycleMode()); if (e.code === 'KeyT' && this.gun.options.optic) this.gun.pose.optic = !this.gun.pose.optic; });
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.weapon?.trigger(false); });
     addEventListener('mousemove', e => { if (!this.active || !this.locked) return; const s = .0021 * this.cam.fov / 70; const [dx, dy] = this.kick.pull(-e.movementX * s, -e.movementY * s); this.yaw += dx; this.pitch = clamp(this.pitch + dy, -1.4, 1.4); this.look.x += e.movementX; this.look.y += e.movementY; });
     addEventListener('mousedown', e => { if (!this.active || !this.locked) return; if (e.button === 0 && this.armed) this.weapon.trigger(true); if (e.button === 2) this.aim = true; });
@@ -88,10 +90,10 @@ export abstract class Shooter {
   protected equip(gun: Gun, weapon: Weapon) {
     if (this.active && this.gun) { this.stow(); this.yaw += this.kick.x; this.pitch = clamp(this.pitch + this.kick.y, -1.4, 1.4); } // 換槍時保留目前視線，不會突然跳回
     const S = gun.spec; this.gun = gun; this.spec = S; this.zeros.clear(); this.recoil = freeRecoil(S).velocity;
-    this.flash.use(S.id); this.heat = 0; this.casings.define(S.caliber, () => gun.round(false), EJECT[S.id].snd); if (gun.link) this.casings.define('link', gun.link, 'brass.link');
-    this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); });
-    this.ads = 0; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
-    $('keys').textContent = ['左鍵射擊', '右鍵瞄準', 'R 換彈', ...(S.modes.length > 1 ? ['B 切換單發／全自動'] : []), ...(gun.options.optic ? ['T 切換瞄具'] : []), 'Shift 屏息', 'WASD 移動'].join('　');
+    this.heat = 0; this.swung = true; if (!S.melee) { this.flash.use(S.id); this.casings.define(S.caliber, () => gun.round(false), EJECT[S.id].snd); if (gun.link) this.casings.define('link', gun.link, 'brass.link');
+    this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); }); }
+    this.ads = 0; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = S.melee || !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
+    $('keys').textContent = [...(S.melee ? ['左鍵揮擊'] : ['左鍵射擊', '右鍵瞄準', 'R 換彈']), ...(S.modes.length > 1 ? ['B 切換單發／全自動'] : []), ...(gun.options.optic ? ['T 切換瞄具'] : []), 'Shift 屏息', 'WASD 移動'].join('　');
     this.active = true; this.weapon = weapon; this.ejectT = this.pumpT = 0; this.boltT = 9; this.lastT = 0; this.force.clear(); this.drift.clear(); this.force.kick([.1, .35, .1, 2.2, -.5, -1.6]); this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); this.dress(); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0, fold: 1 }); this.hud(); }
   private stow() { this.tossed?.o.removeFromParent(); this.tossed = null; this.weapon.trigger(false); this.weapon.reload = null; this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, fold: 0, magVisible: true, rounds: 2, charge: 0, turn: 0, feed: 1, optic: this.wasOptic }); }
   exit() { $('scope').toggleAttribute('hidden', true); this.active = false; this.locked = false; this.aim = false; this.stow(); }
@@ -100,7 +102,7 @@ export abstract class Shooter {
       if (e === 'shell') { sound(this.spec.id, 'index'); sfx.mech(this.spec.id, 'seat', 1, .09); this.force.kick([0, .12, -.10, .7, .1, -.3]); }
       if (e === 'reloadStart') this.lastT = 0; } if (evs.length) this.hud(); }
   protected fire() {
-    const S = this.spec;
+    const S = this.spec; if (S.melee) { this.boltT = 0; this.swung = false; sfx.whoosh(STRIKE_AT * .55); this.onFire(); return; }
     const hip = 1 - this.ads, still = this.keys.has('ShiftLeft') ? .8 : 1;
     const spread = S.moa / 60 / 2 * D2R + hip * .018 * (1 + this.kick.heat * .6), a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * spread;
     const dir = (a: number, q: number) => new THREE.Vector3(Math.cos(a) * q, Math.sin(a) * q + this.zero, -1).normalize().applyQuaternion(this.cam.quaternion).multiplyScalar(S.muzzleVelocity * (S.pellets ? .97 + Math.random() * .06 : 1));
@@ -143,12 +145,12 @@ export abstract class Shooter {
   /** 命中硬物：沿反射方向濺出火星，金屬比水泥亮而持久 */
   protected chip(p: THREE.Vector3, v: THREE.Vector3, n: THREE.Vector3, count: number, metal: boolean) { const d = v.clone().normalize().reflect(n).addScaledVector(n, .7).normalize(); this.sparks.burst(p.clone().addScaledVector(n, .02), d, count, metal ? 13 : 8, metal ? .75 : .9, metal ? .5 : .16, .0032, metal ? 1.4 : .5, metal ? 2.2 : 6); }
   protected puff(p: THREE.Vector3, c: number, size: number, v = .6) { this.dust.add(p, new THREE.Color(c).multiplyScalar(this.ambient), size * 1.5, new THREE.Vector3(rnd2(.3), v, rnd2(.3)), .75); }
-  protected hud() { const w = this.weapon; $('rounds').textContent = w.chambered && w.mag === this.spec.magSize ? `${w.mag}+1` : String(w.rounds); $('reserve').textContent = `備彈 ${w.reserve}`; $('state').textContent = w.reload ? '換彈中' : ''; for (const m of ['semi', 'auto']) $(`hud-${m}`).classList.toggle('on', w.mode === m); }
+  protected hud() { const w = this.weapon; if (this.spec.melee) { $('rounds').textContent = ''; $('reserve').textContent = this.spec.name; $('state').textContent = ''; return; } $('rounds').textContent = w.chambered && w.mag === this.spec.magSize ? `${w.mag}+1` : String(w.rounds); $('reserve').textContent = `備彈 ${w.reserve}`; $('state').textContent = w.reload ? '換彈中' : ''; for (const m of ['semi', 'auto']) $(`hud-${m}`).classList.toggle('on', w.mode === m); }
 
   update(dt: number) {
     this.time += dt; const g = this.gun, pose = g.pose, w = this.weapon;
     const k = this.keys, mv = this.move(dt);
-    this.ads = clamp(this.ads + (this.aim && !w.reload && !(this.spec.scope && this.cycling && this.boltT > .10) && this.lower < .3 && this.sprint < .35 ? 1 : -1.15) * dt / clamp(.15 + this.spec.weight * .014, .16, .34), 0, 1); const a = smooth(this.ads, 0, 1);
+    this.ads = clamp(this.ads + (this.aim && !this.spec.melee && !w.reload && !(this.spec.scope && this.cycling && this.boltT > .10) && this.lower < .3 && this.sprint < .35 ? 1 : -1.15) * dt / clamp(.15 + this.spec.weight * .014, .16, .34), 0, 1); const a = smooth(this.ads, 0, 1);
     // 後座：彈簧回復
     this.kick.update(dt); this.force.update(dt); this.jolt.update(dt);
     const hold = k.has('ShiftLeft') ? .15 : 1, br = .0011 * hold;
@@ -171,6 +173,7 @@ export abstract class Shooter {
       if (A.drop !== undefined && this.lastT < A.drop && rt >= A.drop) this.toss(r!.empty);
       for (const h of A.hits) if (this.lastT < h.t && rt >= h.t) { sound(S.id, h.s); const v = impulse(h); this.force.kick(v, 1 / Math.sqrt(heavy)); this.jolt.kick([0, 0, 0, v[3] * .055 - v[1] * .12, v[4] * .05, v[5] * .05]); } this.lastT = rt;
     }
+    if (S.melee && !this.swung && this.boltT >= STRIKE_AT) { this.swung = true; this.smash(); }
     this.special(st, A); apply(g, carry);
     this.fallMag(dt);
     if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), g.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.viewCam.quaternion), T.L, T.R);

@@ -1,7 +1,6 @@
 import { DIFFICULTY, type Difficulty } from '../data/monsters';
 import { EXIT_TIME, MAX_HP, type Player, type Sim } from '../core/sim';
 import { outside } from '../core/zone';
-import { ARSENAL } from '../weapons';
 import { sfx } from '../audio';
 const $ = (id: string) => document.getElementById(id)!, el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const put = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
@@ -9,9 +8,9 @@ export interface HudState { me: Player; sim: Sim; yaw: number; boss: number; inE
 /** 遊戲中的資訊顯示 */
 export class Hud {
   private wounds: { e: HTMLElement; x: number; z: number; t: number }[] = []; private noteT = 0; private bannerT = 0; private beatT = 0; private red = 0; private bile = 0; private drops: { e: HTMLCanvasElement; t: number; life: number; run: number; y: number }[] = [];
-  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', `${duel ? '互相對戰' : DIFFICULTY[d].name}${code ? `　房號 ${code}` : ''}`); if (duel) this.banner('活到最後', '槍散落在路上，每種只有一把；安全區會越縮越小'); else this.banner('前往綠煙撤離', '煙柱下方就是逃生點，待滿 12 秒即可離開'); $('keys').hidden = true; }
+  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', `${duel ? '互相對戰' : DIFFICULTY[d].name}${code ? `　房號 ${code}` : ''}`); if (duel) this.banner('活到最後', '身上只有球棒，槍散落在路上，每種只有一把'); else this.banner('前往綠煙撤離', '煙柱下方就是逃生點，待滿 12 秒即可離開'); $('keys').hidden = true; }
   end() { $('play').hidden = true; $('locker').hidden = $('shelf').hidden = false; $('keys').hidden = false; }
-  slots(ids: string[], cur: number) { $('slots').replaceChildren(...ids.map((id, i) => { const e = el('li', i === cur ? 'on' : ''); e.append(el('kbd', '', String(i + 1)), el('span', '', ARSENAL.find(a => a.spec.id === id)!.spec.name)); return e; })); }
+  slots(list: { key: number; name: string; on: boolean }[]) { $('slots').replaceChildren(...list.map(q => { const e = el('li', q.on ? 'on' : ''); e.append(el('kbd', '', String(q.key)), el('span', '', q.name)); return e; })); }
   feed(text: string, mine: boolean) { const f = $('feed'), e = el('li', mine ? 'mine' : '', text); f.append(e); while (f.children.length > 5) f.firstChild!.remove(); setTimeout(() => e.remove(), 6000); }
   note(t: string) { put('note-line', t); this.noteT = 2.4; }
   banner(a: string, b: string) { put('banner-a', a); put('banner-b', b); this.bannerT = 5; }

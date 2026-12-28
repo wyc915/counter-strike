@@ -3,7 +3,7 @@ import { GUN_KINDS, type GunKind, type WeaponSpec } from '../data/weapons';
 /** 槍架：依種類分組，組內由弱到強。展示間選單與試射場換槍共用同一順序 */
 export class Rack {
   readonly groups: { kind: GunKind; guns: WeaponSpec[] }[]; readonly order: string[]; private last = new Map<number, string>();
-  constructor(specs: WeaponSpec[]) { this.groups = GUN_KINDS.map(kind => ({ kind, guns: specs.filter(s => s.kind === kind).sort((a, b) => gunPower(a) - gunPower(b)) })); this.order = this.groups.flatMap(g => g.guns.map(s => s.id)); }
+  constructor(specs: WeaponSpec[]) { this.groups = GUN_KINDS.map(kind => ({ kind, guns: specs.filter(s => s.kind === kind).sort((a, b) => gunPower(a) - gunPower(b)) })).filter(g => g.guns.length); this.order = this.groups.flatMap(g => g.guns.map(s => s.id)); }
   group(id: string) { return this.groups.findIndex(g => g.guns.some(s => s.id === id)); }
   /** 滾輪：照整排順序往前或往後，頭尾相接 */
   step(id: string, d: number) { const n = this.order.length; return this.order[(this.order.indexOf(id) + d + n) % n]; }

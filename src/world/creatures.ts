@@ -4,7 +4,7 @@ import { knuckles, type Stance } from '../actors/arms';
 import { apply, cycling, type GunState, pose, pumpTime, shellInHand, single } from '../action';
 import type { Reload } from '../core/weapon';
 import { type Gun, newPose, type Pose } from '../weapons/kit';
-import { act, type Sound } from '../viewmodel';
+import { act, twist, type Sound } from '../viewmodel';
 import { sfx } from '../audio';
 import { loadBodies, loadMaps } from '../actors/body';
 import { LOOKS } from '../actors/monsters';
@@ -13,6 +13,7 @@ import { SQUAD_IDS } from '../core/squad';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
 import { type Built, buildLook } from '../actors/skins';
 import { ground } from '../core/city';
+import { SWING } from '../core/melee';
 import type { Monster, Player } from '../core/sim';
 import { MONSTERS, type MonsterId, type Part } from '../data/monsters';
 /** 遠距模型：把鄰近頂點併到同一格的代表點，骨架權重與 UV 沿用原頂點 */
@@ -26,7 +27,7 @@ interface Bone { a: THREE.Object3D; b: THREE.Object3D; r: number; part: Part; ex
 export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number }
 /** 隊友舉槍時槍身的位置與朝向：步槍以槍托抵住右肩，手槍雙手前伸。左手搆不到護木時，整把槍往後收 */
 function aimPlace(r: Rig, st: Stance, pitch: number) {
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch), c = r.at('chest').clone(); if (st.pistol) return { p: new THREE.Vector3(-.03, .07, .44).applyQuaternion(q).add(c).add(new THREE.Vector3(0, .15, 0)), q };
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch), c = r.at('chest').clone(); if (st.melee) return { p: new THREE.Vector3(-.12, .02, .34).applyQuaternion(q).add(c), q }; if (st.pistol) return { p: new THREE.Vector3(-.03, .07, .44).applyQuaternion(q).add(c).add(new THREE.Vector3(0, .15, 0)), q };
   const p = new THREE.Vector3(.095, .075, .070).applyQuaternion(r.quat(r.id('chest'))).add(r.at('armR')).add(new THREE.Vector3(0, 0, -st.butt).applyQuaternion(q)), sh = r.at('armL').clone(), back = new THREE.Vector3(0, 0, -.01).applyQuaternion(q), l = st.support.clone().applyQuaternion(q).add(p);
   for (let i = 0; i < 14 && l.distanceTo(sh) > .505; i++) { l.add(back); p.add(back); } const gap = sh.sub(l), far = gap.length() - .505; if (far > 0) p.addScaledVector(gap.normalize(), far); /* 大仰角的重槍：整把往左肩靠 */ return { p, q };
 }
@@ -43,7 +44,7 @@ class MateGun {
     const st = this.st, L = p.load; st.boltT += dt; if (st.r) st.r.t = Math.min(st.r.t + dt, st.r.dur);
     if (L && L !== this.src) { this.src = L; st.mag = L.mag; st.rounds = L.mag + L.ch; const q = L.r;
       if (!q) st.r = null; else { const [t, dur, f, n, loaded] = q, o = st.r; st.r = { t: o && o.dur === dur && Math.abs(o.t - t) < .3 ? o.t + (t - o.t) * .15 : t, dur, empty: !!(f & 1), clip: !!(f & 2), n, loaded }; st.reserve = n - loaded; } } // 時間在本地推進，封包只做微調，動作才不會一格一格跳
-    if (!alive) st.r = null; const S = st.S, r = st.r, tail = S.boltAction ?? (S.pump ? .62 : .12), now = !!r || st.boltT < tail; this.on = now || this.busy; this.busy = now; this.rate = this.on ? THREE.MathUtils.damp(this.rate, 600, 12, dt) : 16; // 開始時由平滑漸漸變成緊跟，手才不會慢半拍而脫離彈匣；中斷時平滑收回
+    if (!alive) st.r = null; const S = st.S, r = st.r, tail = S.boltAction ?? (S.pump ? .62 : .12), now = !!S.melee || !!r || st.boltT < tail; this.on = now || this.busy; this.busy = now; this.rate = this.on ? THREE.MathUtils.damp(this.rate, 600, 12, dt) : 16; // 開始時由平滑漸漸變成緊跟，手才不會慢半拍而脫離彈匣；中斷時平滑收回
     this.low = r ? THREE.MathUtils.smoothstep(r.t, 0, .28) * (1 - THREE.MathUtils.smoothstep(r.t, r.dur - .3, r.dur)) : 0;
     // 聲音：與第一人稱同一時刻
     const w = this.was, fresh = r && (!w.r || r.t < w.t - .2), t0 = fresh ? r.t < .4 ? 0 : r.t : w.t;
@@ -59,7 +60,7 @@ class MateGun {
     Object.assign(g.pose, this.base, { mode: g.spec.openBolt ? 2 : 1 }); const T = pose(st, g.pose), far = g.pose.mag; if (!g.spec.shellReload) { if (far > .3) g.pose.mag = .5 - .2 * Math.exp(-(far - .3) / .2); T.carry *= .35; } apply(g, T.carry); // 第一人稱的彈匣會移到畫面外，隊友的手臂搆不到那麼遠
     // 槍身位移由鏡頭座標換成角色座標；肩射時槍在臉旁，換彈時整把放低才不會擋住臉
     const m = T.gun, e = new THREE.Quaternion().setFromEuler(new THREE.Euler(m[3], m[4], m[5])), low = this.low; e.set(-e.x, e.y, -e.z, e.w);
-    const q = new THREE.Quaternion(), p = new THREE.Vector3(), aim = aimPlace(R, stance, pitch * (1 - low * .6)); q.copy(aim.q); p.copy(aim.p).add(new THREE.Vector3(-m[0] + LOW[0] * low, m[1] * .5 + LOW[1] * low, -m[2] * .4 + LOW[2] * low).applyQuaternion(q)); q.multiply(e);
+    const q = new THREE.Quaternion(), p = new THREE.Vector3(), aim = aimPlace(R, stance, pitch * (1 - low * .6)); q.copy(aim.q); p.copy(aim.p).add((g.spec.melee ? new THREE.Vector3(-m[0], m[1], -m[2]) : new THREE.Vector3(-m[0] + LOW[0] * low, m[1] * .5 + LOW[1] * low, -m[2] * .4 + LOW[2] * low)).applyQuaternion(q)); q.multiply(e);
     const hq = R.quat(R.id('hips')), hp = R.at('hips'), at = (x: number) => new THREE.Vector3(x, .085, .125).applyQuaternion(hq).add(hp), shell = r && st.S.pump && g.pose.magVisible ? shellInHand(st.S, r) : 0;
     const rel = stance.act(R, p, q, g, T.L, T.R, { L: at(.125), R: at(-.135) }, shell); this.rel.p.copy(rel.p); this.rel.q.copy(rel.q);
     for (const [a, b] of this.pairs) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.visible = a.visible; }
@@ -112,7 +113,7 @@ export class Creatures {
     for (const [id, v] of this.views) if (!seen.has(id)) { if (v.pool) v.pool.visible = false; this.drop(v); this.views.delete(id); }
   }
   /** 隊友開槍的槍口火光 */
-  flash(id: string) { const v = this.mates.get(id); if (!v?.gun) return; if (v.act) { v.act.st.boltT = 0; v.act.busy = true; } let f = v.gun.getObjectByName('flash') as THREE.Mesh | undefined; if (!f) { f = flame(); f.name = 'flash'; { const q = (f.material as THREE.ShaderMaterial).uniforms; q.a.value = 5; q.dim.value.set(.30, .30); } const b = new THREE.Box3().setFromObject(v.gun.children[0]), inv = v.gun.matrixWorld.clone().invert(), c = [b.min, b.max].map(p => p.clone().applyMatrix4(inv)); f.position.z = Math.max(c[0].z, c[1].z) + .05; v.gun.add(f); } (f.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 7; f.visible = true; clearTimeout(f.userData.t); f.userData.t = setTimeout(() => { f.visible = false; }, 45); }
+  flash(id: string) { const v = this.mates.get(id); if (!v?.gun) return; if (v.act?.gun.spec.melee) { v.act.st.boltT = 0; return; } if (v.act) { v.act.st.boltT = 0; v.act.busy = true; } let f = v.gun.getObjectByName('flash') as THREE.Mesh | undefined; if (!f) { f = flame(); f.name = 'flash'; { const q = (f.material as THREE.ShaderMaterial).uniforms; q.a.value = 5; q.dim.value.set(.30, .30); } const b = new THREE.Box3().setFromObject(v.gun.children[0]), inv = v.gun.matrixWorld.clone().invert(), c = [b.min, b.max].map(p => p.clone().applyMatrix4(inv)); f.position.z = Math.max(c[0].z, c[1].z) + .05; v.gun.add(f); } (f.material as THREE.ShaderMaterial).uniforms.s.value = Math.random() * 7; f.visible = true; clearTimeout(f.userData.t); f.userData.t = setTimeout(() => { f.visible = false; }, 45); }
   private litter: { o: THREE.Object3D; v: THREE.Vector3; w: number; t: number; floor: number }[] = [];
   /** 隊友的空彈匣脫手落地 */
   private toss(a: MateGun) {
@@ -126,7 +127,7 @@ export class Creatures {
       const m = v.m, ox = v.x, oz = v.z; v.x = damp(v.x, p.x, 14, dt); v.z = damp(v.z, p.z, 14, dt); const back = (v.x - ox) * Math.sin(p.yaw + Math.PI) + (v.z - oz) * Math.cos(p.yaw + Math.PI) < -.0005 ? -1 : 1; m.gait = p.moving > 4.2 ? 'run' : 'walk'; m.speed = damp(m.speed, p.moving, 8, dt); m.time += dt; const tread = m.phase; m.phase += back * m.speed * dt / (STRIDE[m.gait] * 1.5 * 1.75); if (Math.floor(tread * 2) !== Math.floor(m.phase * 2) && m.speed > .6 && p.moving > .4 && !p.down && !p.gone && !this.silent) this.onStep(v.x, v.z, 'boots', p.crouch ? .4 : m.gait === 'run' ? 1.6 : 1); if (m.phase < 0) m.phase += 100; m.dead = p.down || p.gone ? Math.max(m.dead, 0) + dt : -1; m.hitDir = 0;
       v.group.position.set(v.x, p.y + this.floor(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; v.pitch = damp(v.pitch, -p.pitch, 18, dt); v.crouch = damp(v.crouch, +p.crouch, 10, dt);
       const act = v.act; if (act) act.step(dt, p, m.dead < 0, s => this.silent || sfx.at(v!.x, v!.z, 5, () => this.sound(p.gun, s))); const k = 1 - Math.exp(-(act?.rate ?? 16) * dt); // 換彈時身體與手臂同步跟上，否則快速抬頭低頭時左手會偏離槍身
-      animate(v.rig, m, act?.on ? k : 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, blade: st.pistol ? .08 : .5, cheek: st.pistol ? 0 : .16 * (1 - (act?.low ?? 0)), nod: act?.low, arm: k, pose: r => { if (act?.on) act.run(r, st, v!.pitch); else aimAt(r, st, v!.pitch); } } : undefined);
+      animate(v.rig, m, act?.on ? k : 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, blade: st.melee ? twist((act?.st.boltT ?? 9) / SWING) : st.pistol ? .08 : .5, cheek: st.pistol || st.melee ? 0 : .16 * (1 - (act?.low ?? 0)), nod: act?.low, arm: k, pose: r => { if (act?.on) act.run(r, st, v!.pitch); else aimAt(r, st, v!.pitch); } } : undefined);
       if (act && v.gun && m.dead < 0) { if (act.on) { v.gun.position.lerp(act.rel.p, k); v.gun.quaternion.slerp(act.rel.q, k); } else { v.gun.position.lerp(st!.mount.p, k); v.gun.quaternion.slerp(st!.mount.q, k); } v.group.updateMatrixWorld(true); if (act.dropped) this.toss(act); }
       if (v.gun) v.gun.visible = m.dead < 0; }
     for (const [id, v] of this.mates) if (!seen.has(id)) { v.group.removeFromParent(); this.mates.delete(id); }
