@@ -5,6 +5,7 @@ import type { Armory } from './armory';
 import { sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
 import { Rack } from './core/rack';
+import { SQUAD_IDS, SQUAD_NAMES } from './core/squad';
 import { MONSTERS, type MonsterId } from './data/monsters';
 import { type FireMode, type WeaponSpec } from './data/weapons';
 import { Range } from './range';
@@ -111,9 +112,13 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
     $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
   }
-  $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready, (range.shuffle(), creatures().load(range.wearing))]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
+  $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
     $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
+  // 暫停時的角色選單：點一位就換上並繼續射擊
+  const faces = import.meta.glob('./assets/squad/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+  const people = SQUAD_IDS.map(id => { const b = el('button', '') as HTMLButtonElement, i = new Image(88, 88); b.type = 'button'; i.src = faces[`./assets/squad/${id}.webp`]; i.alt = ''; b.append(i, el('span', SQUAD_NAMES[id])); b.onclick = () => { range.wear(id); lock(); }; return { id, b }; });
+  $('people').replaceChildren(...people.map(q => q.b)); range.worn = () => people.forEach(({ id, b }) => b.setAttribute('aria-pressed', String(id === range.wearing)));
   // 暫停時的選槍畫面：點任一把就換上並繼續射擊
   $('racks').replaceChildren(...rack.groups.map(({ kind, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', kind); c.append(el('b', kind), ...list.map(S => { const b = el('button', S.name) as HTMLButtonElement; b.type = 'button'; b.dataset.gun = S.id; b.onclick = () => { range.pick(S.id); lock(); }; return b; })); return c; }));
 

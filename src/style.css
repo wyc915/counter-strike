@@ -71,7 +71,7 @@ kbd{font:600 14px/1 "Saira Semi Condensed",sans-serif;border:1.5px solid #fff;bo
 #keys{position:absolute;left:32px;right:32px;bottom:20px;margin:0;font-size:14px}
 #shelf{position:absolute;right:32px;bottom:196px;display:grid;gap:5px;justify-items:end;font-size:15px}#shelf li{display:flex;gap:12px;align-items:center;opacity:.68}#shelf .on{opacity:1}#shelf .cur{font-weight:700;font-size:18px;color:#ffd9a0}
 #range:has(#pause:not([hidden]) #locker:not([hidden])) :is(#shelf,#keys,#log){visibility:hidden}#locker p{margin:0}
-#locker{display:grid;justify-items:center;gap:22px;margin-top:20px}#racks{display:flex;gap:10px}#racks>div{display:grid;gap:3px;align-content:start}#racks b{font-size:14px;padding-left:4px}#racks button{min-height:38px;padding:0 14px;font-size:15px;white-space:nowrap}
+#locker{display:grid;justify-items:center;gap:22px;margin-top:20px}#people{display:flex;gap:8px}#people button{display:grid;justify-items:center;gap:5px;padding:7px 7px 6px;min-height:0;font-size:14px;white-space:nowrap}#people img{display:block;width:88px;height:88px}#people [aria-pressed=true]{outline:3px solid #e9b44c;outline-offset:1px}#racks{display:flex;gap:10px}#racks>div{display:grid;gap:3px;align-content:start}#racks b{font-size:14px;padding-left:4px}#racks button{min-height:38px;padding:0 14px;font-size:15px;white-space:nowrap}
 #pause{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;background:radial-gradient(60% 60%,rgb(12 9 6/.45),rgb(12 9 6/.86))}
 #pause .go{font-size:20px;min-height:66px;padding:0 44px}
 h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
@@ -131,3 +131,4 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 @media(max-height:760px) and (min-width:821px){#board{padding-block:22px}.sheet{padding-block:26px 22px}#setup,#lobby{gap:9px}#setup>.go,#lobby>.go{min-height:58px}.sheet h2{font-size:22px;margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 @media(min-width:1600px) and (min-height:900px){#home{grid-template-columns:minmax(0,1fr) 580px}#board>*,#home header>:not(h1),#end>*,#pause>*{zoom:1.25}#home h1{max-width:1080px}}
+@media(max-height:700px){#locker{gap:12px;margin-top:6px}#people img{width:60px;height:60px}#racks button{min-height:34px}}
