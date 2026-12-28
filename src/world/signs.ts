@@ -17,9 +17,9 @@ export const signUv = (i: number): [number, number][] => { const x = i % 4 / 4, 
 /** 窗後的房間：以視差假造室內深度，少數房間還亮著 */
 export function paneMaterial(time: { value: number }) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 1.6 });
-  m.onBeforeCompile = s => { s.uniforms.tt = time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; attribute vec2 at2; varying vec4 vR; varying vec2 vA; varying vec3 vP,vN2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=room; vA=at2; vP=(modelMatrix*vec4(position,1.)).xyz; vN2=normal;');
+  m.onBeforeCompile = s => { s.uniforms.tt = time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; attribute vec2 at2; flat varying vec4 vR; varying vec2 vA; varying vec3 vP,vN2;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=room; vA=at2; vP=(modelMatrix*vec4(position,1.)).xyz; vN2=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vR; varying vec2 vA; varying vec3 vP,vN2; uniform float tt; float gl0=0.; vec3 em=vec3(0.); float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+vR.x*91.7)*43758.5);}
+      flat varying vec4 vR; varying vec2 vA; varying vec3 vP,vN2; uniform float tt; float gl0=0.; vec3 em=vec3(0.); float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+vR.x*91.7)*43758.5);}
       vec2 vr(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=g+vec2(hh(i+g),hh(i+g+7.))-f;float d=length(o);if(d<a){b=a;a=d;}else b=min(b,d);}return vec2(a,b);}`)
       .replace('#include <map_fragment>', `vec3 V=normalize(vP-cameraPosition),N0=normalize(vN2),T0=normalize(cross(vec3(0.,1.,0.),N0)); vec3 rd=vec3(dot(V,T0),V.y,-dot(V,N0)); bool shop=vR.z>.5&&vR.z<1.5; float W=vR.w*.5+(shop?1.4:.8),Y0=shop?-.35:-.85,Y1=shop?2.75:2.2,Z=shop?7.:3.6;
         vec3 ro=vec3(vA,0.); float tx=((rd.x>0.?W:-W)-ro.x)/(abs(rd.x)<1e-4?(rd.x>0.?1e-4:-1e-4):rd.x),ty=((rd.y>0.?Y1:Y0)-ro.y)/(abs(rd.y)<1e-4?(rd.y>0.?1e-4:-1e-4):rd.y),tz=Z/max(rd.z,1e-4),t=min(tx,min(ty,tz)); vec3 h=ro+rd*t; float k1=hh(vec2(1.,2.)),k2=hh(vec2(3.,5.)),k3=hh(vec2(7.,1.));

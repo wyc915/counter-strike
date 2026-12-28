@@ -9,9 +9,9 @@ export class Decals {
   constructor(n = 160, order = 0) {
     const hm = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 1, transparent: true, polygonOffset: true, polygonOffsetFactor: -3, depthWrite: false });
     // 破口：中央黑洞、周圍不規則崩落的淺坑，再往外是細裂紋與粉塵；每個彈孔形狀都不同
-    hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vq; varying float vk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvq=position.xy*2.; vk=fract(sin(dot(instanceMatrix[3].xyz,vec3(127.1,311.7,74.7)))*43758.5)*50.;');
+    hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vq; flat varying float vk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvq=position.xy*2.; vk=fract(sin(dot(instanceMatrix[3].xyz,vec3(127.1,311.7,74.7)))*43758.5)*50.;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec2 vq; varying float vk; float hq(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float nq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hq(i),hq(i+vec2(1,0)),f.x),mix(hq(i+vec2(0,1)),hq(i+vec2(1,1)),f.x),f.y);}`).replace('#include <color_fragment>', `#include <color_fragment>
+varying vec2 vq; flat varying float vk; float hq(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float nq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hq(i),hq(i+vec2(1,0)),f.x),mix(hq(i+vec2(0,1)),hq(i+vec2(1,1)),f.x),f.y);}`).replace('#include <color_fragment>', `#include <color_fragment>
 float r=length(vq); if(r>1.)discard; vec2 dq=vq/max(r,.001); float n1=nq(dq*1.7+vk),n2=nq(vq*7.+vk),n3=nq(vq*18.+vk*2.);
 float e=.36+.34*n1+.16*(n2-.5),core=.17+.05*n2; float pit=1.-smoothstep(e-.07,e+.03,r),hole=1.-smoothstep(core,core+.07,r); float rim=smoothstep(e-.20,e-.04,r)*pit;
 vec3 cq=diffuseColor.rgb*(.30+.28*n3+.55*rim*(.6+.8*n2)); float dust=(1.-smoothstep(e,1.,r))*.34*n2; float ck=step(.80,nq(dq*6.+vk*3.))*(1.-smoothstep(e,e+.30,r));
