@@ -11,6 +11,8 @@ export const HALL = { x: 4, h: 3.5, back: 5, end: -208 };
 export const RANGES = [5, 10, 15, 25, 50, 75, 100, 150, 200] as const;
 /** 靶道吊軌的 x；射手站在右邊，斜看過去每面靶都不會被前一面擋住 */
 export const LANE = -.7, STAND = 1.3;
+/** 射手身後的大鏡子（m）：中心 x、底邊高度、寬、高、鏡面所在的 z */
+export const MIRROR = { x: STAND, y: .12, w: 2.6, h: 2.2, z: HALL.back - .07 };
 type P = [number, number, number]; 
 /** 彈著面的材質：決定破口大小、顏色與是否噴火星 */
 export type Hard = 'stone' | 'wood' | 'metal' | 'soft';
@@ -55,6 +57,8 @@ export class Hall {
     // ── 射擊台：水泥墩、木檯面、隔板 ──
     for (const x of [-3.6, -1.7, 0, 2.6, 3.7]) box('conc', x, .42, -.95, .24, .84, .5, .85); box('wood', -2.62, .87, -.95, 2.7, .06, .62, 1, 0, 1.4); box('wood', 2.42, .87, -.95, 3.1, .06, .62, 1, 0, 1.4); box('wood', -.2, .87, -.95, 2.1, .06, .62, .8, 0, 1.4);
     for (const x of [-1.7, 3.3]) { box('metal', x, 1.55, -.95, .05, 1.35, .05); box('metal', x, 1.55, -.42, .05, 1.35, .05); box('wood', x, 1.55, -.68, .035, 1.2, .55, .8, 0, 1.4); }
+    // ── 射手身後的鏡子：背板與鐵框 ──
+    { const { x, y, w, h, z } = MIRROR, f = .06; this.solid(x, y + h / 2, z + .03, w, h, .06, 'stone'); box('metal', x, y + h + .34, z - .10, 1.3, .06, .12, 1.3); for (const s of [-1, 1]) M('metal').tube([[x + s * .5, y + h + .36, z - .08], [x + s * .5, y + h + .36, HALL.back]], .012, 5, 1, [.4, .4, .38]); for (const s of [-1, 1]) { box('metal', x + s * (w + f) / 2, y + h / 2, z + .015, f, h + f * 2, .09, .8); box('metal', x, y + h / 2 + s * (h + f) / 2, z + .015, w, f, .09, .8); } }
     // ── 終端：斜鋼板收彈器與沙堤 ──
     { const q = M('metal'), l = lit([0, 1.5, E + 4], [0, 0, 1]); for (let i = 0; i < 5; i++) q.quad([-X, .2 + i * .66, E + 2.4 - i * .1], [X, .2 + i * .66, E + 2.4 - i * .1], [X, .9 + i * .66, E + 1.5 - i * .1], [-X, .9 + i * .66, E + 1.5 - i * .1], 2, l); M('berm').quad([-X, 0, E + 6], [X, 0, E + 6], [X, 1.2, E + 2.4], [-X, 1.2, E + 2.4], 1.6, l); }
     // ── 地面：距離標線 ──
@@ -69,6 +73,7 @@ export class Hall {
     // ── 燈具 ──
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .95, .80).multiplyScalar(5), fog: false }), bad = this.bad = glow.clone(), dead = new THREE.MeshStandardMaterial({ color: 0x4a4b45, roughness: .5 }), g = [new Mesher(), new Mesher(), new Mesher()];
     for (const q of this.tubes) { box('metal', q.x, H - .30, q.z, .24, .06, 1.3, 1.3, q.on ? 0 : .05); for (const s of [-1, 1]) { g[q.on ? q.bad ? 1 : 0 : 2].box(q.x + s * .055, H - .345, q.z, .032, .032, 1.2); M('metal').tube([[q.x, H, q.z + s * .5], [q.x, H - .28, q.z + s * .5]], .008, 4, 1, [.3, .3, .3]); } }
+    g[0].box(MIRROR.x, MIRROR.y + MIRROR.h + .30, MIRROR.z - .10, 1.2, .03, .04); const lamp = new THREE.SpotLight(0xfff0d4, 26, 6, 1.0, .7, 1.3); lamp.position.set(MIRROR.x, MIRROR.y + MIRROR.h + .26, MIRROR.z - .12); lamp.target.position.set(MIRROR.x, 1, 2.4); this.root.add(lamp, lamp.target); // 照亮鏡前的人
     g.forEach((q, i) => { if (q.i.length) this.root.add(new THREE.Mesh(q.geo(), [glow, bad, dead][i])); });
     // ── 送進場景 ──
     const dm = new THREE.TextureLoader().load(sceneUrl('decals')); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;

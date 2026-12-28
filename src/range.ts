@@ -1,20 +1,37 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Armory } from './armory';
 import { sfx } from './audio';
 import type { Rack } from './core/rack';
+import type { Player } from './core/sim';
 import { Weapon } from './core/weapon';
 import type { FireMode } from './data/weapons';
 import { type Bullet, clamp, Shooter } from './shooter';
 import type { Gun } from './weapons/kit';
 import { Decals } from './world/effects';
-import { type Hard, Hall, HALL, LANE, RANGES, STAND } from './world/indoor';
+import type { Creatures } from './world/creatures';
+import { type Hard, Hall, HALL, LANE, MIRROR, RANGES, STAND } from './world/indoor';
 
 const $ = (id: string) => document.getElementById(id)!, EYE = 1.62;
+/** 鏡子前可以再走近的範圍（x），兩側是沙發與紙箱 */
+const NOOK = [-.6, 2.5] as const;
 /** 靶面高度、上緣離地、靶心離上緣（m） */
 const PLATE = .76, TOP = 1.98, BULL = .47;
 /** 各材質的彈痕：破口直徑（m）、邊緣顏色、揚塵與碎屑 */
 const MARK: Record<Hard, { size: number; rim: [number, number, number]; dust: number; chips: number }> = {
   stone: { size: .15, rim: [1.9, 1.75, 1.5], dust: 0xa8a08c, chips: 8 }, wood: { size: .10, rim: [2.0, 1.35, .75], dust: 0x8a6a44, chips: 5 }, metal: { size: .075, rim: [2.0, 2.0, 2.05], dust: 0x77756e, chips: 14 }, soft: { size: .075, rim: [1.1, 1.05, .98], dust: 0x6e675a, chips: 2 },
+};
+/** 舊鏡面：略暗偏綠，邊緣水銀剝落、帶些灰塵 */
+const GLASS = {
+  name: 'mirror', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
+  vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 vP; void main() { vUv = textureMatrix * vec4(position, 1.); vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec4 vUv; varying vec2 vP;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+    void main() { vec2 e = vec2(${(MIRROR.w / 2).toFixed(3)}, ${(MIRROR.h / 2).toFixed(3)}) - abs(vP); float d = min(e.x, e.y), a = n(vP * 9.) * .6 + n(vP * 31.) * .4, rot = smoothstep(.05, -.02, d - a * .11 + .012), dust = n(vP * 3.) * n(vP * 60.) * .018;
+      vec3 c = texture2DProj(tDiffuse, vUv).rgb * vec3(.90, .95, .91) + dust; gl_FragColor = vec4(mix(c, vec3(.020, .017, .012), rot * .9), 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
 };
 interface Target { g: THREE.Group; plate: THREE.Mesh; d: number; w: number; h: number; swing: number; vel: number; cy: number }
 
@@ -23,12 +40,29 @@ export class Range extends Shooter {
   private targets: Target[] = []; readonly hall: Hall; private holes = new Decals(500, 2);
   /** 每把槍各自保留彈匣與射擊模式 */
   private mags = new Map<string, Weapon>(); private swapT = 0; private next = ''; private wheelT = -1e9;
-  constructor(r: THREE.WebGLRenderer, private guns: Armory, private rack: Rack) {
-    super(r); this.hall = new Hall(r, this.world, this.viewScene); this.world.add(this.holes.root); this.ambient = .55; this.exposure = 1.35; this.casingFloor = .008;
+  constructor(private renderer: THREE.WebGLRenderer, private guns: Armory, private rack: Rack) {
+    super(renderer); this.hall = new Hall(renderer, this.world, this.viewScene); this.world.add(this.holes.root); this.ambient = .55; this.exposure = 1.35; this.casingFloor = .008;
     this.viewSun.position.set(.6, 5, 1.2); this.viewSun.color.set(0xffefd0); this.viewSun.intensity = 3.2; this.viewSky.color.set(0xe4dfce); this.viewSky.groundColor.set(0x6a6454); this.viewSky.intensity = 1.5; this.hang();
     addEventListener('wheel', e => { if (!this.active || !this.locked || !e.deltaY || e.timeStamp - this.wheelT < 130) return; this.wheelT = e.timeStamp; this.pick(rack.step(this.next || this.id, Math.sign(e.deltaY))); }, { passive: true });
-    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
+    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'KeyV' && !e.repeat) this.viewScene.visible = !this.viewScene.visible; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-6])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
   }
+  // ── 身後的鏡子：鏡中的自己就是其他玩家看到的樣子 ──
+  private mirror = new Reflector(new THREE.PlaneGeometry(MIRROR.w, MIRROR.h), { textureWidth: 1536, textureHeight: 864, multisample: 4, shader: GLASS }); private twin: Creatures | null = null; private shown = false; private tick = 0;
+  private self: Player = { id: 'me', name: '', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false };
+  /** 進場時呼叫；士兵外觀須已載入 */
+  reflect(c: Creatures) {
+    const m = this.mirror; if (!this.twin) {
+      const t = this.twin = c.twin(), draw = m.onBeforeRender; t.root.visible = false; this.world.add(t.root, m); m.position.set(MIRROR.x, MIRROR.y + MIRROR.h / 2, MIRROR.z); m.rotation.y = Math.PI;
+      m.onBeforeRender = (...a) => { t.root.visible = true; draw.apply(m, a); t.root.visible = false; }; // 自己只出現在鏡中，不會擋住第一人稱畫面
+    }
+    this.twin.clear(); this.shown = true; this.tick = 1; this.pose(.016); const r = this.renderer, old = r.getRenderTarget(); r.setRenderTarget(m.getRenderTarget()); r.compile(this.world, this.cam); r.setRenderTarget(old); // 先編譯好，轉身時才不會卡
+  }
+  /** 槍枝狀態照連線的頻率更新，動作才與隊友畫面一致 */
+  private pose(dt: number) {
+    if (!this.shown || !this.twin) return; const q = this.self, p = this.cam.position; Object.assign(q, { x: p.x, z: p.z, yaw: this.yaw, pitch: this.pitch, gun: this.id }); if ((this.tick += dt) >= 1 / 15) { this.tick %= 1 / 15; q.load = this.weapon.load; } this.twin.team(dt, [q]);
+  }
+  protected onFire() { this.twin?.flash('me'); }
+  update(dt: number) { super.update(dt); this.pose(dt); }
   get id() { return this.spec.id; }
   protected get armed() { return this.swapT <= 0; }
   /** 換槍：先放下手上的槍，放到底時換成新的再舉起 */
@@ -43,16 +77,16 @@ export class Range extends Shooter {
     $('shelf').replaceChildren(...this.rack.groups.map((g, i) => { const li = el('li', i === at ? 'on' : ''); li.append(...(i === at ? g.guns.map(s => el('span', s.id === id ? 'cur' : '', s.name)) : [el('span', '', g.kind)]), el('kbd', '', String(i + 1))); return li; }));
     for (const b of document.querySelectorAll<HTMLElement>('#locker [data-gun]')) b.setAttribute('aria-pressed', String(b.dataset.gun === id));
   }
-  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　${$('keys').textContent}`; }
+  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–6 換槍　Tab 選槍與離開　V 隱藏手上的槍（照身後的鏡子用）　${$('keys').textContent}`; }
   protected hud() { this.weapon.reserve = 999; super.hud(); $('reserve').textContent = '備彈不限'; }
   enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(STAND, EYE, 0); this.holes.clear(); sfx.room(true); this.equip(gun, w); }
-  exit() { super.exit(); sfx.room(false); }
+  exit() { this.shown = false; this.viewScene.visible = true; super.exit(); sfx.room(false); }
   protected move(dt: number) {
     this.hall.update(dt);
     if (this.swapT > 0) { this.swapT -= dt; if (this.next && this.swapT <= .25) { const n = this.next; this.next = ''; this.take(n); } }
     this.lower = THREE.MathUtils.damp(this.lower, this.swapT > 0 ? 1.8 : 0, 12, dt);
-    const k = this.keys, sp = 2.2 * dt, f = +k.has('KeyW') - +k.has('KeyS'), s = +k.has('KeyD') - +k.has('KeyA'), mv = this.locked && (f || s) ? 1 : 0, p = this.cam.position;
-    if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); p.x = clamp(p.x + (s * c - f * n) * sp, -3.3, 3.3); p.z = clamp(p.z + (-s * n - f * c) * sp, -.35, 3.4); }
+    const k = this.keys, sp = 2.2 * dt, f = +k.has('KeyW') - +k.has('KeyS'), s = +k.has('KeyD') - +k.has('KeyA'), mv = this.locked && (f || s) ? 1 : 0, p = this.cam.position; this.self.moving = mv * 2.2;
+    if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); const deep = p.z > 3.4, x = p.x + (s * c - f * n) * sp; p.x = deep ? clamp(x, NOOK[0], NOOK[1]) : clamp(x, -3.3, 3.3); p.z = clamp(p.z + (-s * n - f * c) * sp, -.35, p.x >= NOOK[0] && p.x <= NOOK[1] ? 4.2 : 3.4); }
     p.y = EYE + Math.sin(this.time * 9) * .012 * mv; for (const t of this.targets) { t.vel += (-t.swing * 40 - t.vel * 1.6) * dt; t.swing += t.vel * dt; t.plate.rotation.x = t.swing; } return mv;
   }
   /** 吊掛鋼靶：掛在天花板的靶軌上，全部位於同一條直線 */

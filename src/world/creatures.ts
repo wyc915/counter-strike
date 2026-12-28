@@ -74,6 +74,9 @@ export class Creatures {
   static readonly names = [...Object.keys(LOOKS), 'soldier'];
   /** 下載貼圖並建好外觀 */
   async load(name: string) { await Promise.all([loadBodies(), loadMaps(name, this.low)]); if (!this.built.has(name)) { const B = buildLook(this.r, name === 'soldier' ? SOLDIER : LOOKS[name], 1024, name); if (name === 'soldier') knuckles(B.A); this.built.set(name, B); } }
+  private silent = false; private floor = ground;
+  /** 鏡中的自己：沿用同一份外觀與動作，站在平地上、不出聲 */
+  twin() { const c = new Creatures(this.r, this.low, this.guns, this.stance, this.real); c.built = this.built; c.lods = this.lods; c.silent = true; c.floor = () => 0; return c; }
   /** 先在背景下載，進場時就不必等 */
   prefetch() { for (const n of Creatures.names) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
@@ -118,13 +121,13 @@ export class Creatures {
     const seen = new Set<string>(); for (const p of list) { seen.add(p.id); let v = this.mates.get(p.id); if (!v) { const base = this.make('soldier', 'walker'), c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d')!; x.font = '600 36px "Noto Sans TC",sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.7)'; x.strokeText(p.name, 128, 44); x.fillStyle = '#e8efd8'; x.fillText(p.name, 128, 44); const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); tag.scale.set(.9, .225, 1); tag.position.y = 2.1; base.group.add(tag); base.m = newMotion('walk', .5); v = Object.assign(base, { id: p.id, tag, pitch: -p.pitch, crouch: +p.crouch }); v.x = p.x; v.z = p.z; this.mates.set(p.id, v); this.root.add(v.group); }
       const st = this.stance(p.gun); if (v.group.userData.gun !== p.gun) { v.gun?.removeFromParent(); v.gun = undefined; const g = this.guns(p.gun)?.clone(); if (g && st) { g.position.set(0, 0, 0); g.rotation.set(0, -Math.PI / 2, 0); g.scale.setScalar(1); const w = new THREE.Group(); w.add(g); w.position.copy(st.mount.p); w.quaternion.copy(st.mount.q); v.rig.sk.getBoneByName('handR')!.add(w); v.gun = w; v.group.userData.gun = p.gun; const real = this.real(p.gun); v.act = real && new MateGun(real, g); } } // 槍固定在右手上，走動或轉身時手不會離開握把
       const m = v.m, ox = v.x, oz = v.z; v.x = damp(v.x, p.x, 14, dt); v.z = damp(v.z, p.z, 14, dt); const back = (v.x - ox) * Math.sin(p.yaw + Math.PI) + (v.z - oz) * Math.cos(p.yaw + Math.PI) < -.0005 ? -1 : 1; m.gait = p.moving > 4.2 ? 'run' : 'walk'; m.speed = damp(m.speed, p.moving, 8, dt); m.time += dt; m.phase += back * m.speed * dt / (STRIDE[m.gait] * 1.5 * 1.75); if (m.phase < 0) m.phase += 100; m.dead = p.down || p.gone ? Math.max(m.dead, 0) + dt : -1; m.hitDir = 0;
-      v.group.position.set(v.x, p.y + ground(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; v.pitch = damp(v.pitch, -p.pitch, 18, dt); v.crouch = damp(v.crouch, +p.crouch, 10, dt);
-      const act = v.act; if (act) act.step(dt, p, m.dead < 0, s => sfx.at(v!.x, v!.z, 5, () => this.sound(p.gun, s))); const k = 1 - Math.exp(-(act?.rate ?? 16) * dt);
+      v.group.position.set(v.x, p.y + this.floor(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; v.pitch = damp(v.pitch, -p.pitch, 18, dt); v.crouch = damp(v.crouch, +p.crouch, 10, dt);
+      const act = v.act; if (act) act.step(dt, p, m.dead < 0, s => this.silent || sfx.at(v!.x, v!.z, 5, () => this.sound(p.gun, s))); const k = 1 - Math.exp(-(act?.rate ?? 16) * dt);
       animate(v.rig, m, 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, blade: st.pistol ? .08 : .5, cheek: st.pistol ? 0 : .16 * (1 - (act?.low ?? 0)), nod: act?.low, arm: k, pose: r => { if (act?.on) act.run(r, st, v!.pitch); else aimAt(r, st, v!.pitch); } } : undefined);
       if (act && v.gun && m.dead < 0) { if (act.on) { v.gun.position.lerp(act.rel.p, k); v.gun.quaternion.slerp(act.rel.q, k); } else { v.gun.position.lerp(st!.mount.p, k); v.gun.quaternion.slerp(st!.mount.q, k); } v.group.updateMatrixWorld(true); if (act.dropped) this.toss(act); }
       if (v.gun) v.gun.visible = m.dead < 0; }
     for (const [id, v] of this.mates) if (!seen.has(id)) { v.group.removeFromParent(); this.mates.delete(id); }
-    this.litter = this.litter.filter(q => { q.t += dt; const g = ground(q.o.position.x, q.o.position.z) + q.floor + .02; if (q.o.position.y > g) { q.v.y -= 9.81 * dt; q.o.position.addScaledVector(q.v, dt); q.o.rotateZ(q.w * dt); if (q.o.position.y <= g) { q.o.position.y = g; q.o.rotation.set(Math.PI / 2, 0, q.w * 3); sfx.at(q.o.position.x, q.o.position.z, 3, () => sfx.clatter()); } } if (q.t > 8) q.o.removeFromParent(); return q.t <= 8; });
+    this.litter = this.litter.filter(q => { q.t += dt; const g = this.floor(q.o.position.x, q.o.position.z) + q.floor + .02; if (q.o.position.y > g) { q.v.y -= 9.81 * dt; q.o.position.addScaledVector(q.v, dt); q.o.rotateZ(q.w * dt); if (q.o.position.y <= g) { q.o.position.y = g; q.o.rotation.set(Math.PI / 2, 0, q.w * 3); if (!this.silent) sfx.at(q.o.position.x, q.o.position.z, 3, () => sfx.clatter()); } } if (q.t > 8) q.o.removeFromParent(); return q.t <= 8; });
   }
   /** 子彈線段與身體的最近命中；part 依骨頭而定 */
   trace(a: THREE.Vector3, b: THREE.Vector3, skip?: Set<number>): Strike | null {

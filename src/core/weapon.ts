@@ -2,6 +2,8 @@ import type { FireMode, WeaponSpec } from '../data/weapons';
 export type WeaponEvent = 'fire' | 'dry' | 'boltLock' | 'reloadStart' | 'shell' | 'reloadEnd' | 'mode';
 /** 換彈進度。逐發裝填時 n 為預定發數、loaded 為已裝入發數。 */
 export interface Reload { t: number; dur: number; empty: boolean; n: number; loaded: number; /** 整排橋夾一次壓入 */ clip?: boolean }
+/** 送給其他玩家的槍枝狀態。r 為 [已過秒數, 總秒數, 旗標（1 空倉、2 橋夾）, 預定發數, 已裝發數]，未換彈為 null；mag、ch 為彈匣內與膛內發數 */
+export interface Load { r: [number, number, number, number, number] | null; mag: number; ch: number }
 /** 槍枝狀態機：閉膛、開膛、泵動與逐發裝填共用。時間由外部推進，結果只取決於輸入。 */
 export class Weapon {
   mag: number; chambered: boolean; mode: FireMode;
@@ -10,6 +12,7 @@ export class Weapon {
   constructor(readonly spec: WeaponSpec, reserve = spec.reserve ?? spec.magSize * 5) { this.mag = spec.magSize; this.reserve = reserve; this.chambered = !spec.openBolt; this.mode = spec.modes[0]; }
   /** 彈匣加膛內 */
   get rounds() { return this.mag + (this.chambered ? 1 : 0); }
+  get load(): Load { const r = this.reload, c = (v: number) => Math.round(v * 1000) / 1000; return { r: r && [c(r.t), c(r.dur), +r.empty + 2 * +!!r.clip, r.n, r.loaded], mag: this.mag, ch: +this.chambered }; }
   get boltLocked() { return this.rounds === 0; }
   trigger(down: boolean) { if (down && !this.held) this.pulled = true; this.held = down; }
   cycleMode(): WeaponEvent[] {

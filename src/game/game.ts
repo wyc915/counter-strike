@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { listen, sfx } from '../audio';
 import { type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids } from '../core/city';
-import { EXIT_R, type Load, MAX_HP, type Pickup, type Player, REVIVE, Sim, type SimEvent, type Snapshot } from '../core/sim';
-import { Weapon } from '../core/weapon';
+import { EXIT_R, MAX_HP, type Pickup, type Player, REVIVE, Sim, type SimEvent, type Snapshot } from '../core/sim';
+import { type Load, Weapon } from '../core/weapon';
 import { type Difficulty, MONSTERS, type Part } from '../data/monsters';
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter, sound } from '../shooter';
@@ -129,7 +129,7 @@ export class Game extends Shooter {
     if (this.link.host) { if (run) { S.update(dt); if (S.events.length) { const list = S.events; S.events = []; this.send({ t: 'ev', list }); this.events(list); } } } else S.coast(dt);
     super.update(run ? dt : 0); const p = this.cam.position; this.cam.rotation.z = this.deathCam * .9 + this.hurtKick; this.cam.rotation.x += Math.abs(this.hurtKick) * .4; this.cam.updateMatrixWorld();
     if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);
-    { const w = this.weapon, r = w.reload, c = (v: number) => Math.round(v * 1000) / 1000; me.load = { r: r && [c(r.t), c(r.dur), +r.empty + 2 * +!!r.clip, r.n, r.loaded], mag: w.mag, ch: +w.chambered }; }
+    me.load = this.weapon.load;
     if ((this.net += dt) >= TICK) { this.net %= TICK; if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot() as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25 && !(q.kind === 'med' && me.hp >= MAX_HP)) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
