@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Armory } from './armory';
-import { sfx } from './audio';
+import { listen, sfx } from './audio';
 import type { Rack } from './core/rack';
 import type { Player } from './core/sim';
 import { store } from './store';
@@ -95,12 +95,14 @@ export class Range extends Shooter {
   protected hud() { this.weapon.reserve = 999; super.hud(); $('reserve').textContent = '備彈不限'; }
   enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(STAND, EYE, 0); this.holes.clear(); sfx.room(true); this.equip(gun, w); }
   exit() { this.shown = false; this.viewScene.visible = true; super.exit(); sfx.room(false); }
+  private walked = 0;
   protected move(dt: number) {
-    this.hall.update(dt);
+    listen(this.cam.position.x, this.cam.position.z, this.yaw); this.hall.update(dt);
     if (this.swapT > 0) { this.swapT -= dt; if (this.next && this.swapT <= .25) { const n = this.next; this.next = ''; this.take(n); } }
     this.lower = THREE.MathUtils.damp(this.lower, this.swapT > 0 ? 1.8 : 0, 12, dt);
     const k = this.keys, sp = 2.2 * dt, f = +k.has('KeyW') - +k.has('KeyS'), s = +k.has('KeyD') - +k.has('KeyA'), mv = this.locked && (f || s) ? 1 : 0, p = this.cam.position; this.self.moving = mv * 2.2;
     if (mv) { const c = Math.cos(this.yaw), n = Math.sin(this.yaw); const deep = p.z > 3.4, x = p.x + (s * c - f * n) * sp; p.x = deep ? clamp(x, NOOK[0], NOOK[1]) : clamp(x, -3.3, 3.3); p.z = clamp(p.z + (-s * n - f * c) * sp, -.35, p.x >= NOOK[0] && p.x <= NOOK[1] ? 4.2 : 3.4); }
+    if (mv && (this.walked += sp) > 1.2) { this.walked = 0; sfx.step(p.x, p.z, 'boots', .8); }
     p.y = EYE + Math.sin(this.time * 9) * .012 * mv; for (const t of this.targets) { t.vel += (-t.swing * 40 - t.vel * 1.6) * dt; t.swing += t.vel * dt; t.plate.rotation.x = t.swing; } return mv;
   }
   /** 吊掛鋼靶：掛在天花板的靶軌上，全部位於同一條直線 */

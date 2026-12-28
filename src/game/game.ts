@@ -32,7 +32,7 @@ export class Game extends Shooter {
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
     super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.ids.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
-    this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
+    this.creatures.onStep = sfx.step;
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
@@ -74,7 +74,7 @@ export class Game extends Shooter {
       else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.drop('gun', p.x, p.z, str(m.gun), num(m.mag, 0, 999)); return; }
     if (m.t === 'snap') { const s = m.s as Snapshot; if (s.time < this.lastSnap && s.phase === 'play') return; this.lastSnap = s.time; S.apply(s, this.me.id); this.dress(); } else if (m.t === 'ev') this.events(m.list as SimEvent[]); else if (m.t === 'shot') { const p = S.players.get(str(m.id, 64)); if (p) this.heard(p, num(m.boom, 0, 3)); }
   }
-  private heard(p: Player, boom: number) { sfx.far(p.x, p.z, boom, p.gun); this.creatures.flash(p.id); }
+  private heard(p: Player, boom: number) { const a = new THREE.Vector3(this.me.x, 2.4, this.me.z), h = this.solids.ray(a, new THREE.Vector3(p.x, 2.4, p.z).sub(a)); sfx.far(p.x, p.z, boom, p.gun, !!h && h.t <= 1 && h.box.kind === 'building'); this.creatures.flash(p.id); }
   private send(m: Msg, fast = false) { this.link.send(m, undefined, fast); }
 
   // ── 裝備 ──
@@ -102,8 +102,8 @@ export class Game extends Shooter {
     const f = live ? +k.has('KeyW') - +k.has('KeyS') : 0, s = live ? +k.has('KeyD') - +k.has('KeyA') : 0, firing = (this.weapon as unknown as { held: boolean }).held, run = live && f > 0 && k.has('ShiftLeft') && !this.aim && !firing && !this.weapon.reload && !this.crouch;
     const weight = clamp(1.04 - this.spec.weight * .018, .78, 1), sp = (this.crouch ? 1.7 : run ? 5.9 : this.aim ? 1.9 : 3.5) * weight * (f < 0 ? .8 : 1), l = Math.hypot(f, s) || 1, c = Math.cos(this.yaw), n = Math.sin(this.yaw), tx = (s * c - f * n) / l * sp, tz = (-s * n - f * c) / l * sp, floor = this.solids.floor(me.x, me.z, this.feet), air = this.feet > floor + .03, a = air ? 1.5 : 11;
     this.vel.set(damp(this.vel.x, tx, a, dt), damp(this.vel.y, tz, a, dt)); const ox = me.x, oz = me.z, q = { x: me.x + this.vel.x * dt, z: me.z + this.vel.y * dt }; if (!me.down) { this.solids.push(q, .3, this.feet, this.feet + (this.crouch ? 1.2 : 1.75)); this.shove(q); this.solids.push(q, .3, this.feet, this.feet + 1.75); me.x = clamp(q.x, .5 - HALF_X, HALF_X - .5); me.z = clamp(q.z, .5 - HALF_Z, HALF_Z - .5); }
-    this.vy -= 14 * dt; this.feet += this.vy * dt; const fl = this.solids.floor(me.x, me.z, Math.max(this.feet, 0) + .02); if (this.feet <= fl) { if (this.vy < -4) sfx.step(me.x, me.z, .1); this.feet = fl; this.vy = 0; }
-    const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-4), mv = clamp(real / 3.5, 0, 1.6); if (!air) this.walked += real * dt; if (this.walked > (run ? 2.1 : 1.5)) { this.walked = 0; sfx.step(me.x, me.z); }
+    this.vy -= 14 * dt; this.feet += this.vy * dt; const fl = this.solids.floor(me.x, me.z, Math.max(this.feet, 0) + .02); if (this.feet <= fl) { if (this.vy < -4) sfx.step(me.x, me.z, 'boots', Math.min(2.2, -this.vy * .3)); this.feet = fl; this.vy = 0; }
+    const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-4), mv = clamp(real / 3.5, 0, 1.6); if (!air) this.walked += real * dt; if (this.walked > (run ? 2.1 : 1.5)) { this.walked = 0; sfx.step(me.x, me.z, 'boots', this.crouch ? .4 : run ? 1.6 : this.aim ? .6 : 1); }
     this.eye = damp(this.eye, me.down ? .42 : this.crouch ? CROUCH : STAND, me.down ? 5 : 11, dt); this.lower = damp(this.lower, me.down ? 1.6 : this.swapT > 0 ? 1.8 : 0, 12, dt); this.sprint = damp(this.sprint, run && real > 3.8 ? 1 : 0, 9, dt); this.deathCam = damp(this.deathCam, me.down ? 1 : 0, 4, dt); this.hurtKick = damp(this.hurtKick, 0, 9, dt);
     p.set(me.x, this.feet + ground(me.x, me.z) * (this.feet < .3 ? 1 : 0) + this.eye + Math.sin(this.time * 9) * .012 * mv, me.z); this.casingFloor = this.feet + ground(me.x, me.z) + .008;
     Object.assign(me, { y: this.feet, yaw: this.yaw, pitch: this.pitch, crouch: this.crouch, moving: real, use: live && k.has('KeyE') }); this.use = me.use; return mv;
@@ -122,6 +122,7 @@ export class Game extends Shooter {
   }
   private strike(h: { id: number; part: Part; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS) {
     if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z });
+    if (h.part === 'head') sfx.head(MONSTERS[type].armor?.includes('head'));
     const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } 
   }
 

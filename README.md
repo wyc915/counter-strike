@@ -35,6 +35,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
 
+音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與六種怪物各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
+
 槍聲與換彈聲（`src/assets/snd/`）：真槍錄音，來自 The Free Firearm Sound Library（CC0，GitHub 鏡像 `buddingmonkey/FreeFirearmsSFXLibrary`），由 `python3 -I tools/gun_sounds.py <Master Tracks 目錄>` 混音打包；庫中沒有的槍以同口徑或相近槍枝代替（Glock 17→Walther PPQ、MP5→Carl Gustav M45、M249→AR-15、870→Benelli Nova／Winchester Model 12、Desert Eagle→1911 加步槍、M82A1→.30-06 降頻；SCAR 17S、AUG、Groza、Vector、AWM、Kar98k、MG3 也是由相近槍枝混音調高低）。其餘音效由程式合成。
 
 選單貼圖（`src/assets/ui/`）由 `tools/ui_textures.py` 以上述場景素材合成；標題用 Noto Sans TC（SIL OFL）。遊戲圖示在 `public/`：`icon.svg` 為原稿，PNG 由它輸出。

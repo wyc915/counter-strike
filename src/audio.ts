@@ -4,7 +4,7 @@ import index from './assets/snd/guns.json';
 
 /** 槍聲與換彈聲取自真槍錄音（CC0，見 tools/gun_sounds.py），其餘由程式合成。 */
 type Bank = { buf: AudioBuffer; base: number };
-let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, indoor = false, bank: Bank | null = null;
+let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, cue: GainNode, indoor = false, bank: Bank | null = null;
 const CLIPS = index as unknown as Record<string, [number, number][]>, lastTake: Record<string, number> = {};
 /** 各槍的相對響度；槍口能量越大越響，經削波後聽感是更厚而不是破音 */
 const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
@@ -31,6 +31,7 @@ export function unlock() {
     duck = ctx.createGain(); comp.connect(duck).connect(limit); out = ctx.createGain(); out.gain.value = .6; out.connect(comp); nb = noise(ctx, 2);
     // 槍聲不經過一般音效的壓縮器，改走柔性削波：能推到滿刻度又不會爆音
     const shape = ctx.createWaveShaper(), cv = new Float32Array(2049); for (let i = 0; i < 2049; i++) cv[i] = Math.tanh((i / 1024 - 1) * 4) * .94; shape.curve = cv; shape.oversample = '2x'; loud = ctx.createGain(); loud.gain.value = .25; loud.connect(shape).connect(limit);
+    cue = ctx.createGain(); cue.gain.value = .5; cue.connect(limit); // 命中提示不受開槍壓低影響
     decode(ctx).then(b => { bank = b; }, () => { /* 下載失敗時沿用合成音效 */ });
     const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate); // 開闊地回音
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) { const t = i / ctx.sampleRate; d[i] = (Math.random() * 2 - 1) * (Math.exp(-t * 3.2) * .5 + (t > .28 && t < .34 ? .5 : 0) + (t > .61 && t < .7 ? .25 : 0)) * Math.min(1, t * 20); } }
@@ -58,6 +59,19 @@ function near(x: number, z: number, reach: number, f: (t: number) => void) {
 function throat(t: number, f: number, dur: number, vol: number, formant: number) { const c = ctx!, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), b = c.createBiquadFilter(), g = c.createGain(), k = .9 + Math.random() * .2; o.type = 'sawtooth'; o.frequency.setValueAtTime(f * k, t); o.frequency.linearRampToValueAtTime(f * k * 1.35, t + dur * .35); o.frequency.exponentialRampToValueAtTime(f * k * .6, t + dur); l.type = 'square'; l.frequency.value = 23 + Math.random() * 14; lg.gain.value = f * .32; l.connect(lg).connect(o.frequency); b.type = 'bandpass'; b.frequency.setValueAtTime(formant, t); b.frequency.linearRampToValueAtTime(formant * 1.6, t + dur * .4); b.frequency.linearRampToValueAtTime(formant * .7, t + dur); b.Q.value = 2.2; g.gain.setValueAtTime(.0005, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * .2); g.gain.exponentialRampToValueAtTime(.0005, t + dur); o.connect(b).connect(g).connect(out); for (const q of [o, l]) { q.start(t); q.stop(t + dur + .05); } burst(t, dur, vol * .5, 'bandpass', formant * 2.4, formant * 1.4, 1.4); }
 /** 腐蝕聲：高頻嘶聲加上細碎爆泡 */
 function hiss(t: number, dur: number, vol: number) { burst(t, dur, vol, 'highpass', 5200, 3600); burst(t, dur * .8, vol * .5, 'bandpass', 2600, 1700, .8); for (let i = 0; i < dur * 9; i++) { const u = Math.random(); tone(t + u * dur, 260 + Math.random() * 620, 520 + Math.random() * 500, .03 + Math.random() * .03, vol * .55 * (1 - u)); } }
+/** 距離對槍聲的影響：close、away 為近距離與遠距離錄音的比例，cut 為高頻截止（Hz），wet 為回音量 */
+export function distant(d: number, blocked = false) { const k = Math.max(0, Math.min(1, (d - 8) / 47)), a = k * Math.PI / 2; return { close: Math.cos(a), away: Math.sin(a), cut: Math.max(650, (900 + 15000 * Math.exp(-d / 48)) * (blocked ? .4 : 1)), wet: Math.min(1.1, .12 + d / 110) * (blocked ? 1.3 : 1), vol: blocked ? .65 : 1 }; }
+/** 各種腳步：v 為力道、p 為音高微調；reach 越大傳得越遠 */
+const STEPS: Record<string, { reach: number; play: (t: number, v: number, p: number) => void }> = {
+  boots: { reach: 8, play: (t, v, p) => { burst(t, .055, .42 * v, 'lowpass', 620 * p, 130); burst(t + .012, .05, .13 * v, 'bandpass', 1900 * p, 900, .9); burst(t + .05, .06, .03 * v, 'highpass', 3000, 2200); } },
+  walker: { reach: 5, play: (t, v, p) => { burst(t, .07, .55 * v, 'lowpass', 480 * p, 120); burst(t + .06, .26, .25 * v, 'bandpass', 1100 * p, 520, .8); } }, // 拖著腳
+  runner: { reach: 7, play: (t, v, p) => { burst(t, .035, .5 * v, 'bandpass', 1300 * p, 480, .8); tone(t, 120 * p, 55, .05, .32 * v); } }, // 赤腳拍地
+  crawler: { reach: 4, play: (t, v, p) => { burst(t, .04, .5 * v, 'bandpass', 900 * p, 380, 1); burst(t + .05, .38, .32 * v, 'bandpass', 650 * p, 1300, .7); } }, // 手拍地後拖行
+  spitter: { reach: 6, play: (t, v, p) => { burst(t, .08, .4 * v, 'lowpass', 420 * p, 100); burst(t + .03, .10, .22 * v, 'bandpass', 700 * p, 1900, 2.2); tone(t + .05, 190 * p, 90, .06, .14 * v); } }, // 濕黏
+  brute: { reach: 12, play: (t, v, p) => { tone(t, 78 * p, 36, .17, .26 * v); burst(t, .09, .4 * v, 'lowpass', 480, 100); burst(t + .05, .05, .12 * v, 'bandpass', 3100 * p, 2200, 3); burst(t + .11, .04, .07 * v, 'bandpass', 3700 * p, 2600, 3); } }, // 護甲碰撞
+  tyrant: { reach: 18, play: (t, v, p) => { tone(t, 68 * p, 26, .26, .36 * v); burst(t, .14, .5 * v, 'lowpass', 400, 70); burst(t + .05, .2, .12 * v, 'bandpass', 1200, 500, .8); } },
+};
+const STEP = 2.6; let stepT: number[] = [], headT = -1;
 const play = (f: (t: number) => void, delay = 0) => { if (ctx) f(ctx.currentTime + delay); };
 export const sfx = {
   /** 在室內開槍時加上牆面回音 */
@@ -87,8 +101,20 @@ export const sfx = {
   /** 反胃蓄力後噴出 */ spit: (x: number, z: number) => near(x, z, 9, t => { throat(t, 90, .5, .7, 800); burst(t, .08, .7, 'lowpass', 900, 260); burst(t + .02, .34, .5, 'bandpass', 700, 2600, 1.3); for (let i = 0; i < 7; i++) tone(t + Math.random() * .3, 180 + Math.random() * 420, 90, .05, .16); }),
   /** 黏液拍地，接著冒泡腐蝕 */ splash: (x: number, z: number) => near(x, z, 9, t => { burst(t, .10, .9, 'lowpass', 2600, 240); burst(t + .02, .28, .5, 'bandpass', 1500, 420, 1.1); tone(t, 140, 55, .12, .5); for (let i = 0; i < 9; i++) burst(t + .05 + Math.random() * .4, .03, .16, 'bandpass', 1200 + Math.random() * 1800, 700, 4); hiss(t + .06, 4.2, .20); }),
   sizzle: (x: number, z: number, v = 1) => near(x, z, 7, t => hiss(t, .6, .3 * v)),
-  flesh: (x: number, z: number) => near(x, z, 14, t => { burst(t, .06, .8, 'lowpass', 1600, 260); tone(t, 150, 60, .07, .5); }), wall: (x: number, z: number) => near(x, z, 10, t => { burst(t, .05, .5, 'bandpass', 2600, 900, 1); burst(t + .05, .22, .12, 'highpass', 2500, 1200); }), far: (x: number, z: number, size = 1, id = '') => near(x, z, 60, t => { const by = Math.hypot(x - ear.x, z - ear.z) < 14; if (clip(by && CLIPS[id] ? id : size > 1.2 ? 'far.heavy' : size < .7 ? 'far.pistol' : 'far.rifle', t, 1.5 * (.6 + size * .4), out)) return; burst(t, .12, 1.2 * size, 'lowpass', 3500, 300, .7, .8); tone(t, 130, 45, .12, .8 * size); }),
-  step: (x: number, z: number, heavy = 0) => near(x, z, 2.5 + heavy * 14, t => { burst(t, .07, .22 + heavy * .6, 'lowpass', 900 - heavy * 500, 180); if (heavy) tone(t, 70, 32, .18, .7 * heavy); else burst(t + .02, .05, .07, 'highpass', 2600, 1800); }), hurt: () => play(t => { tone(t, 190, 70, .16, .7, 'triangle'); burst(t, .12, .6, 'lowpass', 900, 200); }), pick: () => play(t => { burst(t, .04, .35, 'bandpass', 1800, 900, 2); burst(t + .08, .05, .4, 'bandpass', 2600, 1500, 2); }), beat: () => play(t => { tone(t, 62, 38, .13, .8); tone(t + .17, 54, 34, .15, .6); }), kill: () => play(t => tone(t, 1250, 1240, .06, .12)),
+  flesh: (x: number, z: number) => near(x, z, 14, t => { burst(t, .06, .8, 'lowpass', 1600, 260); tone(t, 150, 60, .07, .5); }), wall: (x: number, z: number) => near(x, z, 10, t => { burst(t, .05, .5, 'bandpass', 2600, 900, 1); burst(t + .05, .22, .12, 'highpass', 2500, 1200); }), /** 別人開槍：近處聽到槍本身，越遠高頻越少、回音越重；blocked 為中間隔著建築 */
+  far: (x: number, z: number, size = 1, id = '', blocked = false) => near(x, z, 60, t => {
+    const c = ctx!, d = Math.hypot(x - ear.x, z - ear.z), m = distant(d, blocked), lp = c.createBiquadFilter(), wet = c.createGain(), v = 1.5 * (.6 + size * .4) * m.vol; lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.value = m.cut; wet.gain.value = m.wet; lp.connect(out); lp.connect(wet).connect(verb);
+    const a = m.close > .05 && clip(id, t, v * m.close, lp), b = m.away > .05 && clip(size > 1.2 ? 'far.heavy' : size < .7 ? 'far.pistol' : 'far.rifle', t, v * m.away, lp); if (a || b) return;
+    burst(t, .12, 1.2 * size * m.vol, 'lowpass', Math.min(3500, m.cut), 300, .7, .8); tone(t, 130, 45, .12, .8 * size * m.vol); }),
+  /** 打中頭部：清脆的碎裂聲加上短促高音；armor 為打在頭盔上的金屬聲 */
+  head: (armor = false) => { if (!ctx || ctx.currentTime - headT < .05) return; headT = ctx.currentTime; const old = out; out = cue; play(t => {
+    if (armor) { [2350, 3720, 5480].forEach((f, i) => tone(t, f, f * .985, .34 / (i + 1), .30 / (i + 1))); burst(t, .03, .7, 'bandpass', 4200, 2600, 1.5); return; }
+    burst(t, .022, 1.1, 'highpass', 3400, 2200); burst(t + .004, .07, .9, 'bandpass', 1500, 480, 1.2); tone(t, 210, 70, .08, .6); tone(t + .012, 1860, 1840, .11, .20, 'triangle'); tone(t + .012, 2790, 2770, .07, .09); }); out = old; },
+  /** 腳步：who 為怪物種類，隊友與自己用 boots；pace 蹲走 .4、走 1、跑 1.6 */
+  step: (x: number, z: number, who = 'boots', pace = 1) => { const S = STEPS[who] ?? STEPS.walker; if (!ctx || Math.hypot(x - ear.x, z - ear.z) > S.reach * 5) return;
+    // 成群怪物同時踏步時，只留最先的幾個，避免糊成一片
+    const now = ctx.currentTime; stepT = stepT.filter(q => now - q < .12); if (S.reach < 10 && who !== 'boots' && stepT.length >= 8) return; stepT.push(now); near(x, z, S.reach, t => S.play(t, STEP * pace * (.85 + Math.random() * .3), .9 + Math.random() * .2)); },
+  hurt: () => play(t => { tone(t, 190, 70, .16, .7, 'triangle'); burst(t, .12, .6, 'lowpass', 900, 200); }), pick: () => play(t => { burst(t, .04, .35, 'bandpass', 1800, 900, 2); burst(t + .08, .05, .4, 'bandpass', 2600, 1500, 2); }), beat: () => play(t => { tone(t, 62, 38, .13, .8); tone(t + .17, 54, 34, .15, .6); }), kill: () => play(t => tone(t, 1250, 1240, .06, .12)),
   /** 風聲環境音 */ wind: (on: boolean) => { if (!ctx) return; if (!on) { amb?.stop(); amb = null; return; } if (amb) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); s.buffer = nb; s.loop = true; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = .05; l.frequency.value = .09; lg.gain.value = 170; l.connect(lg).connect(f.frequency); l.start(); s.connect(f).connect(g).connect(out); s.start(); amb = s; },
 };
 let amb: AudioBufferSourceNode | null = null, tailOf: GainNode | null = null;
