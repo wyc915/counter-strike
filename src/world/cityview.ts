@@ -5,6 +5,7 @@ import { greens, litter, props, type Yard } from './dressing';
 import { loadKit } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
+import { plume } from './smoke';
 import { paneMaterial, signMaterial } from './signs';
 import { Stream } from './stream';
 import { makeTiles, sceneUrl, surface } from './tiles';
@@ -28,7 +29,7 @@ export class CityView {
     this.near = new Stream(this.root, quality ? 1 : .6); this.far = new Stream(this.root, quality ? 1 : .7);
     this.near.kinds(['win_l', 'win_s', 'win_d'], 46, 260, false); this.near.kinds(['door_l', 'door_s'], 60, 60); this.near.kinds(['aircon', 'bulkhead'], 50, 60); this.near.kinds(['bag'], 34, 70, true); this.near.kinds(['carton', 'tyre', 'chair'], 34, 50, true); this.near.kinds(['tin', 'jug'], 20, 50); this.near.kinds(['weed'], 30, 110);
     this.far.kinds(['crown'], 75, 220); this.far.kinds(['esc_floor', 'esc_stairs', 'esc_ladder'], 85, 60, true); this.far.kinds(['block', 'covered_car', 'fence', 'post_lamp', 'chest'], 95, 70, true); this.far.kinds(['drum_r', 'drum_b', 'bin', 'utility_a', 'utility_b', 'hydrant', 'sofa', 'stove', 'carton', 'tyre'], 62, 50, true);
-    this.sky(scene, view); this.ground(); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
+    this.sky(scene, view); this.ground(); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
     this.ready = Promise.all([loadKit().then(k => { this.near.attach(k); this.far.attach(k); }), ...wait]).then(() => undefined);
   }
   private dress() {
@@ -64,8 +65,7 @@ export class CityView {
   private y(x: number, z: number) { return ROADS_X.some(r => Math.abs(x - r) < ROAD) || ROADS_Z.some(r => Math.abs(z - r) < ROAD) ? 0 : KERB; }
   /** 逃生點：綠色信號煙與火光 */
   private makeFlare() {
-    const g = new THREE.CylinderGeometry(.35, 2.6, 34, 20, 24, true); g.translate(0, 17, 0); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: this.time }, vertexShader: 'varying vec3 p; varying float f; uniform float t; void main(){p=position; float h=position.y; vec3 q=position+vec3(sin(h*.21+t*.5)*h*.05+h*h*.006,0.,cos(h*.17+t*.4)*h*.04); vec3 n=normalize(normalMatrix*normal); vec4 v=modelViewMatrix*vec4(q,1.); f=pow(abs(dot(n,normalize(v.xyz))),1.5); gl_Position=projectionMatrix*v;}', fragmentShader: 'varying vec3 p; varying float f; uniform float t; float h(vec3 q){q=fract(q*.3183+.1);q*=17.;return fract(q.x*q.y*q.z*(q.x+q.y+q.z));} float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);} void main(){vec3 q=vec3(p.x,p.y-t*2.2,p.z); float k=n(q*.55)*.6+n(q*1.4)*.3+n(q*3.)*.1; float a=smoothstep(.36,.75,k)*f*smoothstep(34.,6.,p.y)*smoothstep(0.,.6,p.y); gl_FragColor=vec4(mix(vec3(.006,.05,.012),vec3(.05,.20,.07),k),a*.85); }' });
-    const s = new THREE.Mesh(g, m); s.frustumCulled = false; this.flare.add(s); const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .22, 10).rotateZ(1.5), new THREE.MeshStandardMaterial({ color: 0x3b7d42, emissive: 0x3cff60, emissiveIntensity: 14 })); c.position.y = .05; this.root.add(this.glow); const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.5, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58d070, transparent: true, opacity: .35, depthWrite: false })); ring.position.y = .03; this.flare.add(c, ring); this.root.add(this.flare); this.flare.visible = false;
+    this.flare.add(plume([[0, .1, 0, 1]], this.time, { n: 84, life: 15, rise: 36, r: [.22, 4.6], lean: .16, alpha: .62, tint: [.13, .50, .20], glow: [.42, 1.5, .55], reach: 34, sky: [.085, .105, .12] })); const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .22, 10).rotateZ(1.5), new THREE.MeshStandardMaterial({ color: 0x3b7d42, emissive: 0x3cff60, emissiveIntensity: 14 })); c.position.y = .05; this.root.add(this.glow); const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.5, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58d070, transparent: true, opacity: .35, depthWrite: false })); ring.position.y = .03; this.flare.add(c, ring); this.root.add(this.flare); this.flare.visible = false;
   }
   /** 對戰模式沒有逃生點 */ hideExit() { this.flare.visible = false; this.glow.intensity = 0; }
   setExit(x: number, z: number) { this.flare.position.set(x, this.y(x, z), z); this.flare.visible = true; this.glow.position.set(x, .6, z); this.glow.intensity = 60; }

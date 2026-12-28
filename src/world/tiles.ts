@@ -37,7 +37,7 @@ export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wea
         float str=sm(.5,.8,texture2D(nz,vec2((vW.x+vW.z)*.23,vW.y*.012)).g*.7+texture2D(nz,vec2((vW.x+vW.z)*1.1,vW.y*.03)).b*.3)*wx.z*step(abs(wn.y),.5); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.30,.28,.25),str);
         float gm=wx.y*sm(1.6,0.,vW.y-n2*1.4)*step(abs(wn.y),.6)*sm(.35,.6,n3*.5+n2*.5); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.052,.022)*(.6+n3),gm*.85); ${glsl}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness*texture2D(roughnessMap,vRoughnessMapUv*${repeat.toFixed(3)}).g; roughnessFactor=mix(mix(roughnessFactor,.06,wet),.09,gloss);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,wet));`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,wet)); { vec3 dn=fwidth(normal); roughnessFactor=sqrt(min(1.,roughnessFactor*roughnessFactor+min(dot(dn,dn)*.45,.20))); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a=1.-wet*.99;');
     if (repeat !== 1) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '');
   }; m.customProgramCacheKey = () => `s|${repeat}|${glsl}`; return m;
