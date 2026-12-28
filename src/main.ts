@@ -88,9 +88,11 @@ function start() {
 
   // ── 配樂 ──
   const songs = document.querySelectorAll<HTMLButtonElement>('.music'), showSong = () => { for (const b of songs) b.textContent = music.label; }; for (const b of songs) b.onclick = () => { unlock(); sfx.click(); music.next(); showSong(); }; onLang(showSong);
-  /** 瀏覽器規定點過頁面才能出聲（常玩的網站可能直接放行）。先把音效系統備妥，第一次點擊或按鍵就能立刻播放 */
-  shown.then(() => { unlock(); score(); }); const wake = ['pointerdown', 'pointerup', 'keydown'], poke = () => { unlock(); if (awake()) for (const e of wake) removeEventListener(e, poke, true); }; for (const e of wake) addEventListener(e, poke, true);
   const score = () => music.play(mode === 'home' || mode === 'game' && !$('end').hidden ? 'menu' : mode === 'game' ? game.song : gallery?.range.active ? null : 'menu');
+  /** 瀏覽器規定點過頁面才能出聲，所以先請玩家點一下再進首頁；已放行或音樂關閉時略過 */
+  const enter = $('enter'), open = () => { if (enter.hidden) return; enter.hidden = true; unlock(); score(); };
+  if (!music.on) enter.hidden = true; else { const probe = new AudioContext(), test = () => { if (probe.state === 'running') open(); if (enter.hidden && probe.state !== 'closed') void probe.close(); }; probe.onstatechange = test; test(); enter.focus(); enter.onclick = () => { open(); test(); }; }
+  shown.then(() => { unlock(); score(); }); const wake = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'], poke = () => { unlock(); if (awake()) for (const e of wake) removeEventListener(e, poke, true); }; for (const e of wake) addEventListener(e, poke, true);
 
   // ── 主迴圈 ──
   let last = performance.now(), pan = 0, lit = false; void shown.then(() => { lit = true; }); const bg = game.backdrop, still = matchMedia('(prefers-reduced-motion: reduce)').matches;

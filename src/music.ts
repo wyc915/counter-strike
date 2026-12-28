@@ -23,6 +23,7 @@ const decode = (n: Song, ctx: BaseAudioContext) => fetchSong(n).then(b => ctx.de
 /** 淡出後釋放：解碼後的一首歌佔數十 MB，只留正在播的 */
 function fade(d: Deck, ctx: AudioContext, s: number) { const t = ctx.currentTime; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0, t, s / 4); d.s.stop(t + s * 1.6); d.s.onended = () => { d.s.disconnect(); d.g.disconnect(); }; }
 export const music = {
+  get on() { return LEVELS[level][1] > 0; },
   get now() { return now; },
   get label() { return tr('音樂：{0}', tr(LEVELS[level][0])); },
   /** 切換音量：關、小、中、大 */

@@ -189,6 +189,7 @@ export const EN: Record<string, string> = {
   "存活": "Alive",
   "已倒下": "Dead",
   "倒地 {0} 秒": "Down {0} s",
+  "點一下畫面進入": "Click anywhere to enter",
   "正在點亮城市…": "Lighting up the city…",
   "請稍候…": "Please wait…",
   "無法鎖定滑鼠，請再點一次": "Could not capture the mouse. Click again",
