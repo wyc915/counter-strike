@@ -5,6 +5,7 @@ import { type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids } from '../cor
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { type Load, Weapon } from '../core/weapon';
+import { able } from '../core/limbs';
 import { type Difficulty, MONSTERS, type Part } from '../data/monsters';
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter, sound } from '../shooter';
@@ -39,6 +40,8 @@ export class Game extends Shooter {
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
     super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.wall.mesh); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = sfx.step;
+    this.creatures.onSever = (p, d) => { sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
+    this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n); else if (n === SLOTS + 1) this.pick(0); if (e.code === 'KeyQ') this.heal(); if (e.code === 'KeyM') { this.map.toggle(); sfx.rustle(0, 2.4); } if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
@@ -75,7 +78,7 @@ export class Game extends Shooter {
     if (!this.sim) return; const S = this.sim;
     if (this.link.host) { const p = S.players.get(from); if (!p) return;
       if (m.t === 'me') { Object.assign(p, { x: num(m.x, -HALF_X, HALF_X), y: num(m.y, 0, 9), z: num(m.z, -HALF_Z, HALF_Z), yaw: num(m.yaw), pitch: num(m.pitch, -1.5, 1.5), gun: str(m.gun), crouch: !!m.crouch, moving: num(m.moving, 0, 8), use: !!m.use, load: loadOf(m.load) }); }
-      else if (m.t === 'hit' && !p.down) S.hit(from, num(m.id, 0, 1e9), num(m.energy, 0, 2e4), partOf(m.part), num(m.dx), num(m.dz), !!m.bat);
+      else if (m.t === 'hit' && !p.down) S.hit(from, num(m.id, 0, 1e9), num(m.energy, 0, 2e4), partOf(m.part), num(m.dx), num(m.dz), !!m.bat, num(m.limb, -1, 3));
       else if (m.t === 'shoot') S.shoot(from, str(m.id, 64), num(m.energy, 0, 2e4), partOf(m.part), !!m.bat); else if (m.t === 'heal') S.heal(from);
       else if (m.t === 'shot') { S.noise(p.x, p.z, num(m.r, 0, 120), from); this.heard(p, num(m.boom, 0, 3)); for (const id of S.players.keys()) if (id !== from && id !== this.me.id) this.link.send({ t: 'shot', id: from, boom: num(m.boom, 0, 3) }, id, true); }
       else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.put(from, str(m.gun), num(m.mag, 0, 999)); return; }
@@ -123,7 +126,7 @@ export class Game extends Shooter {
   /** 淘汰後跟著看的人 */
   private get watched() { return [...this.sim.players.values()].find(o => o !== this.me && !o.gone); }
   /** 不能穿過怪物 */
-  private shove(q: { x: number; z: number }) { for (const m of this.sim.monsters) { if (m.state === 'dead') continue; const r = MONSTERS[m.type].reach * .8, dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4 && this.feet < MONSTERS[m.type].height * .8) { q.x += dx / d * (r - d); q.z += dz / d * (r - d); } } }
+  private shove(q: { x: number; z: number }) { for (const m of this.sim.monsters) { if (m.state === 'dead') continue; const r = able(MONSTERS[m.type], m.gone).reach * .8, dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4 && this.feet < MONSTERS[m.type].height * .8) { q.x += dx / d * (r - d); q.z += dz / d * (r - d); } } }
 
   // ── 射擊 ──
   /** 槍打空又沒有備彈時提醒還有球棒 */
@@ -153,8 +156,8 @@ export class Game extends Shooter {
     if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.shoot(this.me.id, h.id, energy, h.part, bat); else this.send({ t: 'shoot', id: h.id, energy, part: h.part, bat });
     if (h.part === 'head') sfx.head(); sfx.flesh(h.p.x, h.p.z); this.puff(h.p.clone().addScaledVector(dir, -.05), 0x4a0606, .16, .1); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3);
   }
-  private strike(h: { id: number; part: Part; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS, bat = false) {
-    if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z, bat); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z, bat });
+  private strike(h: { id: number; part: Part; limb: number; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS, bat = false) {
+    if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z, bat, h.limb); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z, bat, limb: h.limb });
     if (h.part === 'head') sfx.head(MONSTERS[type].armor?.includes('head'));
     const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } 
   }

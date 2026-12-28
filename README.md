@@ -54,6 +54,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 選單貼圖（`src/assets/ui/`）由 `tools/ui_textures.py` 以上述場景素材合成；標題用 Noto Sans TC（SIL OFL）。遊戲圖示在 `public/`：`icon.svg` 為原稿，PNG 由它輸出。
 
+斷肢：規則在 `src/core/limbs.ts`（耐久比例為 `monsters.ts` 的 `limb`），切割與血肉斷面在 `src/actors/gore.ts`，所有共用骨架的怪物自動適用。展示間的「斷肢」可逐一檢視。
+
 語言：首頁右側選單切換中文／英文，預設中文，會記住選擇。程式裡一律寫中文並用 `tr()` 包起來，英文放在 `src/lang/en.ts`；漏翻、多餘或代入位置不符時 `tests/lang.test.ts` 會失敗。中英文標題圖由 `tools/ui_textures.py` 產生。
 
 效能：電腦較慢時在首頁把畫質切為低，或網址加 `?low`。
