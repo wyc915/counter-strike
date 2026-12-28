@@ -57,3 +57,5 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 檢視握槍與動作：主選單「槍枝與怪物展示間」→ 選槍 →「握持與動作」，可射擊、換彈、拖曳換彈進度、慢動作與切換第一人稱；怪物分頁可看走動、攻擊、倒地。
 
 設計文件：`docs/superpowers/specs/2026-12-26-fps-design.md`
+
+自動檢查：每次 push 或開 PR，GitHub Actions 會跑測試、型別檢查與打包（`.github/workflows/ci.yml`）。
