@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import calm from './assets/music/calm.mp3?url';
 import menu from './assets/music/menu.mp3?url';
 import boss from './assets/music/boss.mp3?url';
@@ -19,7 +20,7 @@ const fetchSong = (n: Song) => { let p = files.get(n); if (!p) { p = bytes(SONGS
 function fade(d: Deck, ctx: AudioContext, s: number) { const t = ctx.currentTime; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0, t, s / 4); d.s.stop(t + s * 1.6); d.s.onended = () => { d.s.disconnect(); d.g.disconnect(); }; }
 export const music = {
   get now() { return now; },
-  get label() { return `音樂：${LEVELS[level][0]}`; },
+  get label() { return tr('音樂：{0}', tr(LEVELS[level][0])); },
   /** 切換音量：關、小、中、大 */
   next() { level = (level + 1) % LEVELS.length; store.set('music', LEVELS[level][0]); const o = songOut(); if (o) o.to.gain.setTargetAtTime(document.hidden ? 0 : LEVELS[level][1], o.ctx.currentTime, .08); if (!LEVELS[level][1]) this.play(null); return this.label; },
   /** 先下載，之後切換才不會等 */

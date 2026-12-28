@@ -1,4 +1,4 @@
-# 廢城撤離 Ruined City Evac
+# 廢城撤離（Ruined City Evac）
 
 ```bash
 npm install
@@ -53,6 +53,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 火與煙（`src/world/smoke.ts`）：火焰連續圖與煙團受光圖由 `python3 tools/fire.py` 模擬產生，不含外部素材。煙火與積水反射都在 `src/render/post.ts` 以半解析度計算；反射只在高畫質開啟。
 
 選單貼圖（`src/assets/ui/`）由 `tools/ui_textures.py` 以上述場景素材合成；標題用 Noto Sans TC（SIL OFL）。遊戲圖示在 `public/`：`icon.svg` 為原稿，PNG 由它輸出。
+
+語言：首頁右側選單切換中文／英文，預設中文，會記住選擇。程式裡一律寫中文並用 `tr()` 包起來，英文放在 `src/lang/en.ts`；漏翻、多餘或代入位置不符時 `tests/lang.test.ts` 會失敗。中英文標題圖由 `tools/ui_textures.py` 產生。
 
 效能：電腦較慢時在首頁把畫質切為低，或網址加 `?low`。
 

@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import * as THREE from 'three';
 import { ARSENAL } from './weapons';
 import { BAT_SPEC, buildBat } from './weapons/bat';
@@ -11,5 +12,5 @@ export class Armory {
   }
   model(id: string) { if (!this.all.includes(id)) return undefined; this.get(id); return this.models.get(id); }
   get full() { return this.guns.size === this.all.length; }
-  *build(): Generator<string> { for (const id of this.all) { this.get(id); yield '正在組裝槍枝'; } }
+  *build(): Generator<string> { for (const id of this.all) { this.get(id); yield tr('正在組裝槍枝'); } }
 }

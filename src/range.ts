@@ -1,3 +1,4 @@
+import { tr } from './lang';
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Armory } from './armory';
@@ -89,11 +90,11 @@ export class Range extends Shooter {
   /** 右側槍架：目前種類列出全部槍名，其餘只列種類 */
   private shelf(id: string) {
     const at = this.rack.group(id), el = (t: string, c: string, x = '') => { const e = document.createElement(t); e.className = c; e.textContent = x; return e; };
-    $('shelf').replaceChildren(...this.rack.groups.map((g, i) => { const li = el('li', i === at ? 'on' : ''); li.append(...(i === at ? g.guns.map(s => el('span', s.id === id ? 'cur' : '', s.name)) : [el('span', '', g.kind)]), el('kbd', '', String(i + 1))); return li; }));
+    $('shelf').replaceChildren(...this.rack.groups.map((g, i) => { const li = el('li', i === at ? 'on' : ''); li.append(...(i === at ? g.guns.map(s => el('span', s.id === id ? 'cur' : '', tr(s.name))) : [el('span', '', tr(g.kind))]), el('kbd', '', String(i + 1))); return li; }));
     for (const b of document.querySelectorAll<HTMLElement>('#locker [data-gun]')) b.setAttribute('aria-pressed', String(b.dataset.gun === id));
   }
-  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `滾輪、1–7 換槍　Tab 選槍、選角色與離開　身後有鏡子：V 隱藏手上的槍、C 換角色　${$('keys').textContent}`; }
-  protected hud() { this.weapon.reserve = 999; super.hud(); if (!this.spec.melee) $('reserve').textContent = '備彈不限'; }
+  protected equip(gun: Gun, w: Weapon) { super.equip(gun, w); $('keys').textContent = `${tr('滾輪、1–7 換槍　Tab 選槍、選角色與離開　身後有鏡子：V 隱藏手上的槍、C 換角色')}　${$('keys').textContent}`; }
+  protected hud() { this.weapon.reserve = 999; super.hud(); if (!this.spec.melee) $('reserve').textContent = tr('備彈不限'); }
   /** 球棒打到鋼靶以外的東西：悶響與一點塵土，不留彈孔 */
   protected smash() { const o = this.cam.position, d = new THREE.Vector3(0, 0, -REACH).applyQuaternion(this.cam.quaternion), i = this.hall.hit(o, o.clone().add(d)); if (!i) return; const at = o.clone().addScaledVector(d, i.k), M = MARK[i.kind]; sfx.thwack(at.x, at.z, i.kind !== 'soft'); this.puff(at.clone().addScaledVector(i.n, .05), M.dust, .14, .3); if (i.kind === 'metal') this.chip(at, d, i.n, 5, true); this.force.kick([.15, .05, .5, 1.0, -1.6, .8]); }
   enter(gun: Gun, mode: FireMode) { const w = new Weapon(gun.spec), id = gun.spec.id; if (gun.spec.modes.includes(mode)) w.mode = mode; this.mags.clear(); this.mags.set(id, w); this.swapT = this.lower = 0; this.next = ''; this.rack.use(id); this.shelf(id); this.bullets = []; $('log').hidden = true; this.yaw = this.pitch = 0; this.cam.position.set(STAND, EYE, 0); this.holes.clear(); sfx.room(true); this.equip(gun, w); }
@@ -139,7 +140,7 @@ export class Range extends Shooter {
     const v = b.v.length(), mass = b.mass; t.vel += (b.pellet ? .02 : .12) + mass * v * .28; sfx.ping(t.d);
     const m = this.marks[this.markI++ % this.marks.length]; t.plate.add(m); m.position.set(x, rel, .014); m.visible = true; m.scale.setScalar(1 + t.d / 150);
     this.puff(new THREE.Vector3(x + t.g.position.x, y, -t.d + .1), 0xc9c6ba, .25 + t.d * .003, .3); this.chip(new THREE.Vector3(x + t.g.position.x, y, -t.d + .03), b.v, new THREE.Vector3(0, 0, 1), 14, true);
-    const rows = [['命中距離', `${t.d} m`], ['偏離靶心', `${(Math.hypot(x, rel + BULL) * 100).toFixed(1)} cm`], ['飛行時間', `${b.t.toFixed(3)} s`], ['命中速度', `${Math.round(v)} m/s`], ['動能', `${Math.round(.5 * mass * v * v)} J${b.pellet ? '（單顆）' : ''}`]];
+    const rows = [[tr('命中距離'), `${t.d} m`], [tr('偏離靶心'), `${(Math.hypot(x, rel + BULL) * 100).toFixed(1)} cm`], [tr('飛行時間'), `${b.t.toFixed(3)} s`], [tr('命中速度'), `${Math.round(v)} m/s`], [tr('動能'), `${Math.round(.5 * mass * v * v)} J${b.pellet ? tr('（單顆）') : ''}`]];
     $('log').replaceChildren(...rows.flatMap(([a, c]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = c; return [d, e]; })); $('log').hidden = false;
   }
 }

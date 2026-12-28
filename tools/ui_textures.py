@@ -1,5 +1,5 @@
 """選單介面貼圖：用場景的實拍鐵件、混凝土貼圖（CC0）合成鐵捲門、鐵牌、舊紙、膠帶與噴漆標題。
-用法：python3 -I tools/ui_textures.py <NotoSansTC[wght].ttf>（SIL OFL）"""
+用法：python3 -I tools/ui_textures.py <NotoSansTC[wght].ttf> <SairaStencilOne-Regular.ttf>（皆為 SIL OFL）"""
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -48,18 +48,26 @@ w, h = 420, 90; y, x = np.mgrid[0:h, 0:w].astype(np.float32); a = np.ones((h, w,
 # ── 文字磨損遮罩 ──
 w, h = 900, 300; n = noise(w, h, 26, 6) + .06 * (rng.random((h, w)) - .5); save('wear', np.ones((h, w, 3)), .34 + .66 * sm(.70, .64, n), 60)
 # ── 噴漆標題 ──
+def spray(name, m, g, r_):  # m 為原字形，g 為挖掉模板支撐條後的字形
+    global rng; rng = r_; h, w = g.shape; g0 = np.asarray(m, np.float32) / 255
+    blur = lambda q, r: np.asarray(Image.fromarray((np.clip(q, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32); body = blur(g, 1.3); wear = noise(w, h, 60, 6) + .05 * (rng.random((h, w)) - .5); body *= .30 + .70 * sm(.70, .63, wear)
+    halo = blur(g, 24) * .30 * (rng.random((h, w)) < .30) + blur(g, 9) * .16; drip = np.zeros((h, w), np.float32); bot = lambda c: np.nonzero(g0[:, c] > .5)[0]
+    for _ in range(17):
+        c = int(rng.integers(100, w - 100)); r = bot(c)
+        if not len(r): continue
+        L = int(30 + rng.random() ** 2 * 130); wd = 2.2 + rng.random() * 2.2; t = np.arange(L); y0 = r[-1] - 6
+        for q in t:
+            if y0 + q < h: s = wd * (1 - .45 * q / L) + (1.8 if q > L - 9 else 0); drip[y0 + q] = np.maximum(drip[y0 + q], sm(s + .8, s - .8, np.abs(x[0] - c - np.sin(q * .03) * 1.5)) * .85)
+    al = np.clip(np.maximum(body, drip) + halo, 0, 1); col = np.ones((h, w, 3)) * np.array([.87, .84, .74]) * (.80 + .3 * noise(w, h, 120, 4))[..., None]; r = sm(.58, .74, noise(w, h, 90, 5))[..., None]; col = col * (1 - .38 * r) + np.array([.55, .30, .16]) * .38 * r; save(name, col, al, 78)
 rng = np.random.default_rng(29); txt = '廢城撤離'; f = ImageFont.truetype(font, 450); f.set_variation_by_axes([900]); w, h = 1960, 640; m = Image.new('L', (w, h)); d = ImageDraw.Draw(m); px = 80; mid = []
 for ch in txt: b = d.textbbox((px, -20), ch, font=f); d.text((px, -20), ch, 255, font=f); mid.append((b[0] + b[2]) / 2); px += 446
 g0 = np.asarray(m, np.float32) / 255; g = g0.copy()
 for i, cx in enumerate(mid):  # 模板支撐條
     for o in ((30,), (-52,), (-60,), (40,))[i]: g[:, int(cx + o) - 5:int(cx + o) + 5] = 0
-blur = lambda q, r: np.asarray(Image.fromarray((np.clip(q, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
-y, x = np.mgrid[0:h, 0:w].astype(np.float32); body = blur(g, 1.3); wear = noise(w, h, 60, 6) + .05 * (rng.random((h, w)) - .5); body *= .30 + .70 * sm(.70, .63, wear)
-halo = blur(g, 24) * .30 * (rng.random((h, w)) < .30) + blur(g, 9) * .16; drip = np.zeros((h, w), np.float32); bot = lambda c: np.nonzero(g0[:, c] > .5)[0]
-for _ in range(17):
-    c = int(rng.integers(100, w - 100)); r = bot(c)
-    if not len(r): continue
-    L = int(30 + rng.random() ** 2 * 130); wd = 2.2 + rng.random() * 2.2; t = np.arange(L); y0 = r[-1] - 6
-    for q in t:
-        if y0 + q < h: s = wd * (1 - .45 * q / L) + (1.8 if q > L - 9 else 0); drip[y0 + q] = np.maximum(drip[y0 + q], sm(s + .8, s - .8, np.abs(x[0] - c - np.sin(q * .03) * 1.5)) * .85)
-al = np.clip(np.maximum(body, drip) + halo, 0, 1); col = np.ones((h, w, 3)) * np.array([.87, .84, .74]) * (.80 + .3 * noise(w, h, 120, 4))[..., None]; r = sm(.58, .74, noise(w, h, 90, 5))[..., None]; col = col * (1 - .38 * r) + np.array([.55, .30, .16]) * .38 * r; save('title', col, al, 78)
+spray('title', m, g, rng)
+# 英文標題：字型本身就是模板字，不必再挖支撐條
+m = Image.new('L', (w, h)); d = ImageDraw.Draw(m)
+for txt, y in (('RUINED CITY', 20), ('EVAC', 300)):
+    f = ImageFont.truetype(sys.argv[2], 300); b = d.textbbox((0, 0), txt, font=f); d.text((80 - b[0], y - b[1] + 10), txt, 255, font=f)
+spray('title_en', m, np.asarray(m, np.float32) / 255, np.random.default_rng(41))
