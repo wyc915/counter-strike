@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { listen, sfx } from '../audio';
 import { type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids } from '../core/city';
-import { EXIT_R, MAX_HP, type Pickup, type Player, REVIVE, Sim, type SimEvent, type Snapshot } from '../core/sim';
+import { EXIT_R, type Load, MAX_HP, type Pickup, type Player, REVIVE, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { Weapon } from '../core/weapon';
 import { type Difficulty, MONSTERS, type Part } from '../data/monsters';
 import type { Link, Msg } from '../net';
-import { type Bullet, clamp, Shooter } from '../shooter';
+import { type Bullet, clamp, Shooter, sound } from '../shooter';
 import type { Gun } from '../weapons/kit';
 import { CityView, MOON } from '../world/cityview';
 import type { Place } from '../fx';
@@ -16,6 +16,8 @@ import { Decals, Items } from '../world/effects';
 import { Hud } from './hud';
 
 const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, SLOTS = 4, TICK = 1 / 15, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
+/** 檢查其他玩家傳來的換彈狀態 */
+function loadOf(v: unknown): Load { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, r = Array.isArray(o.r) ? o.r : null, dur = r ? num(r[1], 0, 60) : 0; return { r: r && dur > .1 ? [num(r[0], 0, dur), dur, num(r[2], 0, 3), num(r[3], 0, 999), num(r[4], 0, 999)] : null, mag: num(o.mag, 0, 999), ch: num(o.ch, 0, 1) }; }
 export interface GunSource { get(id: string): Gun; model(id: string): THREE.Object3D | undefined; ids: string[] }
 interface Slot { id: string; w: Weapon }
 
@@ -29,7 +31,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.ids.includes(id) ? this.arms?.stance(guns.get(id)) : undefined); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.ids.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = (x, z, h) => sfx.step(x, z, h);
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n - 1); if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
@@ -64,7 +66,7 @@ export class Game extends Shooter {
   receive(from: string, m: Msg) {
     if (!this.sim) return; const S = this.sim;
     if (this.link.host) { const p = S.players.get(from); if (!p) return;
-      if (m.t === 'me') { Object.assign(p, { x: num(m.x, -HALF_X, HALF_X), y: num(m.y, 0, 9), z: num(m.z, -HALF_Z, HALF_Z), yaw: num(m.yaw), pitch: num(m.pitch, -1.5, 1.5), gun: str(m.gun), crouch: !!m.crouch, moving: num(m.moving, 0, 8), use: !!m.use }); }
+      if (m.t === 'me') { Object.assign(p, { x: num(m.x, -HALF_X, HALF_X), y: num(m.y, 0, 9), z: num(m.z, -HALF_Z, HALF_Z), yaw: num(m.yaw), pitch: num(m.pitch, -1.5, 1.5), gun: str(m.gun), crouch: !!m.crouch, moving: num(m.moving, 0, 8), use: !!m.use, load: loadOf(m.load) }); }
       else if (m.t === 'hit' && !p.down) S.hit(from, num(m.id, 0, 1e9), num(m.energy, 0, 2e4), (['head', 'torso', 'limb', 'heart'].includes(m.part as string) ? m.part : 'limb') as Part, num(m.dx), num(m.dz));
       else if (m.t === 'shot') { S.noise(p.x, p.z, num(m.r, 0, 120), from); this.heard(p, num(m.boom, 0, 3)); for (const id of S.players.keys()) if (id !== from && id !== this.me.id) this.link.send({ t: 'shot', id: from, boom: num(m.boom, 0, 3) }, id, true); }
       else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.drop('gun', p.x, p.z, str(m.gun), num(m.mag, 0, 999)); return; }
@@ -127,7 +129,8 @@ export class Game extends Shooter {
     if (this.link.host) { if (run) { S.update(dt); if (S.events.length) { const list = S.events; S.events = []; this.send({ t: 'ev', list }); this.events(list); } } } else S.coast(dt);
     super.update(run ? dt : 0); const p = this.cam.position; this.cam.rotation.z = this.deathCam * .9 + this.hurtKick; this.cam.rotation.x += Math.abs(this.hurtKick) * .4; this.cam.updateMatrixWorld();
     if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);
-    if ((this.net += dt) >= TICK) { this.net %= TICK; if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot() as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, crouch: me.crouch, moving: me.moving, use: me.use }, true); }
+    { const w = this.weapon, r = w.reload, c = (v: number) => Math.round(v * 1000) / 1000; me.load = { r: r && [c(r.t), c(r.dur), +r.empty + 2 * +!!r.clip, r.n, r.loaded], mag: w.mag, ch: +w.chambered }; }
+    if ((this.net += dt) >= TICK) { this.net %= TICK; if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot() as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25 && !(q.kind === 'med' && me.hp >= MAX_HP)) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
     if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) sfx.growl(m.type, m.x, m.z); }

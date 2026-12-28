@@ -8,7 +8,8 @@ import { sfx } from './audio';
 import { Casings, EJECT, MuzzleFx, Smoke, Sparks, type Place } from './fx';
 import { Arms } from './actors/arms';
 import { loadBodies } from './actors/body';
-import { act, boltCycle, curve, hand, impulse, reach, Spring6, track, type HandAt, type Sound, type V6 } from './viewmodel';
+import { apply, cycling, type GunState, pose as act, pumpTime, shellInHand, single } from './action';
+import { impulse, Spring6, type Sound, type V6 } from './viewmodel';
 
 const $ = (id: string) => document.getElementById(id)!;
 export const D2R = Math.PI / 180, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, smooth = THREE.MathUtils.smoothstep;
@@ -20,7 +21,7 @@ const SYNTH: Partial<Record<Sound, () => void>> = {
   rackBack: () => sfx.slide(0, .26), rackGo: () => { sfx.slide(); sfx.clack(.02); }, lidOpen: () => sfx.click(0, 1700, .4), lidShut: () => { sfx.thunk(0, 1.2); sfx.clack(.01); }, belt: () => sfx.click(0, 3600, .2),
 };
 const VOL: Partial<Record<Sound, number>> = { release: .9, drag: .8, index: .8, belt: .8 };
-function sound(id: string, s: Sound) {
+export function sound(id: string, s: Sound) {
   if (s === 'cloth') return sfx.rustle(0, 2.2); if (s === 'drop') return sfx.rustle(0, 1.2); if (s === 'drag') sfx.rustle(.02, 1.2); if (s === 'belt') for (let i = 1; i < 4; i++) sfx.mech(id, 'belt', .55, i * .055);
   if (!sfx.mech(id, s, VOL[s])) SYNTH[s]?.();
 }
@@ -153,29 +154,22 @@ export abstract class Shooter {
     // 槍身位置：腰射與瞄準之間內插；瞄準時瞄線對齊畫面中心
     const eyeX = g.view.eye(pose), hip = g.view.hip, inv = 1 - a, S = this.spec; this.look.multiplyScalar(Math.exp(-12 * dt)); const lx = clamp(this.look.x * .0005, -.05, .05), ly = clamp(this.look.y * .0005, -.05, .05);
     if (this.ejectT > 0 && (this.ejectT -= dt) <= 0) this.eject();
-    const r = w.reload, rt = r ? r.t / r.dur : 0, A = r && (!S.shellReload || r.clip) ? act(S, r.empty) : null, C = this.cycling ? boltCycle(this.boltT / S.boltAction!, this.spec.id === 'awm') : null, load = r && S.shellReload && !r.clip ? reach(r.t / .34) * (1 - reach((r.t - r.dur + .34) / .3)) : 0;
-    const m: V6 = A ? curve(A.gun, rt) : C ? C.gun : load && S.boltAction ? [-.026 * load, .042 * load, -.07 * load, .15 * load, .12 * load, .17 * load] : load ? [-.035 * load, .075 * load, -.07 * load, .20 * load, .20 * load, -.46 * load] : NONE;
+    const st = this.state, r = w.reload, T = act(st, pose), { A, rt, carry, load, gun: m } = T; this.boltT += dt; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode];
     // 步伐：左右擺動與上下起伏成 8 字形，衝刺時幅度加大
     const spr = smooth(this.sprint, 0, 1), heavy = clamp(S.weight / 4, .45, 2); this.stride += dt * (mv > .05 ? 5.4 + 3.4 * Math.min(mv, 1.6) : 0); const ph = this.stride, bob = mv * (1 + spr * 2.1), bx = Math.cos(ph) * .0052 * bob, by = -Math.abs(Math.sin(ph)) * .0070 * bob + .0035 * bob, breathe = Math.sin(this.time * 1.35) * .0014, idle = Math.sin(this.time * .83 + 1) * .0011;
     // 視角慣性：槍身先落後、再稍微衝過頭
     this.drift.update(dt, [-lx * .22, ly * .20, 0, -ly * 1.0, -lx * 1.25, -lx * 1.7]); const D = this.drift.x, F = this.force.x, sw = inv + a * .10, trip = Math.sin(Math.PI * a) * (this.aim ? 1 : -.6);
     this.sway.position.set(inv * (hip[0] + bx) + m[0] + D[0] * sw + F[0] - spr * .045 + this.lower * .05 + idle * inv, -THREE.MathUtils.lerp(S.sightHeight, this.sightY, a) - inv * hip[1] + by * (inv + a * .12) + m[1] + D[1] * sw + F[1] - trip * .010 + breathe * inv - spr * .055 - this.lower * .16, eyeX - inv * hip[2] + F[2] + m[2] + spr * .035);
     this.sway.rotation.set(m[3] + D[3] * sw + F[3] + this.kick.heat * .05 * inv - this.lower * .45 - spr * (S.stocked ? .22 : -.10) + Math.sin(ph * 2) * .006 * bob * inv + breathe * 1.8 * inv, inv * .03 + m[4] + D[4] * sw + F[4] + this.lower * .5 + spr * (S.stocked ? .72 : .16) + Math.cos(ph) * .010 * bob * inv, m[5] + D[5] * sw + F[5] - inv * .035 - trip * .05 + this.lower * .25 + spr * (S.stocked ? .30 : .10) + Math.cos(ph) * .012 * bob * inv);
-    // 零件動作
-    this.boltT += dt; const cyc = this.boltT / .062; pose.bolt = w.boltLocked && this.spec.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下一行處理
-    pose.trigger = (w as unknown as { held: boolean }).held && !r ? 1 : 0; pose.mode = { safe: 0, semi: 1, auto: 2 }[w.mode]; pose.charge = pose.mag = 0; pose.magVisible = true; pose.rounds = S.clearMag ? w.mag : Math.min(w.mag, 2); pose.turn = 0; let carry = 0;
-    if (A) { // 分鏡：零件、聲音與衝擊
-      if (A.bolt) pose.bolt = track(A.bolt, rt); if (A.charge) pose.charge = track(A.charge, rt); pose.mag = track(A.mag, rt); carry = track(A.carry, rt); pose.magVisible = rt < A.hide[0] || rt > A.hide[1]; if (A.turn) pose.turn = track(A.turn, rt); if (A.feed) pose.feed = track(A.feed, rt); if (rt > A.fresh) pose.rounds = S.clearMag || S.clipReload ? Math.min(S.magSize, w.mag + w.reserve) : 2;
-      if (S.clipReload) { pose.lid = 1; if (rt > A.drop!) pose.magVisible = false; }
+    if (A) { // 分鏡：聲音與衝擊
       if (A.eject !== undefined && this.lastT < A.eject && rt >= A.eject && r!.empty) this.eject();
       if (A.drop !== undefined && this.lastT < A.drop && rt >= A.drop) this.toss(r!.empty);
       for (const h of A.hits) if (this.lastT < h.t && rt >= h.t) { sound(S.id, h.s); const v = impulse(h); this.force.kick(v, 1 / Math.sqrt(heavy)); this.jolt.kick([0, 0, 0, v[3] * .055 - v[1] * .12, v[4] * .05, v[5] * .05]); } this.lastT = rt;
     }
-    this.special(dt, r, rt, cyc, A); if (g.parts.magazine) g.parts.magazine.rotation.z = 0; g.update();
-    if (carry > 0) { const o = g.parts.magazine; o.position.x -= carry * 130; o.position.y -= carry * 170; o.position.z -= carry * 70; o.rotation.z += carry * .5; }
+    this.special(st, A); apply(g, carry);
     this.fallMag(dt);
-    if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), g.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.viewCam.quaternion), ...this.hands(A, r, rt));
-      if (load && pose.magVisible && S.pump && S.shellReload) { const f = (r!.t - S.shellReload.start) / S.shellReload.each % 1, o = g.parts.shell; o.position.lerp(this.arms.held, 1 - reach((f - .36) / .12)); } } // 霰彈先握在掌中，到裝填口才送入
+    if (this.arms) { this.rig.updateMatrixWorld(true); this.arms.update(g.root.worldToLocal(this.viewCam.position.clone()), g.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.viewCam.quaternion), T.L, T.R);
+      if (load && pose.magVisible && S.pump && S.shellReload) g.parts.shell.position.lerp(this.arms.held, shellInHand(S, r!)); }
     // 槍口焰
     this.viewScene.updateMatrixWorld(); const fa = this.flash.update(dt, a), at = this.flash.root; g.muzzle.getWorldPosition(at.position); g.root.getWorldQuaternion(at.quaternion);
     this.light.position.copy(this.sway.worldToLocal(at.position.clone())); this.light.intensity = fa * 1.1; this.wlight.position.copy(at.position); this.wlight.intensity = fa * this.glare * (.18 + this.flash.spec.size * .75);
@@ -184,47 +178,24 @@ export abstract class Shooter {
     const n = Math.max(1, Math.ceil(dt / .002)); this.bullets = this.bullets.filter(b => { for (let i = 0; i < n; i++) { const p0 = b.p.clone(); step(b.p, b.v, b.bc, dt / n); b.t += dt / n; if (this.collide(b, p0) || b.t > 5) return false; } return true; });
     $('cross').style.opacity = String(1 - smooth(this.ads, .1, .5)); $('cross').style.setProperty('--g', `${14 + this.kick.heat * 12 + mv * 5}px`);
   }
-  /** 左右手此刻的位置 */
-  private hands(A: ReturnType<typeof act> | null, r: Reload | null, rt: number): [HandAt, HandAt] {
-    const R: HandAt = { a: 'R', b: 'R', k: 0, arc: 0 }, L = (a: string, b = a, x = 0): HandAt => { const k = reach(x); return { a, b, k, arc: Math.sin(Math.PI * k) }; };
-    if (A) return [hand(A.L, rt), hand(A.R, rt)];
-    if (!r) return [L('support'), this.cycling ? boltCycle(this.boltT / this.spec.boltAction!, this.spec.id === 'awm').R : R];
-    if (this.spec.boltAction) { const T = this.single(r), g = (a: string, b: string, x: number): HandAt => { const k = reach(x); return { a, b, k, arc: Math.sin(Math.PI * k) }; }; // 逐發壓入：右手開栓、取彈、拇指壓下，最後關栓
-      return [L('support'), T.u < 0 ? T.o < .55 ? g('R', 'rack', T.o / .26) : g('rack', 'pouchR', (T.o - .62) / .38) : T.c >= 0 ? T.c < .62 ? g('round', 'rack', T.c / .24) : g('rack', 'R', (T.c - .70) / .30) : T.u < .46 ? { ...g('pouchR', 'round', T.u / .46), full: true } : T.u < .74 || T.last ? g('round', 'round', 0) : g('round', 'pouchR', (T.u - .74) / .26)]; }
-    const q = this.spec.shellReload!, i = (r.t - q.start) / q.each, end = q.start + r.n * q.each; if (i < 0) return [L('support', 'dip', r.t / q.start), R]; if (r.t >= end) return [L('push', 'support', (r.t - end) / .26), R]; const f = i % 1; return [f < .48 ? { ...L('dip', 'load', f / .48), full: true } : f < .72 ? L('load', 'push', (f - .48) / .24) : i > r.n - 1 ? L('push') : L('push', 'dip', (f - .72) / .28), R];
-  }
+  private get state(): GunState { const w = this.weapon; return { S: this.spec, r: w.reload, boltT: this.boltT, mag: w.mag, reserve: w.reserve, rounds: w.rounds, held: (w as unknown as { held: boolean }).held }; }
   /** 射擊後正在拉栓 */
-  private get cycling() { const S = this.spec, w = this.weapon; return !!S.boltAction && !w.reload && w.rounds > 0 && this.boltT < S.boltAction; }
-  /** 栓動槍逐發裝填的進度：o 開栓、u 單發（-1 為尚未開始）、c 關栓（-1 為尚未開始） */
-  private single(r: Reload) { const q = this.spec.shellReload!, i = (r.t - q.start) / q.each, end = q.start + r.n * q.each; return { o: r.t / q.start, u: i < 0 ? -1 : i % 1, c: r.t >= end ? (r.t - end) / q.end : -1, last: i > r.n - 1 }; }
+  private get cycling() { return cycling(this.state); }
   /** 空彈匣脫離槍身後依重力落下 */
   private toss(empty: boolean) {
     this.tossed?.o.removeFromParent(); const m = this.gun.parts.magazine, o = m.clone(); m.updateWorldMatrix(true, false); m.matrixWorld.decompose(o.position, o.quaternion, o.scale); o.visible = true; if (this.spec.clipReload) o.children[1].visible = false; this.viewScene.add(o); void empty;
     const down = new THREE.Vector3(-.22, -1, 0).applyQuaternion(o.quaternion).normalize(); if (this.spec.clipReload) down.set(.45, 1.5, .15).applyQuaternion(this.cam.quaternion); this.tossed = { o, v: down.multiplyScalar(.9), w: 1.5 + Math.random() * 2, t: 0 };
   }
   private fallMag(dt: number) { const q = this.tossed; if (!q) return; q.t += dt; q.v.y -= 9.81 * dt; q.o.position.addScaledVector(q.v, dt); q.o.rotateZ(q.w * dt); q.o.rotateX(q.w * .6 * dt); if (q.t > .55) { q.o.removeFromParent(); this.tossed = null; sfx.clatter(); } }
-  /** 開膛待擊與泵動槍的動作，覆寫一般閉膛槍的槍機姿態 */
-  protected special(dt: number, r: Reload | null, rt: number, cyc: number, A: ReturnType<typeof act> | null) {
-    const S = this.spec, pose = this.gun.pose, w = this.weapon;
-    if (S.openBolt) {
-      const ready = w.mag > 0 ? 1 : 0;
-      pose.bolt = cyc < 1 ? 1 - Math.sin(Math.PI * cyc) * (ready || cyc < .5 ? 1 : 0) : ready; if (!ready && cyc >= .5) pose.bolt = 0; pose.charge = 0;
-      if (A) { pose.lid = track(A.lid!, rt); pose.rounds = r!.empty && rt < A.fresh ? 0 : rt < A.fresh ? w.mag : 200; if (r!.empty) { pose.charge = track(A.charge!, rt); pose.bolt = track(A.bolt!, rt); } else pose.bolt = 1; } else { pose.lid = 0; pose.rounds = w.mag; } pose.feed = r ? 1 : Math.min(1, this.boltT / .058);
-    }
+  /** 拉栓與泵動的聲音和手感；零件位置由 action.ts 決定 */
+  private special(st: GunState, A: unknown) {
+    const { S, r } = st;
     if (S.boltAction) {
-      const C = this.cycling ? boltCycle(this.boltT / S.boltAction, this.spec.id === 'awm') : null, was = this.boltWas; if (!A) { pose.bolt = C?.bolt ?? 0; pose.turn = C?.turn ?? 0; pose.lid = 0; pose.feed = 1; }
-      const cue = (open: boolean) => { sound(S.id, open ? 'rackBack' : 'rackGo'); this.force.kick(open ? [0, .05, .26, 1.2, -.2, .5] : [0, -.05, -.30, -1.3, .1, -.5]); };
-      if (C) { const x = this.boltT / S.boltAction; if (was < .36 && x >= .36) cue(true); if (was < .64 && x >= .64) cue(false); this.boltWas = x; } else this.boltWas = 0;
-      if (r && !A) { const T = this.single(r), k = (x: number, a: number, b: number) => reach((x - a) / (b - a)), o = T.c >= 0 ? T.c : -1;
-        pose.turn = o >= 0 ? 1 - k(o, .50, .66) : k(T.o, .26, .40); pose.bolt = o >= 0 ? 1 - k(o, .26, .50) : k(T.o, .38, .56); pose.lid = 1; pose.rounds = 1; pose.magVisible = T.u > .10 && T.u < .76 && o < 0; pose.mag = T.u < .46 ? 1 - reach((T.u - .06) / .40) : 0; pose.feed = k(T.u, .50, .70);
-        const st = r.t; if (this.lastT < q0(S, .42) && st >= q0(S, .42)) { cue(true); if (r.empty) this.eject(); } if (o >= 0 && this.lastT < r.dur - S.shellReload!.end * .58 && st >= r.dur - S.shellReload!.end * .58) cue(false); this.lastT = st; }
+      const was = this.boltWas, cue = (open: boolean) => { sound(S.id, open ? 'rackBack' : 'rackGo'); this.force.kick(open ? [0, .05, .26, 1.2, -.2, .5] : [0, -.05, -.30, -1.3, .1, -.5]); };
+      if (cycling(st)) { const x = this.boltT / S.boltAction; if (was < .36 && x >= .36) cue(true); if (was < .64 && x >= .64) cue(false); this.boltWas = x; } else this.boltWas = 0;
+      if (r && !A) { const o = single(S, r).c, t = r.t, shut = r.dur - S.shellReload!.end * .58; if (this.lastT < q0(S, .42) && t >= q0(S, .42)) { cue(true); if (r.empty) this.eject(); } if (o >= 0 && this.lastT < shut && t >= shut) cue(false); this.lastT = t; }
     }
-    if (S.pump) {
-      this.pumpT = r?.empty && r.t > r.dur - .5 ? r.t - (r.dur - .5) : this.boltT > .2 ? this.boltT - .2 : 0;
-      const was = this.pumpWas; this.pumpWas = this.pumpT; if (was < .02 && this.pumpT >= .02) { sound(S.id, 'rackBack'); this.force.kick([0, .05, .34, 1.5, -.2, -.5]); } if (was < .21 && this.pumpT >= .21) { sound(S.id, 'rackGo'); this.force.kick([0, -.05, -.40, -1.7, .2, .5]); }
-      const p = this.pumpT; pose.bolt = smooth(p, 0, .15) * (1 - smooth(p, .2, .38)); pose.charge = 0;
-      const q = S.shellReload!, i = r ? (r.t - q.start) / q.each : -1, f = i % 1; pose.magVisible = i > 0 && i < (r?.n ?? 0) && f > .02; pose.mag = pose.magVisible ? f < .5 ? Math.max(.12, .55 * reach((f - .1) / .38)) : .55 + .45 * reach((f - .5) / .24) : 0;
-    }
+    if (S.pump) { const was = this.pumpWas; this.pumpWas = this.pumpT = pumpTime(st); if (was < .02 && this.pumpT >= .02) { sound(S.id, 'rackBack'); this.force.kick([0, .05, .34, 1.5, -.2, -.5]); } if (was < .21 && this.pumpT >= .21) { sound(S.id, 'rackGo'); this.force.kick([0, -.05, -.40, -1.7, .2, .5]); } }
   }
   protected drawWorld(r: THREE.WebGLRenderer) { r.render(this.world, this.cam); }
   render(r: THREE.WebGLRenderer) { r.autoClear = false; r.clear(); const e = r.toneMappingExposure; r.toneMappingExposure = e * this.exposure; this.drawWorld(r); r.toneMappingExposure = e; if (!this.scoped) { r.clearDepth(); r.render(this.viewScene, this.viewCam); } r.autoClear = true; }
