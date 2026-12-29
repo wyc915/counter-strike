@@ -22,7 +22,7 @@ for (const who of await p.evaluate('names')) {
   for (const { name, hash, size, span, layers } of await p.evaluate(n => window.bake(n), who)) {
     all[name] = { hash, span }; const f = l => `${dir}/${name}.${l}.webp`, L = Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, Buffer.from(v, 'base64')]));
     const solid = name !== 'crawler-skin' && !name.endsWith('cloth') && !name.endsWith('sleeve'); // 外部模型的細節主要在法線貼圖，粗糙度與高度用一半解析度以控制下載量
-    const ext = L.n && name.endsWith('-skin'), k = ext ? 2 : 1; save(f('c'), solid ? 'RGB' : 'RGBA', size, ext ? 82 : 90, solid ? pick(L.c, 3) : L.c);
+    const ext = L.n && /-(skin|head)$/.test(name), k = ext ? 2 : 1; save(f('c'), solid ? 'RGB' : 'RGBA', size, ext ? 82 : 90, solid ? pick(L.c, 3) : L.c);
     save(f('r'), 'L', size, 80, L.r, k); save(f('h'), 'L', size, ext ? 86 : 92, L.h, k); if (L.n) save(f('n'), 'RGB', size, ext ? 68 : 90, pick(L.n, 3)); console.log(name, size);
   }
 }

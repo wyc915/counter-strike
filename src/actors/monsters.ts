@@ -95,12 +95,17 @@ const OFFICE: Model = { age: { fade: .45, mold: .5, mud: .55, gore: .6 }, jaw: [
 const SKULL: Model = { age: { fade: .5, mold: .45, mud: .6, grime: .9, gore: .75, wet: .3, lift: 1.25 }, jaw: [0, 1.70, .075], gape: -.95, chin: p => p.y < 1.715 && p.y > 1.505 && Math.abs(p.x) < .019 && (p.y > 1.60 || p.z > .125) ? ss(p.z + (p.y - 1.70) * .15, .066, .082) * ss(1.712 - p.y, 0, .05) : 0, mouth: [0, 1.72, .17], eye: [.034, 1.80, .165], hunch: .75, thick: .85,
   skin: `col=mix(vec3(L),col,.9)*(.42+.28*n1)*mix(1.,.72,sm(.35,.7,L)); rough=clamp(rough*.55+.34,.44,.85); height+=D*.0006; col=mix(col,vec3(.030,.006,.005),sm(.52,.66,n1*.7+n2*.32)*.55);` };
 /** 爬行者：LasquetiSpice；衣領內補上髒汙的內衣，破口加深 */
-const CRAWL: Model = { age: { fade: .4, mold: .5, mud: .5, grime: 1, gore: .7, front: .9, lift: 1.25 }, jaw: [0, 1.50, 0], bite: -.16, gape: .24, chin: chin(1.50, 0, .24, .44, 1.405, 0, .055), mouth: [0, 1.475, .075], eye: [.032, 1.545, .06], cut: true,
+const CRAWL: Model = { age: { fade: .4, mold: .5, mud: .5, grime: 1, gore: .7, front: .9, lift: 1.25 }, jaw: [0, 1.505, -.004], bite: -.03, gape: .22, mouth: [0, 1.475, .075], eye: [.030, 1.5435, .050], cut: true,
+  chin: p => (1 - ss(p.y, 1.471, 1.477)) * ss(p.z - Math.max(0, 1.454 - p.y) * .9, 0, .025), // 以嘴縫分界，喉嚨不跟著動
+  // in_ 為喉嚨深處，gr 為臉上乾掉的泥塊
+  head: `col=ph*(.80+.45*n2); rough=clamp(rough,.25,.95); float in_=sm(.052,.030,P.z)*sm(.024,.017,abs(P.x))*sm(1.452,1.460,P.y)*sm(1.494,1.486,P.y); col*=1.-.93*in_; rough=mix(rough,1.,in_);
+   col*=mix(1.,.42+.3*n2,sm(1.462,1.436,P.y-P.z*.25));
+   float gr=sm(.44,.54,fbm(vec3(P.x*16.,P.y*13.,P.z*16.)+4.)*.6+n2*.4)*max(max(sm(1.462,1.438,P.y),sm(.075,.02,length((P-vec3(-.045,1.515,.06))*vec3(1.,.8,1.)))*.9),sm(1.565,1.59,P.y)*.7)*(1.-sm(.034,.026,length(P-mouth))*.8)*sm(.016,.021,distance(P,eyeL));
+   col=mix(col,mix(vec3(.030,.020,.012),vec3(.115,.084,.052),sm(.35,.65,n3)),gr*.9); height+=gr*(.0010+.0016*n3); rough=mix(rough,.97,gr);`,
   skin: `float face=1.-sm(.07,.12,length(P-vec3(0.,1.51,.05))), chest=sm(1.345,1.325,P.y+.6*P.x*P.x)*step(1.0,P.y)*step(-.01,P.z)*(1.-sm(.10,.135,abs(P.x)));
    col=mix(vec3(L),col,.78)*vec3(.74,.72,.68)*(.62+.45*n1); rough=clamp(rough*.35+.56,.6,.95);
    vec3 vest=vec3(.17,.16,.14)*(.55+.7*n2); col=mix(col,vest,chest); nm=normalize(mix(nm,vec3(0.,0.,1.),chest*.85)); height=mix(height,(n2-.5)*.003,chest); rough=mix(rough,.9,chest);
-   col=mix(col,vec3(.050,.040,.028)*(.6+.8*n3),sm(.42,.74,n1*.62+n2*.42)*.66*(1.-face*.8)); float bl=sm(.55,.65,fbm(P*vec3(11.,7.,11.)+seed)+chest*.03)*(1.-face*.8); col=mix(col,mix(vec3(.055,.007,.005),vec3(.015,.003,.003),n2),bl*.8);
-   float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,vec3(.42,.38,.28),sm(.013,.009,de)*.55);` };
+   col=mix(col,vec3(.050,.040,.028)*(.6+.8*n3),sm(.42,.74,n1*.62+n2*.42)*.66*(1.-face*.8)); float bl=sm(.55,.65,fbm(P*vec3(11.,7.,11.)+seed)+chest*.03)*(1.-face*.8); col=mix(col,mix(vec3(.055,.007,.005),vec3(.015,.003,.003),n2),bl*.8);` };
 /** 裝甲巨漢：ItsKrish7；護具與頭盔為另外加上 */
 const BERSERK: Model = { age: { fade: .3, mold: .35, mud: .75, gore: .55 }, jaw: [-.05, 1.92, .48], bite: -.16, gape: .20, chin: chin(1.92, .48, .35, .50, 1.70, -.05, .125), mouth: [0, 1.7, .6], eye: [.035, 1.85, .6], thick: 1.25, hunch: .35, plates: true,
   skin: `col=mix(vec3(L),col,1.05)*vec3(.80,.76,.72)*(.62+.40*n1); rough=.62+.2*n2; height=D*.0022+(n3-.5)*.0009; float wet=sm(.04,.14,(ph.r-ph.g)/(ph.r+.03)*step(.02,ph.r))*sm(.45,.62,n2); rough=mix(rough,.36,wet*.7); float vr=sm(.88,.95,ridge(P*16.+n1*1.5)); col=mix(col,vec3(.05,.035,.05),vr*.35); height+=vr*.0007;` };

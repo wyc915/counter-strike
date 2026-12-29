@@ -24,7 +24,7 @@
   "span": 0.007717
  },
  "crawler-skin": {
-  "hash": "1vn7i2n",
+  "hash": "wieie2",
   "span": 0.007652
  },
  "spitter-skin": {
@@ -94,5 +94,9 @@
  "leaper-skin": {
   "hash": "1vaezk9",
   "span": 0.010594
+ },
+ "crawler-head": {
+  "hash": "1nvtytj",
+  "span": 0.008191
  }
 }
