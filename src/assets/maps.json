@@ -92,11 +92,15 @@
   "span": 0.008145
  },
  "leaper-skin": {
-  "hash": "1vaezk9",
-  "span": 0.010594
+  "hash": "11i3cy9",
+  "span": 0.010482
  },
  "crawler-head": {
   "hash": "1nvtytj",
   "span": 0.008191
+ },
+ "leaper-head": {
+  "hash": "1qxelzz",
+  "span": 0.006914
  }
 }

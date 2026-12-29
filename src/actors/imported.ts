@@ -11,7 +11,7 @@ export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];
   /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
   /** 命中範圍的軀幹粗細 */ thick?: number; /** 駝背程度倍率：模型本身已駝背時調低 */ hunch?: number;
-  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 陳舊與髒汙的份量 */ age?: Age;
+  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 手持武器的著色（網格 axe、原稿 x*），跟著右手 */ axe?: string; /** 長髮髮片的貼圖（網格 hair） */ mane?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 陳舊與髒汙的份量 */ age?: Age;
 }
 const V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -48,13 +48,15 @@ export function aged(A: Anatomy, o: Age = {}, cav = 'D') {
 /** 建立外部模型的外觀，輸出格式與 buildLook 相同 */
 export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: number, name: string): Built {
   const I = INFO[`../assets/ext/${name}.json`], rest = I.rest.map(V), tip = I.tip.map(V); rest[boneId('jaw')].fromArray(M.jaw); rest[boneId('eyeL')].fromArray(M.eye); rest[boneId('eyeR')].fromArray(M.eye).x *= -1;
-  const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, eye: V(M.eye), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
+  const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, eye: V(M.eye), axe: !!M.axe, rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
   const u = (o: Record<string, string>): Record<string, THREE.IUniform> => ({ ...Object.fromEntries(Object.entries(o).map(([k, t]) => [k, { value: photo(`${name}_${t}`) }])), seed: { value: L.seed }, mouth: { value: mouth }, eyeL: { value: V(M.eye) }, eyeR: { value: V(M.eye).setX(-M.eye[0]) } });
   const out: Built = { A, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
   if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin + aged(A, { ...M.age, gore: .15, mold: .25 }), u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit + aged(A, M.age), u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
   else if (M.head) {
     const head = geometry(name, 'head', M.chin), body = geometry(name, 'skin'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-head`, r, head, BASE + M.head + aged(A, { ...M.age, gore: .25, mold: .3, front: 0 }), u({ photoT: 'ha', nrmT: 'hn', roughT: 'hr' }), size, true), { side: THREE.DoubleSide }) };
     out.cloth = { geo: body, mat: bakedMaterial(maps(`${name}-skin`, r, body, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) };
+    if (M.axe) { const axe = geometry(name, 'axe'); out.armor = { geo: axe, mat: bakedMaterial(maps(`${name}-axe`, r, axe, BASE + M.axe, u({ photoT: 'xa', nrmT: 'xn', roughT: 'xr' }), size / 2, true)) }; }
+    if (M.mane) { const map = photo(M.mane).clone(); map.colorSpace = THREE.SRGBColorSpace; out.hair = { geo: geometry(name, 'hair'), mat: new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .9, envMapIntensity: .5 }) }; }
   } else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide }) }; }
   return out;
 }

@@ -23,3 +23,12 @@ describe('外部模型', () => {
     for (const style of [0, 1, 2]) { const idle = pose(0, style), up = pose(.3, style), hit = pose(.44, style), end = pose(1, style); for (const s of ['L', 'R'] as const) if (style === 2 || (style === 0) === (s === 'R')) { expect(up[s].y).toBeGreaterThan(idle[s].y + .4); expect(hit[s].z - hit.chest.z).toBeGreaterThan(.45); expect(end[s].distanceTo(idle[s])).toBeLessThan(.01); } expect(up.jaw).toBeGreaterThan(idle.jaw + .1); expect(pose(.6, style).jaw).toBeLessThan(up.jaw - .1); }
   });
 });
+describe('手指', () => {
+  it('左右手都往掌心彎', () => {
+    const I = JSONS['../src/assets/ext/walker.json'], rest = I.rest.map(v => new Vector3().fromArray(v)), tip = I.tip.map(v => new Vector3().fromArray(v)), id = (n: string) => BONES.indexOf(n), r = new Rig({ height: 1.75, eye: new Vector3(), rest, tip, at: n => rest[id(n)].clone(), end: n => tip[id(n)].clone() });
+    for (const s of ['L', 'R'] as const) for (const bend of ['curl', 'claw'] as const) {
+      const h = rest[id(`hand${s}`)], d = rest[id(`f31${s}`)].clone().sub(h), palm = d.clone().cross(rest[id(`f21${s}`)].clone().sub(rest[id(`f51${s}`)])).multiplyScalar(s === 'L' ? 1 : -1).normalize();
+      r.reset(); r[bend](s, 1); r.apply(); r.root.updateMatrixWorld(true); const p = (n: string) => r.sk.getBoneByName(n + s)!.getWorldPosition(new Vector3()); expect(p('f33').sub(p('f31')).dot(palm), s + bend).toBeGreaterThan(.004);
+    }
+  });
+});

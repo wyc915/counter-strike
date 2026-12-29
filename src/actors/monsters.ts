@@ -130,8 +130,10 @@ function sacs(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
   const arm = blister([[0, 0, 0, .040], [.028, .035, .01, .028], [-.02, .05, .02, .022], [.01, -.045, .01, .026]], 1.6, 10), a = A.at('foreL'), m = a.clone().lerp(A.at('handL'), .30), s = surf(m, new THREE.Vector3(.5, 0, .85).normalize()); arm.position.copy(s?.p ?? m).sub(a); arm.userData.limb = 0;
   return [['handL', hand], ['foreL', arm]];
 }
-/** 跳躍者：Fridge；原稿為黃綠色，改為失血的灰白皮膚 */
-const POUNCE: Model = { age: { fade: .25, mold: .65, mud: .55, grime: 1, gore: .85, lift: 1.35 }, jaw: [0, 1.741, .263], bite: -.05, gape: .42, mouth: [0, 1.74, .34], eye: [.05, 1.87, .22], thick: .92,
+/** 跳躍者：Fridge；原稿為黃綠色，改為失血的灰白皮膚；頭改用 tools/sculpt_leaper.py 雕塑的殭屍頭 */
+const POUNCE: Model = { age: { fade: .25, mold: .65, mud: .55, grime: 1, gore: .85, lift: 1.35 }, jaw: [0, 1.800, .185], bite: -.04, gape: .34, mouth: [0, 1.768, .27], eye: [.0345, 1.844, .24], thick: .92,
+  chin: p => (1 - ss(p.y, 1.764, 1.772)) * ss(p.z - Math.max(0, 1.752 - p.y) * .8, .175, .215), // 以嘴縫分界，喉嚨不跟著動
+  head: `col=ph*(.78+.42*n2); rough=clamp(rough,.25,.95); col=mix(col,vec3(.022,.016,.014),sm(.50,.72,fbm(P*9.+seed*2.))*.5*(1.-sm(.09,.05,length(P-mouth))));`,
   skin: `float D2=clamp((L-dot(lo,vec3(.33)))*9.,-1.,1.); col=mix(vec3(L),col,.16)*vec3(.96,.82,.76)*(.40+.52*n1); height+=D2*.0022; rough=.50+.22*n2;
    float st=ridge(vec3(P.x*7.,P.y*34.,P.z*34.)+n1*1.3), wr=ridge(P*vec3(30.,13.,30.)+n2); float limb=sm(.24,.34,abs(P.x)); height+=mix(wr,st,limb)*.0024; col*=mix(1.,.62+.5*mix(wr,st,limb),.7);
    float vr=sm(.84,.95,ridge(P*12.+n1*2.)); col=mix(col,vec3(.060,.018,.040),vr*.8); height+=vr*.0016; col=mix(col,vec3(.075,.012,.010),sm(.50,.66,fbm(P*vec3(8.,8.,8.)+seed))*.72); col=mix(col,vec3(.022,.016,.014),sm(.44,.70,fbm(P*5.+seed*2.))*.75);

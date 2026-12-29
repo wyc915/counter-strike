@@ -165,10 +165,10 @@ def preview(out, views=((0, 0), (38, 0), (-38, 0), (90, 5)), S=440):
         for l, k in (((.5, .75, .7), A(1.7, 1.6, 1.4)), ((-.8, .2, .5), A(.5, .6, .8))): l = A(*l) / np.linalg.norm(l) @ Q.T; H = l - v; H = H / np.linalg.norm(H); L = L + k * np.clip(n @ l, 0, 1)[:, None] * (c * 1.6 + .10 * (1 - r)[:, None] * (np.clip(n @ H, 0, 1) ** 24)[:, None] * 3)
         im[hit] = L + c * .35; ims.append((np.clip(im, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).reshape(*X.shape, 3))
     Image.fromarray(np.concatenate(ims, 1)).save(out)
-def textures(P, F, uv, N, size):
+def textures(P, F, uv, N, size, h=.035):
     tri, bar = raster(uv, F, size); yx = np.argwhere(tri >= 0); T = tri[tri >= 0]; B = bar[tri >= 0][..., None]; f = F[T]; p = (P[f] * B).sum(1).astype(np.float32); n0 = (N[f] * B).sum(1); n0 /= ln(n0)[..., None]
     for _ in range(2): d = dist(p); p = (p - n0 * np.clip(d, -.25, .25)[..., None] * .8).astype(np.float32) # 貼回真正的曲面
-    n, col, ro = look(p, .035)
+    n, col, ro = look(p, h)
     # 切線空間：與 three 由 UV 導數求得的切線一致
     e1, e2 = P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]; u1, u2 = uv[F[:, 1]] - uv[F[:, 0]], uv[F[:, 2]] - uv[F[:, 0]]; D = u1[:, 0] * u2[:, 1] - u2[:, 0] * u1[:, 1]; D = np.where(np.abs(D) < 1e-12, 1e-12, D)[:, None]; tx, ty = (e1 * u2[:, 1:] - e2 * u1[:, 1:]) / D, (e2 * u1[:, :1] - e1 * u2[:, :1]) / D
     un = lambda v: v / (ln(v)[..., None] + 1e-9); tx, ty = un(tx)[T], un(ty)[T]; tx = un(tx - n0 * (tx * n0).sum(-1, keepdims=True)); ty = un(ty - n0 * (ty * n0).sum(-1, keepdims=True)); nt = np.stack([(n * tx).sum(-1), (n * ty).sum(-1), np.maximum((n * n0).sum(-1), .15)], -1); nt = un(nt)
