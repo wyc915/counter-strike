@@ -1,14 +1,15 @@
 import { base, BRIDGES, core, deep, dirt, EDGE_X, ground, HALF_X, HALF_Z, HILL, lot, noise, river, ROAD, tar } from './land';
 import { type Box, type Building, type Prop, type PropKind, rng, type Spot } from './city';
 import { AREAS, corners, gap, GRAVES, GREEN, into, type Lot, LOTS, out, RAIL, type Rect, type Street, STREETS, TRACKS, type V2, walk, WATERTOWER, within } from './town';
+import { cover, openShops, supply, type Trade } from './shops';
 import { enrich, type Garage, storey } from './extras';
 import { type Decor, furnish, type Room, THICK } from './rooms';
 type RNG = () => number;
 /** 門窗開口。side 以局部座標計：0 為 +v、1 為 +u、2 為 -v、3 為 -u；at 由該面中心起算 */
 export interface Hole { side: number; at: number; w: number; y0: number; y1: number }
-export type ShedKind = 'warehouse' | 'barn' | 'cabin' | 'house' | 'hut' | 'chapel' | 'store' | 'motel';
+export type ShedKind = 'warehouse' | 'barn' | 'cabin' | 'house' | 'hut' | 'chapel' | 'store' | 'motel' | 'shop';
 /** 可進入的房舍；front 為正門那一面 */
-export interface Shed extends Rect { kind: ShedKind; h: number; rise: number; /** 屋脊沿局部的 u（x）或 v（z） */ ridge: 'x' | 'z'; holes: Hole[]; /** 屋內隔間牆：中心、半長（局部座標）與離地高度 */ inner: [number, number, number, number, number?][]; /** 房間，後面的蓋過前面 */ rooms: Room[]; decor: Decor[]; seed: number; /** 室內地板高度 */ y: number; front: 0 | 2; use: Lot['kind']; /** 二樓高度，0 為平房；二樓進不去 */ up: number; garage?: Garage }
+export interface Shed extends Rect { kind: ShedKind; h: number; rise: number; /** 屋脊沿局部的 u（x）或 v（z） */ ridge: 'x' | 'z'; holes: Hole[]; /** 屋內隔間牆：中心、半長（局部座標）與離地高度 */ inner: [number, number, number, number, number?][]; /** 房間，後面的蓋過前面 */ rooms: Room[]; decor: Decor[]; seed: number; /** 室內地板高度 */ y: number; front: 0 | 2; use: Lot['kind']; /** 二樓高度，0 為平房；二樓進不去 */ up: number; garage?: Garage; trade?: Trade }
 export interface Tree { x: number; z: number; kind: 'pine' | 'oak' | 'snag'; s: number; yaw: number }
 export interface Wall { x: number; z: number; hx: number; hz: number; y0: number; y1: number; side: number }
 
@@ -113,13 +114,13 @@ export function settle(R: RNG, size: Record<PropKind, [number, number, number, n
     const pine = Z < -126 || X < -EDGE_X && Z < -40 || Math.hypot(X - HILL.x, Z - HILL.z) < 70 ? .86 : .3, kind: Tree['kind'] = k > .95 ? 'snag' : k < pine ? 'pine' : 'oak', S = .72 + s * .6; o.trees.push({ x: X, z: Z, kind, s: S, yaw: a }); o.boxes.push({ x: X, z: Z, hx: .24 * S, hz: .24 * S, yaw: 0, y0: 0, y1: 7 * S, kind: 'tree', base: base(X, Z) }); }
   for (let k = 0; k < 210; k++) { const x = (R() * 2 - 1) * (HALF_X - 5), z = (R() * 2 - 1) * (HALF_Z - 5), hill = Math.hypot(x - HILL.x, z - HILL.z) < 52; if (!inside(x, z) || tar(x, z) < 2 || dirt(x, z) < 1.4 || !hill && x > -106 && z > -122 || inField(x, z) || over(x, z, 1.6)) continue; q(R() < (hill ? .85 : .42) ? 'rock' : R() < .55 ? 'log' : 'stump', x, z); }
   for (const [x, z] of [[-150, -120], [-90, -190], [-10, -140], [100, -170], [-175, -100], [-170, 70], [130, -130], [185, -190], [0, -195], [-120, -90], [-125, 60], [120, 185], [-60, -120], [70, -140]]) if (!over(x, z, .6) && !deep(x, z)) loot(x, z);
-  enrich(o, own, size, (kind, x, z, yaw = 0) => { const [hx, hz, h] = size[kind]; o.props.push({ kind, x, z, yaw, seed: Math.floor((Math.abs(x * 7.13 + z * 3.77) * 1000) % 1e6) }); o.boxes.push({ x, z, hx, hz, yaw, y0: 0, y1: h, kind, base: base(x, z) }); }, walls);
+  openShops(o, own, fit, walls); const put = (kind: PropKind, x: number, z: number, yaw = 0) => { const [hx, hz, h] = size[kind]; o.props.push({ kind, x, z, yaw, seed: Math.floor((Math.abs(x * 7.13 + z * 3.77) * 1000) % 1e6) }); o.boxes.push({ x, z, hx, hz, yaw, y0: 0, y1: h, kind, base: base(x, z) }); }; enrich(o, own, size, put, walls); cover(o, size, put);
   /* 形狀一致的物件，碰撞查詢才快 */ o.boxes = o.boxes.map(({ x, z, hx, hz, yaw, y0, y1, kind, base }) => ({ x, z, hx, hz, yaw, y0, y1, kind, base }));
   // ── 隔間與家具：自成一組亂數，不影響屋外的擺設 ──
-  for (const s of o.sheds) { if (!['house', 'motel', 'store'].includes(s.kind)) continue; const Q = rng(s.seed + 5), n = s.inner.length, b = base(s.x, s.z), yard = o.boxes.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 32), near = <T extends { x: number; z: number }>(a: T[]) => a.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 20);
+  for (const s of o.sheds) { if (!['house', 'motel', 'store', 'shop'].includes(s.kind)) continue; const Q = rng(s.seed + 5), n = s.inner.length, b = base(s.x, s.z), yard = o.boxes.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 32), near = <T extends { x: number; z: number }>(a: T[]) => a.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 20);
     furnish(s, Q, size, (kind, u, v, yaw) => { const [x, z] = out(s, u, v), [hx, hz, h] = size[kind], a = s.yaw + yaw; o.props.push({ kind, x, z, yaw: a, seed: Math.floor(Q() * 1e6) }); o.boxes.push({ x, z, hx, hz, yaw: a, y0: 0, y1: h, kind, base: b }); }, near([...o.loot, ...o.arms]), near(o.props), (x, z) => busy(x, z, .43, yard));
     for (const [u, v, hx, hz, y0 = 0] of s.inner.slice(n)) { const [x, z] = out(s, u, v); o.boxes.push({ x, z, hx, hz, yaw: s.yaw, y0, y1: s.h, kind: 'shed', base: b }); } }
-  return o;
+  supply(o, busy); return o;
 }
 /** 到最近房舍外牆的距離 */
 const gapAll = (x: number, z: number) => { let m = 1e9; for (const l of LOTS) if (Math.abs(l.x - x) < 40 && Math.abs(l.z - z) < 40) m = Math.min(m, gap(l, x, z)); return m; };

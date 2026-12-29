@@ -22,6 +22,8 @@ export type Rules = 'escape' | 'duel';
 export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 120, DUEL_MED = 38;
 
 export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
+/** 每個補給點有東西的機率。補給點分布到每棟房舍後調低，整張圖的總量不變 */
+const LOOT = .46;
 /** 房主執行的世界：只吃玩家輸入與時間，輸出狀態與事件 */
 export class Sim {
   readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
@@ -34,7 +36,7 @@ export class Sim {
     if (rules === 'duel') { this.scatter(); return; }
     for (let i = 0; i < D.count; i++) { const p = this.free(28); this.add(this.roll(), p.x, p.z); }
     const route = this.route(); for (let i = 0; i < D.elite; i++) { const c = route[Math.floor(route.length * (.28 + .5 * (i + R()) / D.elite))] ?? route[0]; const p = this.around(c, 4, 16) ?? c; this.add('brute', p.x, p.z); } const sx = -Math.sign(this.exit.x) * (Math.abs(this.exit.x) > 40 ? 9 : 0), sz = -Math.sign(this.exit.z) * (Math.abs(this.exit.x) > 40 ? 0 : 9), c = nav.snap(this.exit.x + sx, this.exit.z + sz); this.bossId = this.add('tyrant', c % nav.w + .5 - HALF_X, Math.floor(c / nav.w) + .5 - HALF_Z).id;
-    for (const l of city.loot) if (R() < .55) this.drop(R() < .78 ? 'ammo' : 'med', l.x, l.z);
+    for (const l of city.loot) if (R() < LOOT) this.drop(R() < .78 ? 'ammo' : 'med', l.x, l.z);
     for (const l of city.arms) if (R() < .7) this.drop('gun', l.x, l.z, ELITE_DROPS[Math.floor(R() * ELITE_DROPS.length)]); // 軍方檢查站與電塔的武器箱
   }
   /** 對戰模式：出生點彼此拉開，槍、子彈與急救箱隨機撒在路上 */
