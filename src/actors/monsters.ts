@@ -138,6 +138,9 @@ const POUNCE: Model = { age: { fade: .25, mold: .65, mud: .55, grime: 1, gore: .
    float st=ridge(vec3(P.x*7.,P.y*34.,P.z*34.)+n1*1.3), wr=ridge(P*vec3(30.,13.,30.)+n2); float limb=sm(.24,.34,abs(P.x)); height+=mix(wr,st,limb)*.0024; col*=mix(1.,.62+.5*mix(wr,st,limb),.7);
    float vr=sm(.84,.95,ridge(P*12.+n1*2.)); col=mix(col,vec3(.060,.018,.040),vr*.8); height+=vr*.0016; col=mix(col,vec3(.075,.012,.010),sm(.50,.66,fbm(P*vec3(8.,8.,8.)+seed))*.72); col=mix(col,vec3(.022,.016,.014),sm(.44,.70,fbm(P*5.+seed*2.))*.75);
    float tip=sm(.98,1.24,abs(P.x))+sm(.16,.03,P.y); col=mix(col,vec3(.045,.012,.010),clamp(tip,0.,1.)*.75); float in0=sm(.17,.05,length(m)); col=mix(col,vec3(.085,.010,.010),in0*.6*(1.-sm(.16,.30,dot(ph,vec3(.33))))); rough=mix(rough,.24,in0);` };
+/** 持斧工人：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
+const LUMBER: Model = { age: { fade: .06, mold: .12, mud: .55, grime: .75, gore: .4, lift: 1.25 }, jaw: [0, 1.93, .06], bite: 0, gape: 0, mouth: [0, 1.905, .165], eye: [.0335, 1.989, .13], thick: 1.2, hunch: .3, mane: 'axeman_hair',
+  skin: `col=ph*(.85+.3*n2); rough=clamp(rough,.35,.95);`, head: `col=ph*(.88+.24*n2); rough=clamp(rough,.35,.95);`, axe: `col=ph; rough=clamp(rough,.3,.95);` };
 /** 暴君：KIFIR（CC BY-NC 4.0） */
 const HUNTER: Model = { age: { fade: .35, mold: .4, mud: .8, grime: .9, gore: .6, lift: 1.25 }, jaw: [0, 2.01, .22], bite: -.10, gape: .34, chin: p => ss(1.956 - p.y, 0, .007) * ss(p.y, 1.835, 1.865) * ss(p.z, .22, .31) * (1 - ss(Math.abs(p.x), .12, .15)), mouth: [0, 1.96, .34], eye: [.06, 2.10, .38], hunch: .3, thick: 1.4,
   skin: `col=mix(vec3(L),col,.92)*vec3(.74,.70,.68)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
@@ -155,6 +158,8 @@ export const LOOKS: Record<string, Look> = {
   bloater: look(27.4, BLOAT, { attach: sacs }),
   tyrant: look(45.7, HUNTER, { attach: (A, f) => [...core(A, f), ...shackles(A, f)] }),
 };
+/** 外型製作中、尚未加入遊戲的怪物；開發檢視頁與烘焙工具會讀取 */
+export const STAGED: Record<string, Look> = { axeman: look(17.3, LUMBER) };
 /** 隊友：迷彩服、防彈背心與頭盔 */
 export const SOLDIER: Look = { kind: 'soldier', seed: 3.3, pale: 0xb8947a, sallow: 0xa98468, livor: 0x9a705c, vein: 0xb08a78, veins: 0, hair: .9, hairColor: 0x7a6048, blood: 0, iris: 0x4a3626, wounds: [],
   skin: 'skin_runner', brow: 'brow1', wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 2, color: 0x5c5a40, color2: 0x33381f, tear: 0, rough: .92 },
