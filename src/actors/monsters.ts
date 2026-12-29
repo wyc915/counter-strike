@@ -156,10 +156,9 @@ export const LOOKS: Record<string, Look> = {
   brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x2b2f2c, false, true); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
   leaper: look(39.6, POUNCE, { attach: spines }),
   bloater: look(27.4, BLOAT, { attach: sacs }),
+  axeman: look(17.3, LUMBER),
   tyrant: look(45.7, HUNTER, { attach: (A, f) => [...core(A, f), ...shackles(A, f)] }),
 };
-/** 外型製作中、尚未加入遊戲的怪物；開發檢視頁與烘焙工具會讀取 */
-export const STAGED: Record<string, Look> = { axeman: look(17.3, LUMBER) };
 /** 隊友：迷彩服、防彈背心與頭盔 */
 export const SOLDIER: Look = { kind: 'soldier', seed: 3.3, pale: 0xb8947a, sallow: 0xa98468, livor: 0x9a705c, vein: 0xb08a78, veins: 0, hair: .9, hairColor: 0x7a6048, blood: 0, iris: 0x4a3626, wounds: [],
   skin: 'skin_runner', brow: 'brow1', wear: { tex: 'stripe', nrm: 'stripe_n', shoe: 'shoe4', sat: 0, lum: 1, dye: 2, color: 0x5c5a40, color2: 0x33381f, tear: 0, rough: .92 },

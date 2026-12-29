@@ -40,6 +40,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 自爆者 | [Mutant](https://sketchfab.com/3d-models/mutant-849ce817170d42f7adc9c5d8a4b983b4) | Deko | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 身軀改為腫脹、加上膿囊、重繪貼圖 |
 | 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖；頭部換成自行雕塑的模型 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
+| 持斧工人 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
 | 暴君 | [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708) | KIFIR | [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 補上骨架、重繪貼圖、加上弱點核心 |
 
 **暴君的模型限非商業使用**，若要營利（含廣告、販售）必須先換掉。
@@ -52,7 +53,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 城外素材：`wild.glb`（蕨、草、灌木、石頭、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；樹葉貼圖來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`）。貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
 
-音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與六種怪物各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
+音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與怪物種類各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
 
 怪物叫聲（`src/assets/snd/beasts.*`）：每種怪物有閒晃、發現、出手、中彈、倒下五種情緒，各 2–3 段。素材為 OpenGameArt 的 CC0 作品「Zombies Sound Pack」「Monster Sound Pack, Volume 1」「80 CC0 creature SFX」，由 `python3 -I tools/monster_sounds.py <三包錄音的目錄>` 變速疊合。何時出聲在 `src/world/creatures.ts` 的 `speak`。
 
