@@ -69,7 +69,7 @@ export class Hall {
     const side = (c: number, s: number, z: number, y: number, w: number, h: number, sub?: [number, number, number, number]) => { const x = s * (X - .012), l = lit([x, y, z], [-s, 0, 0]); decal(D, c, s < 0 ? [[x, y, z + w / 2], [x, y, z - w / 2], [x, y + h, z - w / 2], [x, y + h, z + w / 2]] : [[x, y, z - w / 2], [x, y, z + w / 2], [x, y + h, z + w / 2], [x, y + h, z - w / 2]], l, sub); };
     for (let i = 0; i < 46; i++) { const z = 4 - Math.pow(R(), 1.7) * 120; flat([2, 1, 3, 4, 14, 14][Math.floor(R() * 6)], (R() - .5) * 7, z, .9 + R() * 1.1); } for (let i = 0; i < 26; i++) flat(R() < .5 ? 6 : 15, (R() - .5) * 7, 4 - R() * 150, 1.4 + R() * 2.2);
     for (let i = 0; i < 40; i++) side(12, R() < .5 ? -1 : 1, 4 - R() * 180, 1.35 + R() * .3, 2.6 + R() * 2, 2, [0, 0, 1, 1]);
-    for (const [c, s, z, w, top] of [[8, -1, -8.8, 2.4, 1], [10, 1, -5.4, 2.4, 1], [10, -1, -26, 2.6, 0], [11, 1, -19.4, 2.6, 0], [9, -1, -45, 2.8, 0], [11, 1, -33, 2.6, 1]] as const) side(c, s, z, .75, w, w * .5, [0, top / 2, 1, top / 2 + .5]);
+    for (const [c, s, z, w, top] of [[8, -1, -8.8, 2.4, 0], [10, 1, -5.4, 2.4, 1], [10, -1, -26, 2.6, 0], [11, 1, -19.4, 2.6, 0], [9, -1, -45, 2.8, 0], [11, 1, -33, 2.6, 1]] as const) side(c, s, z, .75, w, w * .5, [0, top / 2, 1, top / 2 + .5]);
     side(4, -1, -3.4, 1.2, 1, 1); side(4, 1, 1.6, 1.15, 1.1, 1.1);
     // ── 燈具 ──
     const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .95, .80).multiplyScalar(5), fog: false }), bad = this.bad = glow.clone(), dead = new THREE.MeshStandardMaterial({ color: 0x4a4b45, roughness: .5 }), g = [new Mesher(), new Mesher(), new Mesher()];
