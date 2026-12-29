@@ -26,9 +26,9 @@ export function gunPower(S: WeaponSpec) {
   return shot * Math.sqrt(shot * S.rpm / 60);
 }
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'hell';
-export const DIFFICULTY: Record<Difficulty, { name: string; note: string; hp: number; dmg: number; count: number; speed: number; elite: number; special: number }> = {
-  easy: { name: '簡單', note: '怪物少且血量低', hp: .75, dmg: .6, count: 10, speed: .9, elite: 2, special: .15 }, normal: { name: '普通', note: '標準強度', hp: 1, dmg: 1, count: 15, speed: 1, elite: 3, special: .28 },
-  hard: { name: '困難', note: '怪物更強壯，特殊怪變多', hp: 1.35, dmg: 1.4, count: 20, speed: 1.08, elite: 5, special: .42 }, hell: { name: '地獄', note: '菁英成群出沒', hp: 1.8, dmg: 1.9, count: 25, speed: 1.15, elite: 8, special: .55 },
+export const DIFFICULTY: Record<Difficulty, { name: string; note: string; hp: number; dmg: number; count: number; speed: number; elite: number; special: number; /** 撤離倒數秒數 */ exit: number }> = {
+  easy: { name: '簡單', note: '怪物少且血量低', hp: .75, dmg: .6, count: 10, speed: .9, elite: 2, special: .15, exit: 30 }, normal: { name: '普通', note: '標準強度', hp: 1, dmg: 1, count: 15, speed: 1, elite: 3, special: .28, exit: 30 },
+  hard: { name: '困難', note: '怪物更強壯，特殊怪變多', hp: 1.35, dmg: 1.4, count: 20, speed: 1.08, elite: 5, special: .42, exit: 60 }, hell: { name: '地獄', note: '菁英成群出沒', hp: 1.8, dmg: 1.9, count: 25, speed: 1.15, elite: 8, special: .55, exit: 60 },
 };
 /** Boss 只掉一把：狙擊槍或機槍，機率各半 */
 export const ELITE_DROPS = ['deagle', 'mp5a3', 'rem870', 'akm', 'm4a1', 'scarl', 'aug', 'groza', 'vector', 'kar98k'], BOSS_DROPS = ['m249', 'm82a1', 'mg3', 'awm'];

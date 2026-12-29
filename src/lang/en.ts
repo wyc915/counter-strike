@@ -187,7 +187,7 @@ export const EN: Record<string, string> = {
   "活到最後": "Be the last one standing",
   "身上只有球棒，槍散落在路上，每種只有一把": "You start with a bat. Guns are scattered in the streets, only one of each",
   "前往綠煙撤離": "Head for the green smoke",
-  "煙柱下方就是逃生點，待滿 12 秒即可離開": "Hold the extraction point under the smoke for 12 seconds to escape",
+  "煙柱下方就是逃生點，待滿 {0} 秒即可離開": "Hold the extraction point under the smoke for {0} seconds to escape",
   "縮圈中": "Zone shrinking",
   "{0} 後縮圈": "Zone shrinks in {0}",
   "距離 {0} m": "{0} m away",
