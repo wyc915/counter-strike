@@ -126,6 +126,11 @@ const POUNCE: Model = { age: { fade: .25, mold: .65, mud: .55, grime: 1, gore: .
    float st=ridge(vec3(P.x*7.,P.y*34.,P.z*34.)+n1*1.3), wr=ridge(P*vec3(30.,13.,30.)+n2); float limb=sm(.24,.34,abs(P.x)); height+=mix(wr,st,limb)*.0024; col*=mix(1.,.62+.5*mix(wr,st,limb),.7);
    float vr=sm(.84,.95,ridge(P*12.+n1*2.)); col=mix(col,vec3(.060,.018,.040),vr*.8); height+=vr*.0016; col=mix(col,vec3(.075,.012,.010),sm(.50,.66,fbm(P*vec3(8.,8.,8.)+seed))*.72); col=mix(col,vec3(.022,.016,.014),sm(.44,.70,fbm(P*5.+seed*2.))*.75);
    float tip=sm(.98,1.24,abs(P.x))+sm(.16,.03,P.y); col=mix(col,vec3(.045,.012,.010),clamp(tip,0.,1.)*.75); float in0=sm(.17,.05,length(m)); col=mix(col,vec3(.085,.010,.010),in0*.6*(1.-sm(.16,.30,dot(ph,vec3(.33))))); rough=mix(rough,.24,in0);` };
+/** 噴吐者的另外兩種外觀：都由 tools/sculpt_spitter.py 雕塑，底色已含汙垢 */
+const GLUTTON: Model = { fine: true, age: { fade: .03, mold: .05, mud: .36, grime: .42, gore: .18, lift: .92 }, jaw: [0, 1.6235, .06], bite: -.10, gape: .22, mouth: [0, 1.58, .155], eye: [.0299, 1.673, .133], hunch: .45, thick: 1.5, grip: .6, bulge: [{ c: [.01, 1.025, .30], r: [.27, .24, .30], push: .055 }, { c: [0, 1.42, .14], r: [.13, .11, .14], push: .040 }],
+  chin: p => p.z > .06 ? ss(Math.atan2(1.6235 - p.y, p.z - .06), .26, .44) * ss(p.y, 1.47, 1.505) * ss(p.z, .085, .115) * (1 - ss(Math.abs(p.x), .055, .075)) : 0,
+  skin: `col=ph*(.86+.28*n2); rough=clamp(rough,.20,.95);` };
+const HANDYMAN: Model = { ...GLUTTON, bite: -.02, gape: .22, bulge: [{ c: [.05, 1.035, .31], r: [.19, .18, .28], push: .055 }, { c: [0, 1.45, .10], r: [.14, .10, .14], push: .030 }] };
 /** 持斧工人：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
 const LUMBER: Model = { age: { fade: .06, mold: .12, mud: .55, grime: .75, gore: .4, lift: 1.25 }, jaw: [0, 1.93, .06], bite: 0, gape: 0, mouth: [0, 1.905, .165], eye: [.0335, 1.989, .13], thick: 1.2, hunch: .3, mane: 'axeman_hair',
   skin: `col=ph*(.85+.3*n2); rough=clamp(rough,.35,.95);`, head: `col=ph*(.88+.24*n2); rough=clamp(rough,.35,.95);`, axe: `col=ph; rough=clamp(rough,.3,.95);` };
@@ -146,7 +151,7 @@ function amber(A: Anatomy): [string, THREE.Object3D][] {
 }
 export const LOOKS: Record<string, Look> = {
   walker: look(1.3, ROTTEN, { attach: A => eyes(A, .0160, .0118, -.0115), blood: .7, wear: { tex: 'jean', nrm: 'jean_n', sat: .15, lum: .24, tear: .3, end: .17 } }),
-  walker2: look(4.7, OFFICE), runner: look(8.2, SKULL), crawler: look(12.4, CRAWL), spitter: look(21.9, HAZMAT),
+  walker2: look(4.7, OFFICE), runner: look(8.2, SKULL), crawler: look(12.4, CRAWL), spitter: look(21.9, HAZMAT), spitter2: look(26.3, GLUTTON), spitter3: look(29.8, HANDYMAN),
   brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x2b2f2c, false, true); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
   leaper: look(39.6, POUNCE, { attach: spines }),
   bloater: look(27.4, BLOAT, { attach: sacs }),

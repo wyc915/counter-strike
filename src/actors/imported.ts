@@ -11,9 +11,17 @@ export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];
   /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
   /** 命中範圍的軀幹粗細 */ thick?: number; /** 駝背程度倍率：模型本身已駝背時調低 */ hunch?: number; /** 平時手指彎曲程度 */ grip?: number;
-  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 手持武器的著色（網格 axe、原稿 x*），跟著右手 */ axe?: string; /** 長髮髮片的貼圖（網格 hair） */ mane?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 頭部貼圖用兩倍解析度 */ fine?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 陳舊與髒汙的份量 */ age?: Age;
+  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 手持武器的著色（網格 axe、原稿 x*），跟著右手 */ axe?: string; /** 長髮髮片的貼圖（網格 hair） */ mane?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 頭部貼圖用兩倍解析度 */ fine?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 吐酸前會鼓起的部位：肚皮、喉囊（綁定座標的中心、半徑、鼓起距離 m） */ bulge?: [Sac, Sac]; /** 陳舊與髒汙的份量 */ age?: Age;
 }
+type Sac = { c: [number, number, number]; r: [number, number, number]; push: number };
 const V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+/** 會鼓起、透光的材質；每隻怪物各持一份，才能各自鼓起。pump 的 x 為肚皮、y 為喉囊，0–1 */
+export function bulging(base: THREE.Material, sacs: [Sac, Sac]) {
+  const m = base.clone() as THREE.MeshStandardMaterial, pump = { value: new THREE.Vector2() }, f = base.onBeforeCompile, g = (v: number[]) => `vec3(${v.map(x => x.toFixed(4)).join()})`, near = (i: number) => `(1.-smoothstep(.25,1.,length((position-${g(sacs[i].c)})/${g(sacs[i].r)})))`;
+  m.onBeforeCompile = (s, r) => { f.call(m, s, r); s.uniforms.pump = pump; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 pump; varying vec2 vSac;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvSac=vec2(${near(0)},${near(1)}); ${sacs.map((q, i) => `transformed+=normalize(position-${g([q.c[0], q.c[1], q.c[2] - q.r[2] * .5])})*vSac[${i}]*pump[${i}]*${q.push.toFixed(4)};`).join(' ')}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 pump; varying vec2 vSac;').replace('#include <emissivemap_fragment>', 'float sac=dot(smoothstep(.10,.75,vSac),.55+1.5*max(pump,0.)); totalEmissiveRadiance+=diffuseColor.rgb*diffuseColor.rgb*vec3(2.6,2.3,.8)*sac*smoothstep(.01,.05,min(diffuseColor.r,diffuseColor.g)-diffuseColor.b);'); };
+  m.customProgramCacheKey = () => `bulge${sacs.map(q => q.push).join()}${base.customProgramCacheKey()}`; return { mat: m, pump: pump.value };
+}
 
 export function geometry(name: string, part: string, chin?: Model['chin']) {
   const p = INFO[`../assets/ext/${name}.json`].parts[part];
@@ -52,13 +60,13 @@ export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: numb
   const I = INFO[`../assets/ext/${name}.json`], rest = I.rest.map(V), tip = I.tip.map(V); rest[boneId('jaw')].fromArray(M.jaw); rest[boneId('eyeL')].fromArray(M.eye); rest[boneId('eyeR')].fromArray(M.eye).x *= -1;
   const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, grip: M.grip, eye: V(M.eye), axe: !!M.axe, rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
   const u = (o: Record<string, string>): Record<string, THREE.IUniform> => ({ ...Object.fromEntries(Object.entries(o).map(([k, t]) => [k, { value: photo(`${name}_${t}`) }])), seed: { value: L.seed }, mouth: { value: mouth }, eyeL: { value: V(M.eye) }, eyeR: { value: V(M.eye).setX(-M.eye[0]) } });
-  const out: Built = { A, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
+  const out: Built = { A, bulge: M.bulge, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
   if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin + aged(A, { ...M.age, gore: .15, mold: .25 }), u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit + aged(A, M.age), u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
   else if (M.head) {
     const head = geometry(name, 'head', M.chin), body = geometry(name, 'skin'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-head`, r, head, BASE + M.head + aged(A, { ...M.age, gore: .25, mold: .3, front: 0 }) + (M.mane ? SCALP : ''), u({ photoT: 'ha', nrmT: 'hn', roughT: 'hr' }), size * (M.fine ? 2 : 1), true), { side: THREE.DoubleSide, skin: M.fine }) };
     out.cloth = { geo: body, mat: bakedMaterial(maps(`${name}-skin`, r, body, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide, skin: M.fine }) };
     if (M.axe) { const axe = geometry(name, 'axe'); out.armor = { geo: axe, mat: bakedMaterial(maps(`${name}-axe`, r, axe, BASE + M.axe, u({ photoT: 'xa', nrmT: 'xn', roughT: 'xr' }), size / 2, true)) }; }
     if (M.mane) { const map = photo(M.mane).clone(); map.colorSpace = THREE.SRGBColorSpace; const mat = new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .9, envMapIntensity: .5 }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; out.hair = { geo: geometry(name, 'hair'), mat }; }
-  } else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide }) }; }
+  } else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide, skin: M.fine }) }; }
   return out;
 }

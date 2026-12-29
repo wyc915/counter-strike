@@ -192,4 +192,4 @@ function surface(g: THREE.BufferGeometry): Surf {
   return (from, dir) => { const ray = new THREE.Ray(from, dir.clone().normalize()); let best = 0, out: { p: THREE.Vector3; n: THREE.Vector3 } | null = null; for (let i = 0; i < I.count; i += 3) { if (body.getX(I.getX(i)) > .5) continue; a.fromBufferAttribute(P, I.getX(i)); if (a.distanceToSquared(from) > .5) continue; b.fromBufferAttribute(P, I.getX(i + 1)); c.fromBufferAttribute(P, I.getX(i + 2)); if (!ray.intersectTriangle(a, b, c, false, h)) continue; const t = h.distanceTo(from); if (t > best && t < .45) { best = t; out = { p: h.clone(), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize() }; } } return out; };
 }
 export interface Mesh { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial }
-export interface Built { A: Anatomy; armor: Mesh | null; cloth: Mesh | null; hair: Mesh | null; skin: Mesh; attach: [string, THREE.Object3D][]; mouth: THREE.Vector3 }
+export interface Built { A: Anatomy; armor: Mesh | null; cloth: Mesh | null; hair: Mesh | null; skin: Mesh; attach: [string, THREE.Object3D][]; mouth: THREE.Vector3; /** 會鼓起的部位，見 imported.ts 的 bulging */ bulge?: Model['bulge'] }

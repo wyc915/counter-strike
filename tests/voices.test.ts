@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import index from '../src/assets/snd/beasts.json';
 import { LOOKS } from '../src/actors/monsters';
+import { voiceOf } from '../src/data/monsters';
 import type { Monster } from '../src/core/sim';
 import { Creatures, type View } from '../src/world/creatures';
 
 const clips = index as unknown as Record<string, [number, number][]>;
+const VOICES = [...new Set(Object.keys(LOOKS).map(voiceOf))];
 describe('怪物叫聲', () => {
   it('每種外觀的五種情緒都有兩段以上錄音，且各段不重疊', () => {
-    for (const who of Object.keys(LOOKS)) for (const mood of ['idle', 'alert', 'attack', 'hurt', 'die']) { const v = clips[`${who}.${mood}`]; expect(v?.length, `${who}.${mood}`).toBeGreaterThanOrEqual(2); for (const [, l] of v) expect(l).toBeGreaterThan(.15); }
+    for (const who of VOICES) for (const mood of ['idle', 'alert', 'attack', 'hurt', 'die']) { const v = clips[`${who}.${mood}`]; expect(v?.length, `${who}.${mood}`).toBeGreaterThanOrEqual(2); for (const [, l] of v) expect(l).toBeGreaterThan(.15); }
     const all = Object.values(clips).flat().sort((a, b) => a[0] - b[0]); for (let i = 1; i < all.length; i++) expect(all[i][0]).toBeGreaterThan(all[i - 1][0] + all[i - 1][1]);
   });
   it('中彈的叫聲比倒下短，體型越大叫聲越長', () => {
     const mean = (k: string) => clips[k].reduce((s, q) => s + q[1], 0) / clips[k].length;
-    for (const who of Object.keys(LOOKS)) expect(mean(`${who}.hurt`), who).toBeLessThan(mean(`${who}.die`));
+    for (const who of VOICES) expect(mean(`${who}.hurt`), who).toBeLessThan(mean(`${who}.die`));
     expect(mean('tyrant.alert')).toBeGreaterThan(mean('brute.alert')); expect(mean('brute.alert')).toBeGreaterThan(mean('runner.alert'));
   });
   it('閒晃、出手、中彈、倒下各在對的時機出聲，一次動作只叫一次', () => {

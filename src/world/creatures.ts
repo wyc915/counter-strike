@@ -9,6 +9,7 @@ import { bodySwing, drive } from '../batting';
 import { sfx } from '../audio';
 import type { Sight } from '../core/sights';
 import { boneId, loadBodies, loadMaps } from '../actors/body';
+import { bulging } from '../actors/imported';
 import { LOOKS } from '../actors/monsters';
 import { SQUAD } from '../actors/squad';
 import { SQUAD_IDS } from '../core/squad';
@@ -20,7 +21,7 @@ import { type Built, buildLook } from '../actors/skins';
 import { base, ground } from '../core/city';
 import { SWING } from '../core/melee';
 import type { Monster, Player } from '../core/sim';
-import { MONSTERS, type MonsterId, type Part } from '../data/monsters';
+import { MONSTERS, lookOf, type MonsterId, type Part } from '../data/monsters';
 /** 遠距模型：把鄰近頂點併到同一格的代表點，骨架權重與 UV 沿用原頂點 */
 function coarse(g: THREE.BufferGeometry, cell: number) {
   const p = g.attributes.position, rep = new Map<number, number>(), to = new Uint32Array(p.count), I: number[] = [], src = g.index!.array; for (let i = 0; i < p.count; i++) { const k = (Math.round(p.getX(i) / cell) + 512) * 1048576 + (Math.round(p.getY(i) / cell) + 512) * 1024 + Math.round(p.getZ(i) / cell) + 512; const q = rep.get(k); if (q === undefined) { rep.set(k, i); to[i] = i; } else to[i] = q; }
@@ -29,7 +30,7 @@ function coarse(g: THREE.BufferGeometry, cell: number) {
 const GAIT: Record<MonsterId, Gait> = { walker: 'walk', runner: 'run', crawler: 'crawl', spitter: 'waddle', bloater: 'stomp', leaper: 'prowl', brute: 'stomp', axeman: 'stomp', tyrant: 'stomp' }, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), damp = THREE.MathUtils.damp;
 export interface Strike { id: number; part: Part; /** 打中哪一肢，-1 為其他部位 */ limb: number; p: THREE.Vector3; t: number }
 interface Bone { a: THREE.Object3D; b: THREE.Object3D; r: number; part: Part; ext: number; /** 往前的偏移 */ fwd?: number; limb?: number; /** 切面以外的那一段 */ outer?: boolean }
-export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; /** 發聲用：上一刻的狀態與 hitT、下次低吟與痛叫的倒數 */ said: string; ouch: number; quiet: number; sore: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number; /** 已斷的手腳 */ gone: number; look: string; skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry; far: boolean }[]; caps: THREE.Object3D[]; /** 長在手腳上的東西，斷了就跟著掉 */ grown: { o: THREE.Object3D; b: string; limb: number }[]; size: number; /** 離地高度，與貼在牆上的程度 */ y: number; cling: number; /** 剛斷腿時慢慢倒下；bleed 為滴血計時 */ flop: number; bleed: number }
+export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; /** 發聲用：上一刻的狀態與 hitT、下次低吟與痛叫的倒數 */ said: string; ouch: number; quiet: number; sore: number; hair?: THREE.Object3D; /** 會鼓起的外觀：肚皮、喉囊的鼓脹程度 */ pump?: THREE.Vector2; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number; /** 已斷的手腳 */ gone: number; look: string; skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry; far: boolean }[]; caps: THREE.Object3D[]; /** 長在手腳上的東西，斷了就跟著掉 */ grown: { o: THREE.Object3D; b: string; limb: number }[]; size: number; /** 離地高度，與貼在牆上的程度 */ y: number; cling: number; /** 剛斷腿時慢慢倒下；bleed 為滴血計時 */ flop: number; bleed: number }
 /** 隊友舉槍時槍身的位置與朝向：步槍以槍托抵住右肩，手槍雙手前伸。左手搆不到護木時，整把槍往後收 */
 function aimPlace(r: Rig, st: Stance, pitch: number) {
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch), c = r.at('chest').clone(); if (st.melee) return { p: new THREE.Vector3(-.12, .02, .34).applyQuaternion(q).add(c), q }; if (st.pistol) return { p: new THREE.Vector3(-.03, .07, .44).applyQuaternion(q).add(c).add(new THREE.Vector3(0, .15, 0)), q };
@@ -100,15 +101,20 @@ export class Creatures {
     const B = this.built.get(look)!, rig = new Rig(B.A), group = new THREE.Group(), H = B.A.height, k = H / 1.75, sph = new THREE.Sphere(new THREE.Vector3(0, H * .45, 0), H * .95); group.add(rig.root); let hair: THREE.Object3D | undefined; const near: THREE.Object3D[] = [], far: THREE.Object3D[] = [], skins: View['skins'] = [];
     let L = this.lods.get(look); if (!L) this.lods.set(look, L = [B.skin, B.cloth, B.armor].map(q => q && coarse(q.geo, .024 * k)));
     const skin = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => { const s = new THREE.SkinnedMesh(g, m); s.bind(rig.sk, new THREE.Matrix4()); s.castShadow = cast; s.receiveShadow = true; s.boundingSphere = sph; group.add(s); return s; };
-    [B.skin, B.cloth, B.armor].forEach((q, i) => { if (!q) return; const n = skin(q.geo, q.mat, true), f = skin(L[i]!, q.mat, true); near.push(n); f.visible = false; far.push(f); skins.push({ m: n, g: q.geo, far: false }, { m: f, g: L[i]!, far: true }); }); if (B.hair) hair = skin(B.hair.geo, B.hair.mat, false);
+    const sac = B.bulge && bulging(B.skin.mat as THREE.Material, B.bulge);
+    [B.skin, B.cloth, B.armor].forEach((q, i) => { if (!q) return; const mat = sac && !i ? sac.mat : q.mat, n = skin(q.geo, mat, true), f = skin(L[i]!, mat, true); near.push(n); f.visible = false; far.push(f); skins.push({ m: n, g: q.geo, far: false }, { m: f, g: L[i]!, far: true }); }); if (B.hair) hair = skin(B.hair.geo, B.hair.mat, false);
     let heart: THREE.Object3D | undefined; const grown: View['grown'] = [], bone = (n: string) => rig.sk.getBoneByName(n)!; for (const [b, o] of B.attach) { const c = o.clone(); c.traverse(x => { x.castShadow = true; }); bone(b).add(c); if (c.name === 'heart') heart = c; if (o.userData.limb !== undefined) grown.push({ o: c, b, limb: o.userData.limb }); }
-    const thick = B.A.thick ?? 1, bones: Bone[] = [{ a: bone('hips'), b: bone('chest'), r: .155 * k * thick, part: 'torso', ext: 0 }, { a: bone('armL'), b: bone('armR'), r: .10 * k * Math.min(thick, 1.3), part: 'torso', ext: 0 }, { a: bone('neck'), b: bone('head'), r: .06 * k, part: 'head', ext: 0 }, type === 'bloater' ? { a: bone('head'), b: bone('head'), r: .175, part: 'head', ext: -.02, fwd: .15 } : type === 'tyrant' ? { a: bone('head'), b: bone('head'), r: .225, part: 'head', ext: .03, fwd: .08 } : { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' || type === 'axeman' ? 1.1 : 1), part: 'head', ext: .085 * k }];
-    for (const s of ['L', 'R']) { const l = +(s === 'R'), big = type === 'tyrant' ? 1.9 : type === 'brute' ? 1.35 : type === 'axeman' ? 1.25 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0, limb: l }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0, limb: l, outer: true }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k * (type === 'tyrant' ? 1.3 : 1), part: 'limb', ext: 0, limb: l + 2 }); bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k * (type === 'tyrant' ? 1.4 : 1), part: 'limb', ext: 0, limb: l + 2, outer: true }); }
+    const thick = B.A.thick ?? 1, fat = !!B.bulge, bones: Bone[] = [{ a: bone('hips'), b: bone('chest'), r: .155 * k * thick, part: 'torso', ext: 0 }, { a: bone('armL'), b: bone('armR'), r: .10 * k * Math.min(thick, 1.3), part: 'torso', ext: 0 }, { a: bone('neck'), b: bone('head'), r: .06 * k, part: 'head', ext: 0 }, type === 'bloater' ? { a: bone('head'), b: bone('head'), r: .175, part: 'head', ext: -.02, fwd: .15 } : type === 'tyrant' ? { a: bone('head'), b: bone('head'), r: .225, part: 'head', ext: .03, fwd: .08 } : { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' || type === 'axeman' ? 1.1 : 1), part: 'head', ext: .085 * k }];
+    for (const s of ['L', 'R']) { const l = +(s === 'R'), big = type === 'tyrant' ? 1.9 : fat ? 1.6 : type === 'brute' ? 1.35 : type === 'axeman' ? 1.25 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0, limb: l }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0, limb: l, outer: true }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k * (type === 'tyrant' ? 1.3 : fat ? 1.5 : 1), part: 'limb', ext: 0, limb: l + 2 }); bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k * (type === 'tyrant' ? 1.4 : fat ? 1.65 : 1), part: 'limb', ext: 0, limb: l + 2, outer: true }); }
+    if (fat) { // 脹大的肚子、垂肉與厚肩膀
+      bones.push({ a: bone('hips'), b: bone('hips'), r: .27, part: 'torso', ext: .05, fwd: .10 }, { a: bone('chest'), b: bone('chest'), r: .24, part: 'torso', ext: .05, fwd: .02 }, { a: bone('head'), b: bone('head'), r: .10, part: 'head', ext: .01, fwd: .05 });
+      for (const s of ['L', 'R']) bones.push({ a: bone('arm' + s), b: bone('arm' + s), r: .125, part: 'torso', ext: .01 }, { a: bone('thigh' + s), b: bone('thigh' + s), r: .185, part: 'torso', ext: .04 }, { a: bone('foot' + s), b: bone('toe' + s), r: .065, part: 'limb', ext: 0, limb: +(s === 'R') + 2, outer: true });
+    }
     if (type === 'tyrant') { // 駝背、肩膀、手掌與腳掌
       bones.push({ a: bone('chest'), b: bone('chest'), r: .34, part: 'torso', ext: .40, fwd: -.12 });
       for (const s of ['L', 'R']) { const l = +(s === 'R'); bones.push({ a: bone('arm' + s), b: bone('arm' + s), r: .20, part: 'torso', ext: .02 }, { a: bone('hand' + s), b: bone('f33' + s), r: .12, part: 'limb', ext: 0, limb: l, outer: true }, { a: bone('foot' + s), b: bone('toe' + s), r: .10, part: 'limb', ext: 0, limb: l + 2, outer: true }); }
     }
-    group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75, gone: 0, look, skins, caps: [], grown, size: 1, y: 0, cling: 0, flop: 0, bleed: 0, said: '', ouch: 9, quiet: 0, sore: 0 };
+    group.userData.look = look; return { group, rig, pump: sac?.pump, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75, gone: 0, look, skins, caps: [], grown, size: 1, y: 0, cling: 0, flop: 0, bleed: 0, said: '', ouch: 9, quiet: 0, sore: 0 };
   }
   private drop(v: View) { v.group.visible = false; v.group.removeFromParent(); const k = v.group.userData.look as string; const l = this.free.get(k); if (l) l.push(v); else this.free.set(k, [v]); }
   private detail(v: View, d: number) { const n = d < 12; if (v.hair) v.hair.visible = n || v.type === 'axeman' && d < 45; // 長髮遮著臉，太早消失看得出來
@@ -160,7 +166,7 @@ export class Creatures {
     this.tumble(dt);
     this.frame++; this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const seen = new Set<number>(), sp = new THREE.Sphere();
     for (const q of list) {
-      seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(q.type === 'walker' && q.id % 2 ? 'walker2' : q.type, q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.y = q.y; v.cling = 0; v.m.air = v.m.down = v.m.hang = 0; v.hitT = 9; v.said = q.state; v.quiet = 2 + Math.random() * 9; v.ouch = 9; v.sore = 0; v.size = S.tier === 'Boss' ? 1 : .95 + q.seed * .1; v.group.scale.setScalar(v.size); }
+      seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(lookOf(q.type, q.id), q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.y = q.y; v.cling = 0; v.m.air = v.m.down = v.m.hang = 0; v.hitT = 9; v.said = q.state; v.quiet = 2 + Math.random() * 9; v.ouch = 9; v.sore = 0; v.size = S.tier === 'Boss' ? 1 : .95 + q.seed * .1; v.group.scale.setScalar(v.size); }
       v.x = damp(v.x, q.x, 14, dt); v.z = damp(v.z, q.z, 14, dt); let a = q.yaw - v.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); v.yaw += a * (1 - Math.exp(-10 * dt)); if (q.gone !== v.gone) this.sever(v, q.gone, fresh ? undefined : V(Math.sin(q.hitDir + q.yaw), 0, Math.cos(q.hitDir + q.yaw))); if (q.state !== 'dead') v.m.gait = Creatures.gait(q.type, v.gone); v.flop = Math.max(0, v.flop - dt); const m = v.m, H = v.rig.A.height, d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z);
       this.speak(v, q, dt, d);
       m.time += dt; m.speed = damp(m.speed, q.speed, 8, dt); const before = m.phase; m.phase += m.speed * dt / (STRIDE[m.gait] * H); if (Math.floor(before * 2) !== Math.floor(m.phase * 2) && d < 40 && q.state !== 'dead') this.onStep(v.x, v.z, q.type === 'axeman' && (m.speed > 2 || !axed(q.type, v.gone)) ? 'axerush' : q.type, 1); m.attack = q.state === 'attack' ? Math.min(1, q.t / S.attack) : -1; m.style = q.style; swell(v); if (q.type === 'leaper') { v.y = damp(v.y, q.y, 20, dt); m.air = damp(m.air ?? 0, q.act === 3 ? 1 : 0, 14, dt); m.down = q.act === 4 && q.state !== 'dead' ? (m.down ?? 0) + dt : 0; } m.dead = q.state === 'dead' ? q.t : -1; m.hit = q.hitT < .5 ? Math.exp(-q.hitT * 7) * (S.tier === '一般' ? 1 : .35) : 0; m.hitDir = q.hitDir; m.look = damp(m.look, q.look, 6, dt);
@@ -208,7 +214,12 @@ function perch(v: View, q: Monster, dt: number, now: boolean) {
   v.group.quaternion.slerp(QT, now ? 1 : 1 - Math.exp(-(q.act === 3 ? 12 : 9) * dt)); v.cling = v.m.hang = damp(v.cling, wall ? 1 : 0, 10, dt); const r = (MONSTERS.leaper.radius + .02) * v.cling; v.group.position.x -= Math.sin(q.yaw) * r; v.group.position.z -= Math.cos(q.yaw) * r;
 }
 /** 自爆前全身鼓脹，膿囊脹大並急促閃動 */
-export function swell(v: View) { if (v.type !== 'bloater') return; const a = v.m.style === 3 && v.m.attack >= 0 ? v.m.attack : 0, k = v.size * (1 + a * .13), beat = Math.sin(v.m.time * (a ? 40 : 3.2)) * (a ? .06 : .025); v.group.scale.set(k, v.size, k); for (const q of v.grown) q.o.scale.setScalar(1 + a * .5 + beat); }
+/** 噴吐者：肚子先鼓起，再推到喉嚨，吐出後消下去；死後洩氣 */
+export function retch(p: THREE.Vector2, m: Motion, seed = 0) {
+  const S = THREE.MathUtils.smoothstep, a = m.attack; if (m.dead >= 0) { p.set(-.7 * S(m.dead, .1, 1.6), -.8 * S(m.dead, 0, .8)); return; }
+  const calm = .10 * Math.sin(m.time * 1.7 + seed); p.set(calm, calm * .8); if (a >= 0) p.set(calm + S(a, 0, .26) * (1 - S(a, .34, .50)), calm + S(a, .16, .38) * 1.3 * (1 - S(a, .46, .60)));
+}
+export function swell(v: View) { if (v.pump) retch(v.pump, v.m, v.group.position.x); if (v.type !== 'bloater') return; const a = v.m.style === 3 && v.m.attack >= 0 ? v.m.attack : 0, k = v.size * (1 + a * .13), beat = Math.sin(v.m.time * (a ? 40 : 3.2)) * (a ? .06 : .025); v.group.scale.set(k, v.size, k); for (const q of v.grown) q.o.scale.setScalar(1 + a * .5 + beat); }
 /** 斷肢後 t 秒時累計滴了幾次血：先急後緩 */
 const drips = (t: number) => t < 2 ? t / .13 : 15.4 + (t - 2) / .8;
 type Touch = Omit<Strike, 'id'>; interface Ray { a: THREE.Vector3; dir: THREE.Vector3; L: number }

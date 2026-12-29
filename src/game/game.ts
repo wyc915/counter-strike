@@ -7,7 +7,7 @@ import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim
 import { BAT, REACH } from '../core/melee';
 import { type Load, Weapon } from '../core/weapon';
 import { able } from '../core/limbs';
-import { type Difficulty, MONSTERS, type Part } from '../data/monsters';
+import { type Difficulty, MONSTERS, lookOf, type Part, voiceOf } from '../data/monsters';
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter, sound } from '../shooter';
 import type { Gun } from '../weapons/kit';
@@ -186,7 +186,7 @@ export class Game extends Shooter {
     if ((this.net += dt) >= TICK) { this.net %= TICK; const S = this.sim, items = this.link.host && (S.rev !== this.sentRev || ++this.sentT > 15); if (items) { this.sentRev = S.rev; this.sentT = 0; } if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot(items) as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, sight: me.sight, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
-    if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) this.cry(m.type === 'walker' && m.id % 2 ? 'walker2' : m.type, Math.random() < .4 ? 'alert' : 'idle', m.x, m.z); }
+    if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) this.cry(lookOf(m.type, m.id), Math.random() < .4 ? 'alert' : 'idle', m.x, m.z); }
     this.relight(dt, p);
     const down = this.mateDown(), boss = S.monsters.find(m => m.type === 'tyrant' && m.state !== 'idle' && m.state !== 'dead' && Math.hypot(m.x - me.x, m.z - me.z) < 45);
     this.hudx.update(dt, { me, sim: S, yaw: this.yaw, boss: boss ? boss.hp / boss.max : -1, inExit: Math.hypot(me.x - S.exit.x, me.z - S.exit.z) < EXIT_R, prompt: me.gone ? S.rules === 'duel' ? tr('你已淘汰，正在觀看 {0}', this.watched?.name ?? '') : tr('你已倒下，正在觀看隊友') : this.healT > 0 ? tr('使用急救箱 {0} 秒（按 Q 取消）', Math.ceil(this.healT * 10) / 10) : me.down ? tr('倒地，等待隊友救援（{0} 秒）', Math.ceil(me.down)) : down ? (this.use ? tr('救援中 {0}%', Math.round(down.help * 100)) : tr('按住 E 救援 {0}（{1} 秒）', down.name, REVIVE)) : S.zone && outside(me, S.zone.at(S.time).now) > 0 ? tr('你在安全區外，正在失血') : this.near ? tr(this.slots.some(s => s.id === this.near!.gun) ? tr('按 E 補充 {0}') : this.slots.length > SLOTS ? tr('按 E 換上 {0}') : tr('按 E 撿起 {0}'), this.label(this.near.gun!, this.near.sight)) : '' });
@@ -206,7 +206,7 @@ export class Game extends Shooter {
     if (d < 16) { const k = 1 - d / 16; this.hurtKick += (Math.random() < .5 ? -1 : 1) * .22 * k * k; if (d < 4.5) this.hudx.hurt(x, z, 1); }
   }
   /** 怪物出聲；隔著建築時較悶 */
-  private cry(who: string, mood: Mood, x: number, z: number) { const c = this.cam.position; sfx.voice(who, mood, x, z, !this.sim.solids.sees(x, z, c.x, c.z)); }
+  private cry(who: string, mood: Mood, x: number, z: number) { const c = this.cam.position; sfx.voice(voiceOf(who), mood, x, z, !this.sim.solids.sees(x, z, c.x, c.z)); }
   private events(list: SimEvent[]) {
     const me = this.me; for (const e of list) {
       if (e.e === 'hurt') { if (e.id === me.id) { this.hudx.hurt(e.x, e.z, e.dmg); if (e.dmg > 2) { sfx.hurt(); this.hurtKick = (Math.random() < .5 ? -1 : 1) * Math.min(.12, e.dmg * .004); } } }
