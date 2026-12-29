@@ -51,7 +51,6 @@ fan((5, 222, -16), (3, 186, -40), (22, 217, -10), (22, 192, -34), (46, 199, -7),
 fan((3, 158, -31), (3, 118, -19), (19, 172, -31), (25, 146, -16), (43, 184, -20), (35, 166, -8), 5, (3.4, 6.8, 5.)) # 背闊肌
 for s in (3.6, 8.5): mus((s, 182, -34), (s + 1, 150, -25.), (s, 118, -20), (4, 4.2, 3)) # 豎脊肌
 fan((31, 166, 8), (29, 146, -6), (27, 150, 13), (27, 132, 1), (11, 128, 14), (23, 119, 4), 5, (2.5, 4.6, 3.)) # 腹斜肌
-fan((12, 160, 20), (12.5, 146, 17), (13.5, 156, 19), (14, 138, 15), (13, 148, 17), (9, 112, 8), 2, (3, 4.4, 2.))
 mus(ua(-2, 20, 6), ua(21, 14, 8.6), ua(45, 8, 3), (3.5, 7.0, 3.)); mus(ua(0, -45, 7), ua(20, -40, 8.5), ua(43, -20, 4), (3.5, 6.4, 3.)) # 二頭肌
 mus(ua(2, 165, 8), ua(20, 165, 9.4), ua(45, 175, 5), (4, 7.2, 3.)); mus(ua(4, 105, 7), ua(23, 105, 9), ua(45, 125, 5), (3.5, 6.4, 2.8)); mus(ua(4, 225, 8), ua(22, 220, 8.6), ua(43, 205, 4.5), (3.5, 6.2, 2.8)); mus(ua(20, 60, 6), ua(32, 58, 8), ua(52, 40, 6), (3, 5., 3.)) # 三頭肌、肱肌
 for g, r, t0 in ((5, 6.6, -9), (55, 7.0, -13), (100, 6.6, -6), (150, 6.2, -3), (200, 5.8, -3), (250, 5.8, -3), (310, 6.4, -7)): mus(fa(t0, g, 5.5), fa(12 + rng.uniform(-2, 3), g + 8, 8.2), fa(40, g + 26, 5.0), (3.4, r, 1.9), .2)
@@ -63,16 +62,17 @@ mus(sh(1, 28, 6), sh(16, 26, 6.6), sh(47, -10, 4.4), (3.4, 5.0, 2.)); mus(sh(-4,
 mus(th(38, 0, 7.5), th(45, 0, 9.4), sh(8, 0, 6.5), (3.2, 4.8, 2.8)) # 膝蓋骨
 def bez(a, b, c, n=5): t = np.linspace(0, 1, n + 1)[:, None]; return (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t ** 2 * c
 MUS = [(Q, r, red, (Q.min(0) - r.max()).astype(np.float32), (Q.max(0) + r.max()).astype(np.float32)) for Q, r, red in ((bez(*q), np.interp(np.linspace(0, 1, 6), (0, .5, 1), rs), red) for q, rs, red in M)]
-def muscles(m, d, k=1.9):
+def muscles(m, d, k=1.15):
     """疊上所有肌束；回傳距離、纖維座標（以肌束軸心為原點，沿走向拉長）與暗紅程度"""
-    U = m * A(1, .1, 1); red = np.zeros_like(d); near = np.full_like(d, 9.); lim = (np.maximum(d, 0) + 3) ** 2 # 範圍外比現有表面更近的才需要算
+    U = m * A(1, .1, 1); red = np.zeros_like(d); near = np.full_like(d, 9.); nx = near.copy(); lim = (np.maximum(d, 0) + 3) ** 2 # 範圍外比現有表面更近的才需要算
     for k0, (Q, r, rd, lo, hi) in enumerate(MUS):
         o = np.maximum(np.maximum(lo - m, m - hi), 0); i = np.flatnonzero((o * o).sum(-1) < lim)
         if not len(i): continue
         q = m[i]; e = np.full(len(i), 9e3, np.float32); l = 0.; G = []; C = []
         for a, b, s, t in zip(Q, Q[1:], r, r[1:]): v = b - a; h = np.clip(((q - a) @ v) / (v @ v), 0, 1); c = q - a - h[..., None] * v; g = ln(c) - s - (t - s) * h; e = np.minimum(e, g); L = float(ln(v)); G.append(g); C.append(c + k0 * 17.3 + ((l + h * L) * .06)[:, None]); l += L
         o = [np.exp((e - g) / 1.2) for g in G]; u = (sum(a[:, None] * c for a, c in zip(o, C)) / sum(o)[:, None]).astype(np.float32) # 轉折處平滑接合
-        j = e < near[i]; near[i[j]] = e[j]; U[i[j]] = u[j]; red[i[j]] = rd; d[i] = smin(d[i], e, k)
+        j = e < near[i]; nx[i] = np.where(j, near[i], np.minimum(nx[i], e)); near[i[j]] = e[j]; U[i[j]] = u[j]; red[i[j]] = rd; d[i] = smin(d[i], e, k)
+    y, z = m[..., 1], m[..., 2]; soft = 1 - .9 * ss(134, 124, y) * ss(88, 96, y) * ss(-6, -12, z) - .45 * ss(150, 158, y) * ss(4, 12, z); d = d + 1.25 * soft * np.exp(-((nx - near) / 1.1) ** 2) * ss(2.2, .4, near) # 肌束之間的溝
     return d, U, red, ss(2.6, .2, near)
 BULK = [(ua(4, 0, 0), ua(44, 0, 0), 2.0, 26), (fa(-4, 0, 0), fa(30, 0, 0), 2.0, 24), (th(2, 0, 0), th(40, 0, 0), 1.9, 27), (sh(0, 0, 0), sh(30, 0, 0), 2.3, 22)]
 def bulk(m):
@@ -137,13 +137,18 @@ on(sh, 14, 25, 29, 19, [(-.10, .62), (.30, .42), (.55, .50), (1., .05), (.45, -.
 on(sh, 11, 62, 20, 12, [(-.05, .60), (.55, .40), (1., .0), (.35, -.58)], 1.7, 2.6, True)
 RIBS = [((-33, 173), (-19, 164), (-2.5, 166), 2.5), ((-33, 165), (-18, 154.5), (-2.5, 158.5), 2.5), ((-32, 157), (-17, 146.5), (-3, 151), 2.3), ((-30, 149), (-16, 139.5), (-6, 144), 2.1), ((-28, 141), (-17, 133.5), (-9.5, 136.5), 1.7)]
 RQ = [(bez(A(*a), 2 * A(*b) - (A(*a) + A(*c)) / 2, A(*c), 8), r) for a, b, c, r in RIBS]
-NOD = [((s * 3.9 + rng.uniform(-.5, .5) + 1, y + rng.uniform(-.8, .8), z), (4.6 * k, 4.1 * k, 4.6)) for y, z, k in ((151, 15.6, .82), (144, 16.4, 1.), (136.5, 16.2, 1.02), (129.5, 14.6, .92)) for s in (-1, 1)] + [((1, 123.6, 12.5), (4.6, 4.2, 4.2))]
-STR = [((30, 208, 0), (20, 224, -26), (5, 196, -46)), ((9, 238, -10), (19, 222, -36), (16, 180, -44)), ((-14, 228, -12), (-5, 217, -40), (-15, 178, -43)), ((40, 200, -16), (31, 201, -38), (7, 168, -39)), ((-30, 210, -14), (-23, 202, -38), (-5, 168, -39)), ((22, 228, -14), (35, 210, -22), (44, 192, -14)), ((2, 238, -18), (4, 215, -46), (2, 160, -36)), ((36, 206, -8), (18, 207, -42), (-8, 214, -40))]
-DENT = [((27, 220, -29), 6.5), ((11, 226, -37), 5.5), ((25, 190, -44), 6), ((-14, 206, -46), 5.5), ((6, 203, -52), 5), ((-3, 229, -34), 5), ((-20, 188, -42), 5)]
+ABS = [(-4.9, 152.6, 11.6, 5.3, 4.3, .12), (4.9, 151.4, 11.6, 5.3, 4.6, -.14), (-4.9, 144.0, 12.6, 5.4, 4.7, .06), (4.9, 142.4, 12.6, 5.5, 4.9, -.06), (-4.6, 134.8, 12.3, 5.1, 5.0, .0), (4.7, 133.2, 12.2, 5.1, 4.9, .0), (-3.9, 123.6, 9.4, 4.2, 7.0, -.12), (4.0, 122.6, 9.2, 4.2, 6.8, .12)] # 外露的腹直肌：左右兩排、由肌腱橫隔成一塊塊
+def abdominals(p):
+    """一塊塊扁平飽滿的腹肌；回傳（距離, 與相鄰肌塊的間距）"""
+    a = np.full(p.shape[:-1], 9., np.float32); b, s_ = a.copy(), a.copy()
+    for x, y, z, w, h, t in ABS: q = p - A(x, y, z); q = np.abs(np.stack([q[..., 0] * np.cos(t) + q[..., 1] * np.sin(t), q[..., 1] * np.cos(t) - q[..., 0] * np.sin(t), q[..., 2]], -1)) / A(w, h, 5.4); e = ((q[..., 0] ** 3.2 + q[..., 1] ** 3.2 + q[..., 2] ** 2.3) ** (1 / 2.9) - 1) * 4.; b = np.where(e < a, a, np.minimum(b, e)); a = np.minimum(a, e); s_ = smin(s_, e, .9)
+    return s_, b - a
+STR = [((9, 211, 6), (27, 210, 6), (47, 196, 4)), ((7, 205, 13), (24, 200, 14), (44, 187, 11)), ((14, 214, -4), (36, 210, -4), (56, 190, -2)), ((50, 199, -8), (58, 184, -4), (66, 164, 2)), ((44, 200, 4), (55, 185, 9), (64, 164, 9)), ((30, 208, 0), (20, 224, -26), (5, 196, -46)), ((9, 238, -10), (19, 222, -36), (16, 180, -44)), ((-14, 228, -12), (-5, 217, -40), (-15, 178, -43)), ((40, 200, -16), (31, 201, -38), (7, 168, -39)), ((-30, 210, -14), (-23, 202, -38), (-5, 168, -39)), ((22, 228, -14), (35, 210, -22), (44, 192, -14)), ((2, 238, -18), (4, 215, -46), (2, 160, -36)), ((36, 206, -8), (18, 207, -42), (-8, 214, -40))]
+DENT = [((28, 219, -27), 8.5), ((11, 226, -37), 7), ((26, 192, -43), 8), ((38, 207, -28), 6.5), ((-14, 206, -46), 5.5), ((6, 203, -52), 5), ((-3, 229, -34), 5), ((-20, 188, -42), 5)]
 
 SKIN, RAW, BONE, CORE, NAIL, SAC, PIT = range(7)
-def rope(U, n2): return (1.15 * ss(.48, .92, ridge(U * .155 + n2[:, None] * .5 + 2, 2)) - .45 + .5 * ss(.6, .95, ridge(U * .31 + n2[:, None] * .6 + 9, 2))) * 1.3
-def head_near(p): q = ((p - A(0, 208, 23.5)) / T.SCALE).astype(np.float32); return T.base(q) * T.SCALE, q
+def rope(U, n2): return (1.15 * ss(.48, .92, ridge(U * .155 + n2[:, None] * .5 + 2, 2)) - .45 + .5 * ss(.6, .95, ridge(U * .31 + n2[:, None] * .6 + 9, 2))) * .75
+def head_near(p): q = ((p - (T.O * 100).astype(np.float32)) / T.SCALE).astype(np.float32); return T.base(q) * T.SCALE, q
 def field(p, fine=False): S = p.shape[:-1]; r = body(p.reshape(-1, 3).astype(np.float32), fine); return tuple(q.reshape(S) for q in r)
 def body(p, fine):
     n1, n2 = fbm(p * .055 + 3, 3), fbm(p * .22 + 9, 3); w = p + (np.stack([n1, fbm(p * .055 + 31, 3), fbm(p * .055 + 57, 3)], -1) - .5) * 5 * ss(112, 88, np.abs(p[:, 0]))[:, None] * ss(16, 40, p[:, 1])[:, None]; x, y, z = p.T; m = np.stack([np.abs(w[:, 0]), w[:, 1], w[:, 2]], -1).astype(np.float32); m0 = np.stack([np.abs(x), y, z], -1)
@@ -154,8 +159,8 @@ def body(p, fine):
     d = smin(d, hp, 7.); d = d + sac * 1.1 * (ss(0, .45, cel) * -.55 + .5 * ss(.16, 0, cel) * -1.)
     for a, b, c in STR: # 橫跨駝背的粗筋
         Q = bez(A(*a), 2 * A(*b) - (A(*a) + A(*c)) / 2., A(*c), 6); i = np.flatnonzero(((p > Q.min(0) - 9) & (p < Q.max(0) + 9)).all(-1))
-        if len(i): e = np.minimum.reduce([ln(p[i] - s - np.clip(((p[i] - s) @ (t - s)) / ((t - s) @ (t - s)), 0, 1)[:, None] * (t - s)) for s, t in zip(Q, Q[1:])]); d[i] = d[i] - 4. * np.exp(-(e / 2.8) ** 2); sac[i] *= 1 - .8 * np.exp(-(e / 3.2) ** 2)
-    hn, hq = head_near(p); keep = smax(hn + 2.6, (hq[:, 2] + 2.) * T.SCALE, 2.); d = smin(d, keep, 6.); d = smax(d, -(ell(p, (0, 197, 40), (17, 20, 20))), 5.) # 頸部接上頭，下巴前留空
+        if len(i): e = np.minimum.reduce([ln(p[i] - s - np.clip(((p[i] - s) @ (t - s)) / ((t - s) @ (t - s)), 0, 1)[:, None] * (t - s)) for s, t in zip(Q, Q[1:])]); g = np.exp(-(e / 2.7) ** 2); d[i] = d[i] - 4.6 * g; sac[i] *= 1 - .8 * np.exp(-(e / 3.2) ** 2); red[i] = red[i] * (1 - g) - g
+    hn, hq = head_near(p); keep = smax(hn + 2.6, (hq[:, 2] + 2.) * T.SCALE, 2.); d = smin(d, keep, 6.); d = smin(d, smin(cap(m, (0, 206, -8), (0, 203, 15), 15, 9.5), cap(m, (3, 205, 13), (24, 203, -6), 8, 12), 5.), 5.); d = smin(d, cap(m, (0, 223, -14), (0, 211, 14), 15, 8.5), 6.); d = smin(d, cap(m, (0, 189, 13), (5, 177, 15), 15.5, 12.5), 5.); d = smax(d, -(ell(p, (0, 196, 53), (15, 15, 19))), 4.) # 頸部接上頭，下巴前留空
     # 肩、肘、手、腳
     i = np.flatnonzero((m0[:, 0] > 86) & (y < 140)); d[i] = smin(d[i], G['hand'](m0[i]) - .75, 2.6) if len(i) else d[i]; tw = (m0 - J['handL']) @ un(J['handL'] - J['foreL']); d = np.where((m0[:, 0] > 80) & (tw > 4), G['hand'](m0) - .75, d) if len(i) else d
     i = np.flatnonzero(y < 34); d[i] = smin(d[i], G['foot'](m0[i]) - .3 + 9 * ss(17, 33, y[i]), 3.) if len(i) else d[i]; d = np.maximum(d, -y); wr = tw + 3.5; d = d - (.9 * np.exp(-(wr / 1.5) ** 2) - .7 * np.exp(-((wr - 3.) / 1.3) ** 2)) * (m0[:, 0] > 80) # 腕部一圈皺褶
@@ -173,12 +178,10 @@ def body(p, fine):
             e = np.minimum(e, np.sqrt((g * .9) ** 2 + (flesh[i] - .3) ** 2) - r + (n2[i] - .5) * 1.5)
         rib[i] = e
     # 腹部：暗紅色的異變組織
-    c = ln((p[:, :2] - A(1, 137)) / A(8.6, 17.5)) - 1 + (n2 - .5) * .55; c = np.where(z > 2, c, 9.); d = d + 0; d = smax(d, -smax(c * 8, 6. - z, 1.), 1.4) - 1.1 * np.exp(-((c - .16) / .13) ** 2) * (np.abs(d) < 5); mat = np.where((c < .12) & (z > 2), RAW, mat); edge = np.minimum(edge, np.abs(c) * 8)
+    c = ln((p[:, :2] - A(0, 137)) / A(10.2, 19.5)) - 1 + (n2 - .5) * .55; c = np.where(z > 2, c, 9.); d = d + 0; d = smax(d, -smax(c * 8, 6. - z, 1.), 1.4) - 1.1 * np.exp(-((c - .16) / .13) ** 2) * (np.abs(d) < 5); mat = np.where((c < .12) & (z > 2), RAW, mat); edge = np.minimum(edge, np.abs(c) * 8)
     i = np.flatnonzero((np.abs(x) < 16) & (y > 112) & (y < 162) & (z > 0))
     if len(i):
-        e = np.full(len(i), 9., np.float32); q = p[i] + (n2[i, None] - .5) * 2.4
-        for a, r in NOD: e = smin(e, ell(q, a, r), .55)
-        e = e + (ridge(p[i] * .34) - .6) * .9; mat[i] = np.where(e < d[i], CORE, mat[i]); d[i] = smin(d[i], e, .3)
+        q = p[i] + (n2[i, None] - .5) * 1.6; e, gap = abdominals(q); bed = ell(q, (0, 138, 6), (11, 23, 10.6)); e = smin(e, bed, 1.2) + (ridge(q * A(.62, .07, .62)) - .6) * .75; mat[i] = np.where(e < d[i], CORE, mat[i]); d[i] = smin(d[i], e, .3)
     # 指甲
     for f in range(1, 6):
         a, b = J[f'f{f}3L'], TIP[f'f{f}3L']; u = un(b - a); k = np.flatnonzero(ln(m0 - b) < 8)
@@ -196,22 +199,23 @@ def body(p, fine):
     for f in range(1, 6): # 指節皺紋與手背肌腱
         for b in (2, 3): c = J[f'f{f}{b}L']; u = un(TIP[f'f{f}3L'] - J[f'f{f}1L']); r = m0 - c; t = r @ u; kn += np.exp(-(ln(r) / 3.4) ** 2) * np.sin(t * 5.2 + n2 * 6)
         a, b = J['handL'], J[f'f{f}1L']; h = np.clip(((m0 - a) @ (b - a)) / ((b - a) @ (b - a)), .1, 1); d = d - .45 * np.exp(-((ln(m0 - a - h[:, None] * (b - a)) - 3.6) / 2.6) ** 2 * 0 - (np.abs((m0 - a) @ un(np.cross(b - a, HR @ frame(np.subtract(H['f31L'], H['handL']), np.subtract(H['f21L'], H['f51L']))[:, 2]))) / .75) ** 2) * (h > .1) * (h < 1) * (m0[:, 0] > 90) * sk
-    d = d + kn * .16 * sk; d = d + (mat == RAW) * ((ridge(q * 1.1) - .6) * .5 + (n2 - .5) * .5) + (mat == CORE) * ((ridge(p * .8) - .6) * .28 + (vn(p * 2.4) - .5) * .12) - (mat == SAC) * .22 * ss(.10, 0, cel - .02)
+    d = d + kn * .16 * sk; d = d + (mat == RAW) * ((ridge(q * 1.1) - .6) * .5 + (n2 - .5) * .5) + (mat == CORE) * ((ridge(p * A(1.9, .16, 1.9) + n2[:, None] * .5) - .6) * .24 + (ridge(p * A(4.2, .4, 4.2)) - .6) * .14) - (mat == SAC) * .22 * ss(.10, 0, cel - .02)
     g = p * A(.8, .55, .8); d = d + (mat == BONE) * ((ridge(g * .42 + n1[:, None] * 2) - .6) * .55 + (ridge(g * 1.3 + 7) - .6) * .16 + .45 * ss(.80, .93, vn(p * .62 + 5)) + .16 * ss(.92, .98, ridge(p * .34 + n2[:, None])) + (vn(p * 3) - .5) * .10); return d, mat, edge, red, raw, sac, cel, mk, U
 def fieldk(p, fine=False): return field3(p, fine)[:3]
 def field3(p, fine): S = p.shape[:-1]; r = body(p.reshape(-1, 3).astype(np.float32), fine); return tuple(q.reshape(S + q.shape[1:]) for q in r)
 def paint(p, n, mat, edge, ao):
     parts = [body(p[i:i + 60000].astype(np.float32), False)[3:] for i in range(0, len(p), 60000)] if K.POOL is None else K.POOL.map(extra, [p[i:i + 60000] for i in range(0, len(p), 60000)], 1); red, raw, sac, cel, mk, U = (np.concatenate(q) for q in zip(*parts)); x, y, z = p.T
     a, b, c, n2 = fbm(p * .10 + 1), fbm(p * .42 + 5), fbm(p * 2.4 + 2, 3), fbm(p * .22 + 9, 3); q = U; fib = ridge(q * .42 + n2[:, None] * .8); f2 = ridge(q * 1.15 + 4)
-    s = mix(A(.140, .106, .094), A(.074, .053, .048), ss(.34, .64, a)); s = mix(s, A(.112, .056, .054), np.clip(ss(.50, .74, fbm(p * .13 + 31)) * .55 + red * .40, 0, 1)); s = mix(s, A(.205, .165, .136), ss(.55, .30, fib) * .5 * (1 - sac) * mk); s = mix(s, A(.070, .044, .042), ss(.72, .95, fib) * .55 * mk); s = mix(s, A(.085, .046, .058), (ss(.90, .985, ridge(p * .075 + n2[:, None] * .5)) + .6 * ss(.92, .985, ridge(p * .17 + 5 + n2[:, None] * .4))) * .6)
+    s = mix(A(.140, .106, .094), A(.074, .053, .048), ss(.34, .64, a)); s = mix(s, A(.112, .056, .054), np.clip(ss(.50, .74, fbm(p * .13 + 31)) * .55 + red * .40, 0, 1)); s = mix(s, A(.078, .060, .082), ss(.50, .68, fbm(p * .075 + 91)) * .60); s = mix(s, A(.150, .118, .078), ss(.52, .70, fbm(p * .16 + 71)) * .45); s = mix(s, A(.205, .165, .136), ss(.55, .30, fib) * .5 * (1 - sac) * mk); s = mix(s, A(.070, .044, .042), ss(.72, .95, fib) * .55 * mk); s = mix(s, A(.085, .046, .058), (ss(.90, .985, ridge(p * .075 + n2[:, None] * .5)) + .6 * ss(.92, .985, ridge(p * .17 + 5 + n2[:, None] * .4))) * .6)
     rp = rope(U, n2) * mk * (1 - sac); s = mix(s, A(.048, .027, .026), ss(.25, 1.6, rp) * .8); s = mix(s, A(.235, .190, .160), ss(-.2, -.68, rp) * .42)
     mu = mix(A(.126, .038, .038), A(.052, .017, .019), ss(.4, .85, fib)); mu = mix(mu, A(.225, .135, .115), ss(.42, .25, f2) * .5); s = mix(s, mu, raw * .82); s = mix(s, A(.095, .026, .026), ss(2.4, .1, edge) * ss(.25, .5, b) * .8)
+    s = mix(s, A(.235, .195, .155), np.clip(-red, 0, 1) * .6 * (1 - .5 * ss(.6, .9, fib)))
     sc = mix(A(.066, .030, .038), A(.026, .015, .022), ss(.35, .65, b)); sc = mix(sc, A(.225, .170, .150), ss(.15, .03, cel) * .8); sc = mix(sc, A(.110, .078, .076), ss(.5, .75, a) * .3); s = mix(s, sc, sac * .9)
     m0 = np.stack([np.abs(x), y, z], -1); s = mix(s, A(.090, .062, .052), ss(20, 48, (m0 - J['handL']) @ un(J['handL'] - J['foreL'])) * (m0[:, 0] > 85) * .6)
     g = p * A(.8, .55, .8); n1 = fbm(p * .055 + 3, 3); bo = mix(A(.214, .188, .162), A(.120, .102, .089), ss(.36, .62, b)); bo = mix(bo, A(.070, .053, .040), ss(.70, .92, ridge(g * .42 + n1[:, None] * 2)) * .65); bo = mix(bo, A(.040, .030, .024), ss(.80, .93, vn(p * .62 + 5)) * .8); bo = mix(bo, A(.140, .070, .042), ss(.56, .74, fbm(p * .5 + 61)) * .4); bo = mix(bo, A(.34, .30, .235), ss(.55, .95, ao) * ss(.45, .25, ridge(g * 1.3 + 7)) * .5)
-    rw = mix(A(.115, .025, .026), A(.045, .011, .014), ss(.35, .65, b)); rw = mix(rw, A(.19, .10, .088), ss(.42, .22, ridge(q * 1.1)) * .4); co = mix(A(.155, .022, .024), A(.060, .009, .013), ss(.35, .65, fbm(p * .5 + 3))); co = mix(co, A(.24, .10, .08), ss(.86, .97, ridge(p * .5 + 8)) * .5)
+    rw = mix(A(.115, .025, .026), A(.045, .011, .014), ss(.35, .65, b)); rw = mix(rw, A(.19, .10, .088), ss(.42, .22, ridge(q * 1.1)) * .4); gap = abdominals(p + (n2[:, None] - .5) * 1.6)[1]; fa_ = ridge(p * A(1.9, .16, 1.9) + n2[:, None] * .5); co = mix(A(.140, .030, .028), A(.070, .014, .016), ss(.45, .90, fa_)); co = mix(co, A(.205, .090, .072), ss(.45, .22, fa_) * .45); co = mix(co, A(.215, .150, .120), ss(.55, .08, gap) * .55); co = mix(co, A(.050, .012, .014), ss(.52, .72, fbm(p * .30 + 3)) * .45)
     o, r = s, .60 + .16 * c - .14 * raw - .08 * sac
-    for i, col, ro in ((BONE, bo, .76), (RAW, rw, .38 + .2 * a), (CORE, co, .24), (NAIL, mix(A(.115, .085, .058), A(.040, .028, .022), ss(.4, .65, b)), .38)): k = (mat == i); o = np.where(k[:, None], col, o); r = np.where(k, ro + .1 * c, r)
+    for i, col, ro in ((BONE, bo, .76), (RAW, rw, .38 + .2 * a), (CORE, co, .40), (NAIL, mix(A(.115, .085, .058), A(.040, .028, .022), ss(.4, .65, b)), .38)): k = (mat == i); o = np.where(k[:, None], col, o); r = np.where(k, ro + .1 * c, r)
     return o * (.84 + .32 * c)[:, None] * (.16 + .84 * ao)[:, None], r + (.97 - r) * ss(.42, .10, ao)
 def extra(p): return body(p.astype(np.float32), False)[3:]
 
@@ -269,6 +273,7 @@ def main(size, only=()):
         l = b[:-1] + 'L' if b.endswith('R') else b
         if l not in J: continue
         e = TIP[l] if l in TIP else J[kids[l]]; s = A(-1, 1, 1) if b.endswith('R') else A(1, 1, 1); I['rest'][i] = [round(float(v) / 100, 5) for v in J[l] * s]; I['tip'][i] = [round(float(v) / 100, 5) for v in e * s]
+    for b, q, e in (('neck', (0, 1.97, .09), (0, 2.02, .20)), ('head', (0, 2.02, .20), (0, 2.30, .20)), ('jaw', (0, 2.037, .258), (0, 2.05, .271)), ('eyeL', (.0474, 2.061, .40), (.085, 2.093, .53)), ('eyeR', (-.0474, 2.061, .40), (-.085, 2.093, .53))): I['rest'][X.ID[b]], I['tip'][X.ID[b]] = list(q), list(e) # 頭縮小後的位置
     for u in ('raw', 'pack'): I.pop(u, None)
     I['parts'] = parts; open(ROOT + '/src/assets/ext/tyrant.bin', 'wb').write(out); json.dump(I, open(ROOT + '/src/assets/ext/tyrant.json', 'w'))
 if __name__ == '__main__':

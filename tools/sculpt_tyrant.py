@@ -9,7 +9,7 @@ from scipy.ndimage import map_coordinates
 import sculpt_axeman as X
 import sculpt_crawler as K
 from sculpt_crawler import A, ROOT, ball, cap, ell, fbm, ln, ridge, rot, smax, smin, ss, vn
-SK, BONE, TOOTH, GUM, RAW, EYE, VOID = range(7); SCALE, O = 2.15, np.array([0, 2.08, .235]); rng = np.random.default_rng(11)
+SK, BONE, TOOTH, GUM, RAW, EYE, VOID = range(7); SCALE, O = 1.70, np.array([0, 2.045, .30]); rng = np.random.default_rng(11)
 UPY, LOY, MID = -2.35, -5.75, -4.15; EYE_AT = A(-2.95, 2.75, 5.35)
 arch = lambda a, up: A((4.0 if up else 3.9) * np.sin(a), UPY if up else LOY, 3.2 + (4.1 if up else 3.9) * np.cos(a))
 # 稀疏、長短不一的尖牙：(角度, 粗細, 長度, 傾斜)
@@ -84,7 +84,7 @@ def teeth(p, S, up):
 def field(p, fine=False):
     x, y, z = p[..., 0], p[..., 1], p[..., 2]; m = np.stack([np.abs(x), y, z], -1); n1, n2 = fbm(p * .45 + 13), fbm(p * 1.3 + 29); b0 = base(p); d = b0.copy()
     d = smax(d, -ell(m, (3.05, 2.75, 7.2), (1.95, 1.25, 2.8), rot(0, 0, .16)), .5); d = smax(d, -ell(p, (3.15, 2.75, 7.0), (2.45, 1.75, 2.9), rot(0, 0, -.12)), .6); d += (n1 - .5) * .55 + (n2 - .5) * .10; mat = np.zeros(d.shape, np.int8); edge = np.full(d.shape, 9., np.float32)
-    neck = many(p, NECK) + .16 * (ridge(p * A(1.5, .10, 1.5) + n1[..., None]) - .6); nk = ss(1.5, -1.5, y); dn = smin(d, neck, .45); mat = np.where((dn > np.minimum(d, neck) - .14) * (np.abs(d - neck) < 1.0) * (y < -99), RAW, mat); d = d + (dn - d) * nk; skin = d.copy()
+    neck = many(p, NECK) + .16 * (ridge(p * A(1.5, .10, 1.5) + n1[..., None]) - .6); neck = neck + 9; nk = ss(1.5, -1.5, y); dn = smin(d, neck, .45); mat = np.where((dn > np.minimum(d, neck) - .14) * (np.abs(d - neck) < 1.0) * (y < -99), RAW, mat); d = d + (dn - d) * nk; skin = d.copy()
     # 額頭的舊裂痕
     c = np.abs(x - 1.0 - .22 * (y - 5) - (n2 - .5) * 1.6) ; c = c + 9 * (ss(4.6, 5.6, y) * ss(12.5, 11, y) * ss(0, 2, z) < .5); d = d + .32 * np.exp(-(c / .22) ** 2) - .10 * np.exp(-((c - .55) / .25) ** 2)
     k = ell(m, (.58, 1.2, 8.0), (.42, .85, 1.8), rot(.25, 0, -.30)) + (n2 - .5) * .3; d = smax(d, -k, .16); mat = np.where(k < .08, VOID, mat); edge = np.minimum(edge, np.abs(k))
