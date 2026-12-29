@@ -3,9 +3,9 @@ import { alongX, box, circle, cut, lathe, loft, band, merge, move, pin, plate, p
 import { gunMaterials } from '../render/materials';
 import { M4A1 } from '../data/weapons';
 import { assemble, holed as cut2d, mark, newPose, Part, round556, type Gun, type PartInfo } from './kit';
-import { tubeDot } from './common';
+import { holo, showSight, tubeDot } from './common';
 
-type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'optic' | 'rearSight'
+type PartId = 'barrel' | 'handguard' | 'frontSight' | 'upper' | 'dustCover' | 'boltCarrier' | 'chargingHandle' | 'dot' | 'holo' | 'rearSight'
   | 'lower' | 'trigger' | 'selector' | 'magazine' | 'grip' | 'buffer' | 'stock';
 /** 零件名稱與拆解方向（mm） */
 const PARTS: Record<PartId, PartInfo> = {
@@ -16,8 +16,9 @@ const PARTS: Record<PartId, PartInfo> = {
   dustCover: { name: '防塵蓋', note: '槍機後退時自動彈開', explode: [0, 55, 48] },
   boltCarrier: { name: '槍機與槍機框', note: '七凸筍迴轉閉鎖', explode: [-215, 55, 0] },
   chargingHandle: { name: '拉柄', note: '上膛與排除故障', explode: [-250, 112, 0] },
-  optic: { name: 'M68 紅點瞄準鏡', note: '2 MOA 紅點，不受視差影響', explode: [0, 150, 0] },
-  rearSight: { name: '摺疊式覘孔照門', note: '裝紅點時可摺下', explode: [-30, 120, 0] },
+  holo: { name: '全像式瞄具', note: '65 MOA 圓環加中心點', explode: [0, 150, 0] },
+  dot: { name: 'M68 紅點瞄準鏡', note: '2 MOA 紅點，不受視差影響', explode: [0, 150, 0] },
+  rearSight: { name: '摺疊式覘孔照門', note: '裝瞄具時摺下', explode: [-30, 120, 0] },
   lower: { name: '下機匣', note: '7075-T6 鋁合金陽極處理', explode: [0, -45, 0] },
   trigger: { name: '扳機', note: '單發與全自動擊發組', explode: [0, -95, 0] },
   selector: { name: '快慢機', note: '保險、單發、全自動', explode: [0, -45, -55] },
@@ -191,11 +192,12 @@ export function buildM4A1(): Gun {
   const flip = part().add('steel', leaf, move(rot(rod(6.5, 12, 3.8, .6, 20), 'y', -P / 2), -177.5, 61, 0)).done(-177.5, 37, 0); flip.name = 'flip';
   G.rearSight.add(part().add('anodized', railClamp(-190, -165, 35), box(-184, -171, 33, 41, -10, -6, 1), box(-184, -171, 33, 41, 6, 10, 1)).add('steel', pin(-177.5, 37, 2, -11.5, 11.5)).done(), flip);
 
-  // ── M68 紅點 ──
-  G.optic = tubeDot(mats, 66, [railClamp(-122, -78, 42), box(-118, -82, 38, 49.4, -11, 11, 2)], [pin(-100, 25, 7.4, 11, 21, 1, 28)]);
+  // ── M68 紅點與全像瞄具 ──
+  G.holo = holo(mats, -128, 30);
+  G.dot = tubeDot(mats, 66, [railClamp(-122, -78, 42), box(-118, -82, 38, 49.4, -11, 11, 2)], [pin(-100, 25, 7.4, 11, 21, 1, 28)]);
 
   // ── 組合 ──
-  const pose = newPose(), a = assemble(PARTS, G, 396, [-55, 2, 20]);
+  const pose = newPose(); pose.optic = 'dot'; const a = assemble(PARTS, G, 396, [-55, 2, 20]);
   const update = () => {
     a.place(pose.explode);
     G.boltCarrier.position.x -= pose.bolt * 78 * (1 - pose.explode);
@@ -206,11 +208,11 @@ export function buildM4A1(): Gun {
     G.selector.rotation.z = -pose.mode * P / 2;
     G.magazine.position.y -= pose.mag * 260; G.magazine.position.x += pose.mag * 30; G.magazine.rotation.z = pose.mag * .15; G.magazine.visible = pose.magVisible;
     rounds.children.forEach((c, i) => c.visible = i < pose.rounds);
-    G.optic.visible = pose.optic; flip.rotation.z = pose.optic ? P / 2 : 0;
+    showSight(G, pose.optic); flip.rotation.z = pose.optic ? P / 2 : 0;
   };
   update();
-  return { spec: M4A1, root: a.root, parts: G, info: PARTS, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round556(mats, live), options: { optic: true, stock: true },
-    show: { scale: 1, center: [-30, -30], round: [70, -230] }, view: { eye: p => p.optic ? -.325 : -.236, hip: [.075, .062, .05], flip: 0 } };
+  return { spec: M4A1, root: a.root, parts: G, info: PARTS, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round556(mats, live), options: { stock: true },
+    show: { scale: 1, center: [-30, -30], round: [70, -230] }, view: { eye: p => p.optic === 'holo' ? -.30 : p.optic ? -.325 : -.236, hip: [.075, .062, .05], flip: 0 } };
 }
 
 type Pt3 = [number, number, number];

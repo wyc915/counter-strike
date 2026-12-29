@@ -52,7 +52,7 @@ export class Range extends Shooter {
   }
   // ── 身後的鏡子：鏡中的自己就是其他玩家看到的樣子 ──
   private mirror = new Reflector(new THREE.PlaneGeometry(MIRROR.w, MIRROR.h), { textureWidth: 1536, textureHeight: 864, multisample: 4, shader: GLASS }); private twin: Creatures | null = null; private shown = false; private tick = 0;
-  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0 };
+  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', sight: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0 };
   /** 進場前決定外觀：沿用上次選的，沒選過就隨機 */
   cast() { const s = store.get('look'); this.want = ''; this.self.look = isSquad(s) ? s : SQUAD_IDS[Math.floor(Math.random() * SQUAD_IDS.length)]; this.worn(); }
   /** 外觀換好時通知選單 */
@@ -74,7 +74,7 @@ export class Range extends Shooter {
   }
   /** 槍枝狀態照連線的頻率更新，動作才與隊友畫面一致 */
   private pose(dt: number) {
-    if (!this.shown || !this.twin) return; const q = this.self, p = this.cam.position; Object.assign(q, { x: p.x, z: p.z, yaw: this.yaw, pitch: this.pitch, gun: this.id }); if ((this.tick += dt) >= 1 / 15) { this.tick %= 1 / 15; q.load = this.weapon.load; } this.twin.team(dt, [q]);
+    if (!this.shown || !this.twin) return; const q = this.self, p = this.cam.position; Object.assign(q, { x: p.x, z: p.z, yaw: this.yaw, pitch: this.pitch, gun: this.id, sight: this.gun.pose.optic }); if ((this.tick += dt) >= 1 / 15) { this.tick %= 1 / 15; q.load = this.weapon.load; } this.twin.team(dt, [q]);
   }
   protected onFire() { this.twin?.flash('me'); }
   update(dt: number) { super.update(dt); this.pose(dt); }

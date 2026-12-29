@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SCARL } from '../data/weapons';
 import { alongX, box, cut, lathe, loft, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { flipSight, holo, round762n, screws } from './common';
+import { clamp, flipSight, holo, round762n, screws, showSight, tubeDot } from './common';
 import { assemble, holed, mark, newPose, Part, pebbles, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** FN SCAR 17S：依 FN 官方左右側面照描出輪廓。原點為槍管軸線；槍管 413 mm。 */
@@ -14,7 +14,8 @@ const INFO: Record<string, PartInfo> = {
   handguard: { name: 'M-LOK 護木', note: '側面、斜面與底面皆可裝配件', explode: [60, -40, 0] },
   bolt: { name: '槍機組', note: '七凸筍迴轉閉鎖', explode: [-190, 90, 0] },
   charge: { name: '拉柄', note: '左右皆可操作', explode: [0, 50, -80] },
-  optic: { name: '全像式瞄具', note: '65 MOA 圓環加中心點', explode: [0, 150, 0] },
+  holo: { name: '全像式瞄具', note: '65 MOA 圓環加中心點', explode: [0, 150, 0] },
+  dot: { name: '紅點瞄準鏡', note: '2 MOA 紅點，不受視差影響', explode: [0, 150, 0] },
   rearSight: { name: '摺疊式覘孔照門', note: '裝瞄具時摺下', explode: [-20, 130, 0] },
   lower: { name: '下機匣', note: '聚合物，含彈匣井', explode: [0, -45, 0] },
   trigger: { name: '扳機', note: '單發與全自動', explode: [0, -100, 0] },
@@ -38,7 +39,8 @@ export function buildSCARL(): Gun {
 
   // ── 導氣座 ── 由側面窗口可見
   G.gas = part().add('steel', cut(plate(poly([[232, -12, 4], [232, 30, 4], [262, 30, 4], [262, -12, 4]]), 24, 3, 0, 3), rod(200, 280, 10.4, .1, 30)), rod(40, 236, 6.6, .6, 24).translate(0, 21, 0), rod(258, 276, 7.6, 1, 28).translate(0, 21, 0), pin(247, 23, 3, -14.5, 14.5)).done();
-  const fs = flipSight(mats, 308, RY, RY + 36, true), rs = flipSight(mats, -209, RY, RY + 36, false); G.frontSight = fs.g; G.rearSight = rs.g; G.optic = holo(mats, -128, RY);
+  const fs = flipSight(mats, 308, RY, RY + 36, true), rs = flipSight(mats, -209, RY, RY + 36, false); G.frontSight = fs.g; G.rearSight = rs.g; G.holo = holo(mats, -128, RY);
+  G.dot = tubeDot(mats, RY + 36, [clamp(-122, -78, RY, 12), box(-118, -82, RY + 8, RY + 19.4, -11, 11, 2)], [pin(-100, RY - 5, 7.4, 11, 21, 1, 28)]);
 
   // ── 上機匣 ── 頂部導軌、兩道側稜、拉柄槽、拋殼口
   const x0 = T.x(440), x1 = T.x(1326);
@@ -115,16 +117,16 @@ export function buildSCARL(): Gun {
   const rounds = new THREE.Group(); for (let i = 0; i < 2; i++) { const c = round762n(mats); c.position.set(-90, -15 - i * 10.6, i ? -4.4 : 4.4); rounds.add(c); }
   G.magazine = part().add('magazine', mb, base, ...[1, -1].flatMap(q => [[680, 688], [757, 766], [772, 788]].map(([a, b]) => plate(poly(T.p([[a, 372, 2], [a, 588 - (a - 664) * .17, 2], [b, 588 - (b - 664) * .17, 2], [b, 372, 2]])), 2, .7, q * 11.4, 2)))).add('steel', ...[1, -1].map(q => plate(poly(T.p([[721, 380], [721, 576], [723.4, 576], [723.4, 380]])), .8, .2, q * 11.5, 1))).add('dark', box(T.x(700), T.x(784), T.y(597), T.y(582), -9, 9, .5)).done(); G.magazine.add(rounds);
 
-  const pose = newPose(); pose.optic = false; const a = assemble(INFO, G, 485, [-50, 0, 26]);
+  const pose = newPose(); pose.optic = 'holo'; const a = assemble(INFO, G, 485, [-50, 0, 26]);
   const update = () => {
     a.place(pose.explode); const k = 1 - pose.explode, b = Math.max(pose.bolt, pose.charge) * TRAVEL * k;
     G.bolt.position.x -= b; G.charge.position.x -= b; // 拉柄與槍機相連，射擊時一起往復
     G.trigger.rotation.z = -pose.trigger * .22; G.selector.rotation.z = (Math.round(pose.mode) - 1) * P / 4;
     G.stock.position.x += pose.collapsed * 26 * k;
-    G.optic.visible = pose.optic; fs.flip.rotation.z = pose.optic ? P / 2 : 0; rs.flip.rotation.z = pose.optic ? -P / 2 : 0;
+    showSight(G, pose.optic); fs.flip.rotation.z = pose.optic ? P / 2 : 0; rs.flip.rotation.z = pose.optic ? -P / 2 : 0;
     G.magazine.position.y -= pose.mag * 270; G.magazine.visible = pose.magVisible; rounds.children.forEach((c, i) => c.visible = i < pose.rounds);
   };
   update();
-  return { spec: SCARL, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round762n(mats, live), options: { optic: true, stock: true },
-    show: { scale: .9, center: [-5, -40], round: [100, -140] }, view: { eye: p => p.optic ? -.30 : -.262, hip: [.085, .075, .05], flip: 1 } };
+  return { spec: SCARL, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round762n(mats, live), options: { stock: true },
+    show: { scale: .9, center: [-5, -40], round: [100, -140] }, view: { eye: p => p.optic === 'dot' ? -.325 : p.optic ? -.30 : -.262, hip: [.085, .075, .05], flip: 1 } };
 }

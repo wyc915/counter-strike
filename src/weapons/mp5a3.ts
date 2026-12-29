@@ -116,7 +116,7 @@ export function buildMP5A3(): Gun {
   G.stock = part().add('steel', ...rails).add('polymer', butt).add('rubber', ...teeth).done();
 
   // ── 組合 ──
-  const pose = newPose(); pose.optic = false; const a = assemble(INFO, G, 226, [-59, 21, 16]);
+  const pose = newPose(); const a = assemble(INFO, G, 226, [-59, 21, 16]);
   const update = () => {
     a.place(pose.explode); const k = 1 - pose.explode;
     G.bolt.position.x -= Math.max(pose.bolt, pose.charge) * TRAVEL * k; G.handle.position.x -= pose.charge * TRAVEL * k;

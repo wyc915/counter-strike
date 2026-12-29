@@ -3,14 +3,15 @@ import { BAT, bash, KNOCK, REACH } from './melee';
 import { able, armed, ARMS, canLose, LEGS, low, swing } from './limbs';
 import { outside, Zone } from './zone';
 import type { Load } from './weapon';
+import { rollSight, type Sight } from './sights';
 import { BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
 import { HALF_X, HALF_Z, ROAD, ROADS_X, ROADS_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
 export type MState = 'idle' | 'chase' | 'attack' | 'dead';
 export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number; /** 已斷的手腳（core/limbs.ts） */ gone: number; /** 各肢累積的傷害 */ wear: number[]; /** 斷肢後的踉蹌秒數 */ stun: number; /** 離地高度 */ y: number; /** 跳躍者：0 在地上、1 爬牆、2 掛在牆上、3 空中、4 摔倒；在牆上時 yaw 為牆面朝外的方向 */ act: number; jump?: Jump }
 /** 跳躍者的動作資料，只在房主端使用 */
 interface Jump { vx: number; vy: number; vz: number; /** 要爬到的高度 */ top: number; t: number; wait: number; fall: boolean; /** 正要跑去爬的牆面 */ wall: { x: number; z: number; yaw: number; t: number } | null }
-export interface Player { id: string; name: string; /** 外觀（core/squad.ts） */ look: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; down: number; /** 被救援進度 */ help: number; use: boolean; gun: string; crouch: boolean; moving: number; safe: number; kills: number; gone: boolean; /** 身上的急救箱數量 */ med: number; /** 槍的狀態，供其他玩家顯示動作 */ load?: Load }
-export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number }
+export interface Player { id: string; name: string; /** 外觀（core/squad.ts） */ look: string; x: number; y: number; z: number; yaw: number; pitch: number; hp: number; down: number; /** 被救援進度 */ help: number; use: boolean; gun: string; /** 目前架著的瞄準鏡 */ sight: Sight; crouch: boolean; moving: number; safe: number; kills: number; gone: boolean; /** 身上的急救箱數量 */ med: number; /** 槍的狀態，供其他玩家顯示動作 */ load?: Load }
+export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number; /** 槍上的瞄準鏡 */ sight?: Sight }
 export interface Acid { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** >0 表示已落地成為酸池，為剩餘秒數 */ pool: number }
 export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash' | 'fuse' | 'boom' | 'shriek' | 'land'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; /** 空字串表示倒在安全區外 */ by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
 export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
@@ -25,7 +26,7 @@ export class Sim {
   readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
   monsters: Monster[] = []; players = new Map<string, Player>(); pickups: Pickup[] = []; acids: Acid[] = []; events: SimEvent[] = [];
   time = 0; phase: 'play' | 'won' | 'lost' = 'play'; hold = 0; private n = 1; private R: () => number; private fields = new Map<string, { f: Uint16Array<ArrayBuffer>; t: number }>(); private spawnT = 3; private bossId = -1;
-  private looks: string[]; /** 地上物品每次增減就加一，供連線判斷要不要重送 */ rev = 0; /** 對戰模式的出生點，依加入順序使用 */ readonly starts: Spot[] = []; private bags = new Map<string, Set<string>>(); private most = 0; /** 對戰模式的安全區 */ zone: Zone | null = null;
+  private looks: string[]; /** 地上物品每次增減就加一，供連線判斷要不要重送 */ rev = 0; /** 對戰模式的出生點，依加入順序使用 */ readonly starts: Spot[] = []; private bags = new Map<string, Map<string, Sight>>(); private most = 0; /** 對戰模式的安全區 */ zone: Zone | null = null;
   constructor(readonly difficulty: Difficulty, readonly seed = Math.floor(Math.random() * 1e9), city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids), readonly rules: Rules = 'escape') {
     this.looks = shuffled(seed); this.city = city; this.solids = solids; this.nav = nav; const R = this.R = rng(seed), D = DIFFICULTY[difficulty]; this.spawn = city.spawns[Math.floor(R() * city.spawns.length)];
     const far = city.exits.filter(e => Math.hypot(e.x - this.spawn.x, e.z - this.spawn.z) > 115); this.exit = far[Math.floor(R() * far.length)];
@@ -46,18 +47,18 @@ export class Sim {
     for (const g of DUEL_GUNS) put('gun', 24, g); for (let i = 0; i < DUEL_AMMO; i++) put('ammo', 9); for (let i = 0; i < DUEL_MED; i++) put('med', 20);
   }
   /** late：對戰開始後才加入的人先觀戰 */
-  join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: this.rules === 'duel' ? BAT : 'glock17', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Set()); } } this.players.set(id, p); return p; }
+  join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: this.rules === 'duel' ? BAT : 'glock17', sight: '', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Map()); } } this.players.set(id, p); return p; }
   leave(id: string) { const p = this.players.get(id); if (p) this.spill(p); this.players.delete(id); this.fields.delete(id); }
   private alive() { return [...this.players.values()].filter(p => !p.down && !p.gone); }
   private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; const v = this.R(); return v < .40 ? 'runner' : v < .62 ? 'spitter' : v < .80 ? 'bloater' : 'leaper'; }
   private free(away: number) { for (let i = 0; i < 400; i++) { const x = (this.R() * 2 - 1) * (HALF_X - 2), z = (this.R() * 2 - 1) * (HALF_Z - 2), c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) continue; if (Math.hypot(x - this.spawn.x, z - this.spawn.z) < away && !this.players.size) continue; if ([...this.players.values()].some(p => { const d = Math.hypot(p.x - x, p.z - z); return d < away || d > 75 || d < 60 && this.solids.sees(p.x, p.z, x, z); })) continue; return { x, z }; } return { x: this.exit.x, z: this.exit.z }; }
   private _reach?: Uint16Array; private get reach() { return this._reach ??= this.nav.field(this.spawn.x, this.spawn.z); }
   add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0, gone: 0, wear: [0, 0, 0, 0], stun: 0, y: 0, act: 0 }; this.monsters.push(m); return m; }
-  drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1) { const c = this.nav.snap(x, z), p: Pickup = { id: this.n++, kind, gun, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); this.rev++; return p; }
+  drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1, sight?: Sight) { const c = this.nav.snap(x, z), id = this.n++, p: Pickup = { id, kind, gun, sight: gun ? sight ?? rollSight(gun, this.seed, id) : undefined, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); this.rev++; return p; }
   /** 玩家換槍時放下手上的槍；對戰模式只能放下自己真的有的，才不會多出第二把 */
-  put(id: string, gun: string, mag: number) { const p = this.players.get(id); if (!p || p.gone) return; if (this.rules === 'duel' && !this.bags.get(id)?.delete(gun)) return; this.drop('gun', p.x, p.z, gun, mag); }
+  put(id: string, gun: string, mag: number, sight: Sight = '') { const p = this.players.get(id); if (!p || p.gone) return; if (this.rules === 'duel') { const b = this.bags.get(id), s = b?.get(gun); if (s === undefined) return; b!.delete(gun); sight = s; } this.drop('gun', p.x, p.z, gun, mag, sight); }
   /** 對戰模式：倒下或離線時身上的東西掉在原地 */
-  private spill(p: Player) { const b = this.bags.get(p.id); if (!b) return; let n = 0; const at = () => { const a = n++ * 2.4, r = .5 + n * .12; return [p.x + Math.sin(a) * r, p.z + Math.cos(a) * r] as const; }; for (const g of b) this.drop('gun', ...at(), g); for (let i = 0; i < Math.min(p.med, 5); i++) this.drop('med', ...at()); if (!p.gone) this.drop('ammo', ...at()); p.med = 0; b.clear(); this.bags.delete(p.id); }
+  private spill(p: Player) { const b = this.bags.get(p.id); if (!b) return; let n = 0; const at = () => { const a = n++ * 2.4, r = .5 + n * .12; return [p.x + Math.sin(a) * r, p.z + Math.cos(a) * r] as const; }; for (const [g, s] of b) this.drop('gun', ...at(), g, -1, s); for (let i = 0; i < Math.min(p.med, 5); i++) this.drop('med', ...at()); if (!p.gone) this.drop('ammo', ...at()); p.med = 0; b.clear(); this.bags.delete(p.id); }
   /** 球棒打不打得到：容許連線延遲造成的位置誤差 */
   private near(a: Player | undefined, b: { x: number; z: number }, r: number) { return !!a && !a.down && !a.gone && Math.hypot(a.x - b.x, a.z - b.z) < REACH + r + 1; }
   /** 手腳累積傷害，超過耐久就斷。倒在地上又沒有手可爬的，會當場死亡 */
@@ -75,7 +76,7 @@ export class Sim {
   /** 倒下並掉落物品；by 為空字串表示不是玩家打倒的 */
   private fell(m: Monster, by: string, head = false) {
     const S = MONSTERS[m.type]; m.hp = 0; m.state = 'dead'; m.t = 0; m.speed = 0; const p = this.players.get(by); if (p) p.kills++; if (by) this.events.push({ e: 'kill', m: m.id, type: m.type, by, head, x: m.x, z: m.z });
-    if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); if (S.tier === 'Boss') this.drop('gun', m.x - .2, m.z + 1.1, BOSS_DROPS[Math.floor(this.R() * 2)]); }
+    if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); }
   }
   /** 膿囊爆炸：自己四分五裂，波及玩家與其他怪物，附近的膿囊會連鎖引爆 */
   private blast(m: Monster, by: string) {
@@ -85,7 +86,7 @@ export class Sim {
   }
   /** 槍聲引怪 */
   noise(x: number, z: number, r: number, by: string) { for (const m of this.monsters) if (m.state === 'idle' && Math.hypot(m.x - x, m.z - z) < r * (.6 + m.seed * .5)) { m.state = 'chase'; m.t = 0; m.target = by; } }
-  take(id: string, pid: number) { const p = this.players.get(id), k = this.pickups.findIndex(q => q.id === pid); if (!p || p.down || k < 0) return false; const u = this.pickups[k]; if (Math.hypot(u.x - p.x, u.z - p.z) > 2.6 || p.gone) return false; this.pickups.splice(k, 1); this.rev++; if (u.kind === 'med') p.med++; else if (u.kind === 'gun') this.bags.get(id)?.add(u.gun!); this.events.push({ e: 'got', id, p: u }); return true; }
+  take(id: string, pid: number) { const p = this.players.get(id), k = this.pickups.findIndex(q => q.id === pid); if (!p || p.down || k < 0) return false; const u = this.pickups[k]; if (Math.hypot(u.x - p.x, u.z - p.z) > 2.6 || p.gone) return false; this.pickups.splice(k, 1); this.rev++; if (u.kind === 'med') p.med++; else if (u.kind === 'gun') this.bags.get(id)?.set(u.gun!, u.sight ?? ''); this.events.push({ e: 'got', id, p: u }); return true; }
   /** 使用一個急救箱 */
   heal(id: string) { const p = this.players.get(id); if (!p || p.down || p.gone || p.med < 1 || p.hp >= MAX_HP || this.phase !== 'play') return false; p.med--; p.hp = Math.min(MAX_HP, p.hp + HEAL); this.events.push({ e: 'healed', id }); return true; }
   /** 對戰模式：玩家打中玩家 */

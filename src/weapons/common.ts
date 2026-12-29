@@ -49,7 +49,7 @@ export function redDot(x: number, y: number, r: number, ring = 0, color: [number
         if(uRing>0.){ float t=max(.0007,w*.9); c=max(c,1.-smoothstep(t-w*.5,t+w,abs(r-uRing))); vec2 q=abs(a); c=max(c,(1.-smoothstep(t-w*.5,t+w,min(q.x,q.y)))*step(uRing,r)*step(r,uRing*1.28)); g+=exp(-pow((r-uRing)/(t*3.),2.))*.12; }
         gl_FragColor=vec4(uC*(c*2.5+g),1.); }`,
   }));
-  m.name = 'dot'; m.rotation.y = -P / 2; m.position.set(x, y, 0); m.renderOrder = 5;
+  m.name = 'reticle'; m.rotation.y = -P / 2; m.position.set(x, y, 0); m.renderOrder = 5;
   const inv = new THREE.Matrix4();
   m.onBeforeRender = (_r, _s, cam) => { inv.copy(m.matrixWorld).invert(); (m.material as THREE.ShaderMaterial).uniforms.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv); (m.material as THREE.ShaderMaterial).uniformsNeedUpdate = true; };
   return m;
@@ -78,6 +78,8 @@ export function holo(mats: GunMats, x: number, y: number) {
     .add('steel', pin(x + 30, y - 2, 6.4, 13, 21, 1, 24), ...[0, 1, 2, 3].map(i => rot(box(-6.6, 6.6, -.8, .8, 20, 21.6, .3), 'z', i * P / 4).translate(x + 30, y - 2, 0) as Geo), pin(x + 7, y + 11, 2.2, 21, 23, .5, 6), pin(x + 28, y + 11, 2.2, 21, 23, .5, 6)).done();
   g.add(lens(x + 30, y + 36, 0, 0x4a5a6a, .10, win), lens(x + 6, y + 36, 0, 0x6a4a5a, .07, win), redDot(x + 14, y + 36, 0, .0095, [1, .06, .03], win)); return g;
 }
+/** 只顯示目前裝上的瞄準鏡 */
+export const showSight = (G: Record<string, THREE.Group>, on: string) => { for (const k of ['dot', 'holo']) if (G[k]) G[k].visible = on === k; };
 /** 開放式鏡筒外殼：沒有內壁，從目鏡望進去能直接看到前方 */
 export function tubeShell(m: THREE.Material, prof: [number, number][], y: number) { const g = new THREE.LatheGeometry(prof.map(([x, r]) => new THREE.Vector2(r, x)), 48); g.rotateZ(-P / 2); const h = new THREE.Mesh(g, m); h.position.y = y; h.castShadow = h.receiveShadow = true; return h; }
 /** 直線或弧形彈匣的側面輪廓：front、rear 由上往下的點 */

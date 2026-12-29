@@ -1,3 +1,4 @@
+import type { Sight } from '../core/sights';
 import * as THREE from 'three';
 import type { WeaponSpec } from '../data/weapons';
 import { clean, lathe, merge, poly, shade, type Geo, type Pt, type Sec } from '../render/geo';
@@ -5,8 +6,8 @@ import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
 /** 所有動畫由這幾個值決定，0–1 為主 */
-export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; optic: boolean; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number }
-export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: true, magVisible: true, rounds: 2, lid: 0, fold: 0, feed: 1, turn: 0 });
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; /** 目前裝的瞄準鏡 */ optic: Sight; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: '', magVisible: true, rounds: 2, lid: 0, fold: 0, feed: 1, turn: 0 });
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;
@@ -15,7 +16,7 @@ export interface Gun {
   show: { scale: number; center: [number, number]; round: [number, number] };
   /** 第一人稱：瞄準時眼睛在槍身座標的 x（m）、腰射偏移（m）、瞄準時槍口上跳程度 */
   view: { eye(p: Pose): number; /** 瞄準線高度（m）；省略則為機械瞄具的高度 */ sight?(p: Pose): number; hip: [number, number, number]; flip: number };
-  options: { optic?: boolean; stock?: boolean };
+  options: { stock?: boolean };
 }
 
 export class Part {

@@ -1,3 +1,4 @@
+import { nextSight, SIGHT_NAME, SIGHTS } from './core/sights';
 import { onLang, tr } from './lang';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -46,6 +47,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   const demos = new Map<string, THREE.Group>(); let beast: View | null = null, act = -1; let gun!: Gun, demo!: THREE.Group, explode = 0, collapse = 0, cyc = 9, labels: { id: string; s: HTMLElement }[] = [];
   const modes = [...document.querySelectorAll<HTMLInputElement>('input[name=mode]')];
   const mode = () => modes.find(m => m.checked)!.value as FireMode, showMode = () => { gun.pose.mode = mode() === 'auto' || !gun.spec.modes.includes('semi') ? 2 : 1; };
+  /** 瞄具按鈕寫出目前裝的是哪一種，每按一次換一種 */
+  const showSight = () => { const o = gun.pose.optic; $('optic').hidden = !SIGHTS[gun.spec.id]; $('optic').textContent = tr(SIGHT_NAME[o]); press('optic', !!o); };
   const press = (id: string, on: boolean) => $(id).setAttribute('aria-pressed', String(on));
   const seat = () => { const { scale, center } = gun.show; gun.root.rotation.set(0, 0, 0); gun.root.scale.setScalar(1); gun.root.position.set(-center[0] / 1000, -center[1] / 1000, 0); stage.add(gun.root); return scale; };
   const tools = (g: boolean, k = g ? 'gun' : 'beast') => { for (const q of document.querySelectorAll<HTMLElement>('nav [data-for]')) q.hidden = !q.dataset.for!.split(' ').includes(k); $('labels').hidden = !g; $('show').classList.toggle('beast', !g); floor.position.y = g ? -.33 : -.2; };
@@ -56,7 +59,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if (on === held) return; held = on; press('grip', on); fire = 0; paused = false; scrub.value = '0'; $('tip').hidden = true;
     if (on) { stage.remove(gun.root); range.enter(gun, mode()); range.demoRefill(); $('labels').hidden = true; tools(true, 'hold'); $('labels').hidden = true; orbit.autoRotate = false; cam.position.set(-.85, .34, -1.75); }
     else { range.exit(); showMode(); seat(); tools(true); $('stock').hidden = !gun.options.stock; press('do-aim', false); press('fp', false); }
-    $('optic').hidden = !gun.options.optic; $('modes').hidden = gun.spec.modes.length < 2;
+    showSight(); $('modes').hidden = gun.spec.modes.length < 2;
   }
   $('grip').onclick = () => { unlock(); sfx.click(); hold(!held); };
   $('do-fire').onclick = () => { unlock(); paused = false; range.demoRefill(); fire = mode() === 'auto' ? .5 : .05; };
@@ -81,7 +84,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
     gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
     const S = gun.spec; $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
-    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); press('optic', gun.pose.optic); $('optic').textContent = id === 'm4a1' || id === 'akm' ? tr('紅點瞄準鏡') : tr('全像瞄準鏡'); $('optic').hidden = !gun.options.optic; $('stock').hidden = !gun.options.stock;
+    explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); showSight(); $('stock').hidden = !gun.options.stock;
     $('cycle').textContent = 'slide' in gun.info ? tr('拉動滑套') : S.pump ? tr('推拉護木') : tr('拉動槍機'); $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', tr(p.name)); $('labels').append(s); return { id: pid, s }; });
@@ -100,7 +103,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   // ── 展示間操作 ──
   $<HTMLInputElement>('explode').oninput = e => { explode = +(e.target as HTMLInputElement).value / 100; };
   const toggle = (id: string, f: (on: boolean) => void) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; press(id, on); unlock(); sfx.click(); f(on); }; };
-  toggle('do-aim', () => {}); toggle('fp', () => {}); toggle('slowmo', () => {}); toggle('optic', on => gun.pose.optic = on); toggle('stock', on => collapse = +on);
+  toggle('do-aim', () => {}); toggle('fp', () => {}); toggle('slowmo', () => {}); toggle('stock', on => collapse = +on);
+  $('optic').onclick = () => { gun.pose.optic = nextSight(gun.spec.id, gun.pose.optic); showSight(); unlock(); sfx.click(); };
   modes.forEach(m => m.onchange = () => { unlock(); sfx.click(0, 4200, .35); if (held) range.setMode(mode()); else showMode(); });
   $('cycle').onclick = () => { unlock(); if (!sfx.mech(gun.spec.id, 'rackBack')) sfx.slide(); if (!sfx.mech(gun.spec.id, 'rackGo', 1, .4)) sfx.clack(.42); cyc = 0; };
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(9, 9); let moved = false;

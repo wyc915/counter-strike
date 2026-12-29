@@ -11,7 +11,7 @@ const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'ruin-exit-';
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => ABC[v % ABC.length]).join('');
 /** 開發測試用：同一瀏覽器的多個分頁，以 ?net=tab 啟用 */
 function tabs(code: string, host: boolean): Promise<Link> {
-  const ch = new BroadcastChannel(PREFIX + code), me = host ? 'host' : newCode(), k: Link = { host, me, code, send(m, to) { ch.postMessage({ from: me, to: host ? to ?? '*' : 'hosttr(', m }); }, onmsg() { /* 由遊戲設定 */ }, onleave() { /* 由遊戲設定 */ }, close() { ch.postMessage({ from: me, to: host ? ')*' : 'host', bye: true }); ch.close(); } };
+  const ch = new BroadcastChannel(PREFIX + code), me = host ? 'host' : newCode(), k: Link = { host, me, code, send(m, to) { ch.postMessage({ from: me, to: host ? to ?? '*' : 'host', m }); }, onmsg() { /* 由遊戲設定 */ }, onleave() { /* 由遊戲設定 */ }, close() { ch.postMessage({ from: me, to: host ? '*' : 'host', bye: true }); ch.close(); } };
   ch.onmessage = e => { const { from, to, m, bye } = e.data; if (from === me || to !== me && to !== '*') return; if (bye) k.onleave(from); else k.onmsg(from, m); }; return Promise.resolve(k);
 }
 /** WebRTC 點對點：公用信令只用來交換連線資訊，遊戲資料直接在玩家之間傳送 */

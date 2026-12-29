@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AKM } from '../data/weapons';
 import { alongX, box, circle, clean, band, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, slot, smooth2, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { tubeDot } from './common';
+import { holo, showSight, tubeDot } from './common';
 import { assemble, holed, mark, newPose, Part, round762, type Gun, type PartInfo } from './kit';
 
 /** AKM：依正側面照描出輪廓。原點為槍管軸線、機匣前緣附近；槍管 415 mm、全長 880 mm。 */
@@ -15,7 +15,8 @@ const INFO: Record<string, PartInfo> = {
   rearSight: { name: '表尺照門', note: 'U 形缺口，刻度 100–1000 m', explode: [15, 72, 0] },
   cover: { name: '機匣蓋', note: '沖壓鋼板，附橫向加強筋', explode: [-40, 125, 0] },
   carrier: { name: '槍機框與活塞', note: '活塞與槍機框連成一體', explode: [-55, 62, 0] },
-  optic: { name: '紅點瞄準鏡', note: '2 MOA 紅點，以側軌鏡座架在機匣蓋上方', explode: [0, 200, -40] },
+  holo: { name: '全像式瞄具', note: '以側軌鏡座架在機匣蓋上方', explode: [0, 200, -40] },
+  dot: { name: '紅點瞄準鏡', note: '2 MOA 紅點，以側軌鏡座架在機匣蓋上方', explode: [0, 200, -40] },
   receiver: { name: '沖壓機匣', note: '1 mm 鋼板鉚接', explode: [0, 0, 0] },
   selector: { name: '快慢機兼保險', note: '上為保險，中為全自動，下為單發', explode: [0, 0, 60] },
   trigger: { name: '扳機', note: '單發與全自動擊發組', explode: [0, -62, 0] },
@@ -23,6 +24,7 @@ const INFO: Record<string, PartInfo> = {
   grip: { name: '電木握把', note: '酚醛樹脂，紅褐色', explode: [-25, -82, 0] },
   stock: { name: '木質槍托', note: '樺木層板，鋼製托底板', explode: [-120, 0, 0] },
 };
+/** 全像瞄具的導軌頂面高度（mm） */ const HY = 56;
 const P = Math.PI;
 
 export function buildAKM(): Gun {
@@ -132,17 +134,21 @@ export function buildAKM(): Gun {
   G.receiver.add(new Part(mats).add('steel', plate(poly([[-172, -13, 1], [-172, 1, 1], [-62, 1, 1], [-62, -13, 1]]), 3.4, .6, -17.6, 2), plate(poly([[-170, -10.6, .6], [-170, -1.4, .6], [-64, -1.4, .6], [-64, -10.6, .6]]), 3, .8, -20, 2), ...[-160, -117, -74].map(x => pin(x, -6, 2.6, -22.4, -18, .6, 20))).done());
   let arm = alongX(poly([[27, -15, 1.5], [27, 28, 8], [13.5, 47.6, 6], [-11, 47.6, 2], [-11, 41.4, 1.5], [9, 41.4, 5], [20.4, 26, 6], [20.4, 2, 1], [22.6, 0, .5], [22.6, -12, .5], [20.4, -13.6, .5], [20.4, -15, .8]]), -146, -58, 1, 3, 10);
   arm = cut(arm, plate(poly([[-122, 6, 5], [-126, 30, 5], [-78, 30, 5], [-82, 6, 5]]), 30, 0, -26, 6));
-  G.optic = tubeDot(mats, 70, [arm, box(-120, -80, 46, 54, -11, 11, 2)], [rot(rod(-9, 9, 5, .8, 24), 'y', P / 2).translate(-132, -6, -27) as Geo, plate(poly([[-136, -4, 3], [-128, -4, 3], [-100, -9, 3], [-100, -13, 2], [-130, -11, 3]]), 3.4, .8, -30.4, 2)]);
+  const screws = () => [rot(rod(-9, 9, 5, .8, 24), 'y', P / 2).translate(-132, -6, -27) as Geo, plate(poly([[-136, -4, 3], [-128, -4, 3], [-100, -9, 3], [-100, -13, 2], [-130, -11, 3]]), 3.4, .8, -30.4, 2)];
+  G.dot = tubeDot(mats, 70, [arm, box(-120, -80, 46, 54, -11, 11, 2)], screws());
+  // 全像瞄具：同一副側軌鏡座，上面多一段導軌
+  const rail = [box(-146, -58, 46.6, HY - 5, -8, 8, .6), cut(alongX(poly([[-8, HY - 5.4, .3], [-10.6, HY - 3.4, .5], [-10.6, HY - 1.6, .5], [-8.6, HY, .4], [8.6, HY, .4], [10.6, HY - 1.6, .5], [10.6, HY - 3.4, .5], [8, HY - 5.4, .3]]), -146, -58, .5, 2), merge([0, 1, 2, 3, 4, 5, 6, 7].map(i => box(-142 + i * 10, -136.8 + i * 10, HY - 3, HY + 2, -14, 14, 0))))];
+  G.holo = new THREE.Group(); G.holo.add(new Part(mats).add('anodized', arm.clone(), ...rail).add('steel', ...screws()).done(), holo(mats, -132, HY));
 
   // ── 組合 ──
-  const pose = newPose(); const a = assemble(INFO, G, 398, [-50, 14, 20]);
+  const pose = newPose(); pose.optic = 'dot'; const a = assemble(INFO, G, 398, [-50, 14, 20]);
   const update = () => {
     a.place(pose.explode); G.carrier.position.x -= pose.bolt * 108 * (1 - pose.explode); G.trigger.rotation.z = -pose.trigger * .2;
     G.selector.rotation.z = pose.mode === 0 ? .06 : pose.mode === 2 ? -.05 : -.17; // 向下撥：先全自動，再單發
     G.magazine.position.x += pose.mag * 60; G.magazine.position.y -= pose.mag * 270; G.magazine.rotation.z = Math.min(pose.mag * 3, 1) * .3; G.magazine.visible = pose.magVisible;
-    rounds.children.forEach((c, i) => c.visible = i < pose.rounds); G.optic.visible = pose.optic;
+    rounds.children.forEach((c, i) => c.visible = i < pose.rounds); showSight(G, pose.optic);
   };
   update();
-  return { spec: AKM, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round762(mats, live), options: { optic: true },
-    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: p => p.optic ? -.385 : -.46, sight: p => p.optic ? .070 : AKM.sightHeight, hip: [.08, .075, .05], flip: 0 } };
+  return { spec: AKM, root: a.root, parts: G, info: INFO, mats, muzzle: a.muzzle, port: a.port, pose, update, round: live => round762(mats, live), options: {},
+    show: { scale: 1, center: [-45, -55], round: [130, -190] }, view: { eye: p => p.optic === 'holo' ? -.36 : p.optic ? -.385 : -.46, sight: p => p.optic === 'holo' ? (HY + 36) / 1000 : p.optic ? .070 : AKM.sightHeight, hip: [.08, .075, .05], flip: 0 } };
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { describe, expect, it } from 'vitest';
+import { Armory } from '../src/armory';
+import { SIGHTS } from '../src/core/sights';
 import { ARSENAL } from '../src/weapons';
 import type { Pose } from '../src/weapons/kit';
 
@@ -25,7 +27,7 @@ function solid(m: THREE.Mesh) {
 describe('穿模檢查', () => {
   for (const { id, build } of ARSENAL.map(a => ({ id: a.spec.id, build: a.build })))
     it(id, () => {
-      const gun = build(), base = { ...gun.pose, optic: false }, body = gun.root, meshes: { m: THREE.Mesh; part: string; pts: THREE.Vector3[]; inside: (p: THREE.Vector3) => number }[] = [];
+      const gun = build(), base = { ...gun.pose, optic: '' as const }, body = gun.root, meshes: { m: THREE.Mesh; part: string; pts: THREE.Vector3[]; inside: (p: THREE.Vector3) => number }[] = [];
       for (const [part, g] of Object.entries(gun.parts) as [string, THREE.Group][]) g.traverse(o => {
         const m = o as THREE.Mesh; if (!m.isMesh || m.geometry.type !== 'BufferGeometry') return;
         const p = m.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / 1500)), pts: THREE.Vector3[] = []; for (let i = 0; i < p.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(p, i));
@@ -48,3 +50,6 @@ describe('穿模檢查', () => {
       expect([...out.values()].map(x => x.s)).toEqual([]);
     }, 60000);
 });
+it('掉落物與隊友手上的槍只帶裝上的那種瞄準鏡，光點也在', () => {
+  const A = new Armory(); for (const [id, list] of Object.entries(SIGHTS)) for (const s of ['', ...list] as const) { const n: string[] = []; A.model(id, s)!.traverse(o => { if (['dot', 'holo', 'reticle'].includes(o.name)) n.push(o.name); }); expect(n).toEqual(s ? [s, 'reticle'] : []); }
+}, 60000);

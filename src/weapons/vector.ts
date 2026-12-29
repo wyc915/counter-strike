@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { VECTOR } from '../data/weapons';
 import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { flipSight, holo, round45, screws } from './common';
+import { flipSight, holo, round45, screws, showSight } from './common';
 import { assemble, holed, mark, newPose, Part, pebbles, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** KRISS Vector CRB：依右側面照描出輪廓。原點為槍管軸線；方形護套包住 406 mm 槍管，槍托收到底時全長 825 mm。 */
@@ -12,7 +12,7 @@ const INFO: Record<string, PartInfo> = {
   upper: { name: '機匣上部', note: '整條頂部導軌', explode: [0, 50, 0] },
   bolt: { name: '槍機', note: 'Super V：後退時往下導，抵銷上揚', explode: [0, 60, 80] },
   charge: { name: '拉柄', note: '左側，平時摺平', explode: [20, 0, -80] },
-  optic: { name: '全像式瞄具', note: '65 MOA 圓環加中心點', explode: [0, 140, 0] },
+  holo: { name: '全像式瞄具', note: '65 MOA 圓環加中心點', explode: [0, 140, 0] },
   rearSight: { name: '摺疊式覘孔照門', note: '裝瞄具時摺下', explode: [-20, 120, 0] },
   frontSight: { name: '摺疊式準星', note: '裝瞄具時摺下', explode: [30, 120, 0] },
   body: { name: '聚合物槍身', note: '斜向彈匣井與握把一體', explode: [0, -20, 0] },
@@ -47,7 +47,7 @@ export function buildVector(): Gun {
   G.bolt = part().add('steel', box(-77, -34, 8, 38, -11.6, 9, 1.4), box(-73, -46, 14, 18, 8, 10, .6)).add('dark', box(-67, -41, 29, 33, 8, 9.2, .3)).done();
   const cx = -18; // 拉柄平時貼著槍身，使用時先向外翻
   G.charge = part().add('anodized', plate(poly(([[8, 16.6, 2], [8, 25.6, 3], [62, 25.6, 2], [70, 24, 2], [70, 16, 2], [58, 16, 2]] as Pt[]).map(([x, y, r]) => [x + cx, y, r])), 4.4, 1, -22, 3), box(54 + cx, 69 + cx, 15.6, 26, -26.6, -20.4, 1.2)).add('steel', pin(12 + cx, 21, 3, -25, -17.4, .6)).done(12 + cx, 21, -21);
-  const rs = flipSight(mats, T.x(470), RY, RY + 36, false), fs = flipSight(mats, T.x(962), RY, RY + 36, true); G.rearSight = rs.g; G.frontSight = fs.g; G.optic = holo(mats, -150, RY);
+  const rs = flipSight(mats, T.x(470), RY, RY + 36, false), fs = flipSight(mats, T.x(962), RY, RY + 36, true); G.rearSight = rs.g; G.frontSight = fs.g; G.holo = holo(mats, -150, RY);
 
   // ── 聚合物槍身 ── 握把、扳機框、大護弓與斜向彈匣井為一體
   const h1 = poly(T.p([[559, 477, 3], [566, 476, 3], [598, 490, 5], [632, 490, 2], [636, 497, 4], [615, 556, 18], [576, 603, 14], [558, 607, 10], [519, 594, 4], [516, 584, 4]]), true), h2 = poly(T.p([[578, 435, 3], [640, 435, 8], [653, 448, 4], [642, 481, 2], [600, 481, 5], [563, 465, 3]]), true);
@@ -86,16 +86,16 @@ export function buildVector(): Gun {
     plate(poly(T.p([[127, 378, 2], [142, 581, 2], [134, 583, 6], [124, 571, 6], [120, 540, 40], [108, 470, 60], [101, 405, 14], [109, 383, 9], [119, 379, 6]])), 38, 6, 0, 6, 4, 12), ...[...Array(16)].map((_, i) => { const v = 418 + i * 9.6; return box(T.x(100.4 + ((v - 400) / 170) ** 1.35 * 22), T.x(122), T.y(v + 3), T.y(v - 3), -14, 14, 1.2); }))
     .add('dark', box(T.x(155), T.x(161), T.y(562), T.y(500), -4, 4, .3)).add('steel', ...[1, -1].map(q => cut(pin(T.x(154), T.y(476), 7, q > 0 ? 13 : -17.6, q > 0 ? 17.6 : -13, 1.2, 32), pin(T.x(154), T.y(476), 4.6, q > 0 ? 14.6 : -20, q > 0 ? 20 : -14.6, .1, 24)))).done();
 
-  const pose = newPose(); pose.optic = false; const a = assemble(INFO, G, 353, [-53, 24, 20]);
+  const pose = newPose(); const a = assemble(INFO, G, 353, [-53, 24, 20]);
   const update = () => {
     a.place(pose.explode); const k = 1 - pose.explode, b = pose.bolt * k, c = pose.charge * k;
     G.bolt.position.x -= Math.max(b, c) * 47;
     G.charge.rotation.y = Math.min(1, c * 6) * P / 2; G.charge.position.x -= Math.max(0, c - .12) / .88 * 60;
     G.trigger.rotation.z = -pose.trigger * .045; G.selector.rotation.z = (Math.round(pose.mode) - 1) * .8;
-    G.optic.visible = pose.optic; fs.flip.rotation.z = pose.optic ? P / 2 : 0; rs.flip.rotation.z = pose.optic ? -P / 2 : 0;
+    showSight(G, pose.optic); fs.flip.rotation.z = pose.optic ? P / 2 : 0; rs.flip.rotation.z = pose.optic ? -P / 2 : 0;
     G.magazine.position.y -= pose.mag * 250; G.magazine.position.x -= pose.mag * 250 * Math.tan(TILT); G.magazine.visible = pose.magVisible; rounds.children.forEach((q, i) => q.visible = i < pose.rounds);
   };
   update();
-  return { spec: VECTOR, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round45(mats, live), options: { optic: true },
+  return { spec: VECTOR, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round45(mats, live), options: {},
     show: { scale: 1.05, center: [-60, -60], round: [120, -170] }, view: { eye: p => p.optic ? -.33 : -.315, hip: [.085, .07, .05], flip: .5 } };
 }

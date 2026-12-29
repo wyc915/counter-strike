@@ -1,3 +1,4 @@
+import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
 import { listen, sfx } from '../audio';
@@ -25,8 +26,8 @@ const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STA
 /** 檢查其他玩家傳來的換彈狀態 */
 function loadOf(v: unknown): Load { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, r = Array.isArray(o.r) ? o.r : null, dur = r ? num(r[1], 0, 60) : 0; return { r: r && dur > .1 ? [num(r[0], 0, dur), dur, num(r[2], 0, 3), num(r[3], 0, 999), num(r[4], 0, 999)] : null, mag: num(o.mag, 0, 999), ch: num(o.ch, 0, 1) }; }
 const partOf = (v: unknown) => (['head', 'torso', 'limb', 'heart'].includes(v as string) ? v : 'limb') as Part;
-export interface GunSource { get(id: string): Gun; model(id: string): THREE.Object3D | undefined; ids: string[]; /** 含球棒 */ all: string[] }
-interface Slot { id: string; w: Weapon }
+export interface GunSource { get(id: string): Gun; model(id: string, sight?: Sight): THREE.Object3D | undefined; ids: string[]; /** 含球棒 */ all: string[] }
+interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 */ down: boolean }
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
 export class Game extends Shooter {
@@ -38,7 +39,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, id => guns.model(id), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items(id => guns.model(id)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s) => guns.model(id, s)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = sfx.step;
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
@@ -66,7 +67,7 @@ export class Game extends Shooter {
   begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][], rules: Rules = 'escape') {
     this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav, rules); this.sim.juts = this.view.juts; this.creatures.tags = rules !== 'duel'; this.healT = this.sentT = 0; this.sentRev = -1; this.winner = ''; this.stage = -1; this.burnT = this.bossT = 0; this.map.toggle(false); this.wall.update(0, null); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);
     this.me = this.sim.players.get(me)!; this.creatures.clear(); this.items.clear(); this.decals.clear(); this.acid.clear(); this.bullets = []; this.asked.clear(); this.stash.clear(); if (rules === 'duel') this.view.hideExit(); else this.view.setExit(this.sim.exit.x, this.sim.exit.z);
-    this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = (rules === 'duel' ? [BAT] : [BAT, 'glock17']).map(id => ({ id, w: new Weapon(this.guns.get(id).spec) })); this.slot = this.spare = 0; this.last = 1; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
+    this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = (rules === 'duel' ? [BAT] : [BAT, 'glock17']).map(id => ({ id, w: new Weapon(this.guns.get(id).spec), sight: '' as Sight, down: false })); this.slot = this.spare = 0; this.last = 1; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     for (const p of this.sim.players.values()) if (p !== this.me) this.creatures.load(Creatures.squad(p.look)).catch(() => { /* 出現在畫面時會再試 */ });
     this.show(this.slots.length - 1); this.hudx.begin(this.sim, difficulty, link.code); this.creatures.update(.016, this.sim.monsters, this.cam); sfx.wind(true);
   }
@@ -77,11 +78,11 @@ export class Game extends Shooter {
   receive(from: string, m: Msg) {
     if (!this.sim) return; const S = this.sim;
     if (this.link.host) { const p = S.players.get(from); if (!p) return;
-      if (m.t === 'me') { Object.assign(p, { x: num(m.x, -HALF_X, HALF_X), y: num(m.y, 0, 9), z: num(m.z, -HALF_Z, HALF_Z), yaw: num(m.yaw), pitch: num(m.pitch, -1.5, 1.5), gun: str(m.gun), crouch: !!m.crouch, moving: num(m.moving, 0, 8), use: !!m.use, load: loadOf(m.load) }); }
+      if (m.t === 'me') { Object.assign(p, { x: num(m.x, -HALF_X, HALF_X), y: num(m.y, 0, 9), z: num(m.z, -HALF_Z, HALF_Z), yaw: num(m.yaw), pitch: num(m.pitch, -1.5, 1.5), gun: str(m.gun), sight: sightOf(str(m.gun), m.sight), crouch: !!m.crouch, moving: num(m.moving, 0, 8), use: !!m.use, load: loadOf(m.load) }); }
       else if (m.t === 'hit' && !p.down) S.hit(from, num(m.id, 0, 1e9), num(m.energy, 0, 2e4), partOf(m.part), num(m.dx), num(m.dz), !!m.bat, num(m.limb, -1, 3));
       else if (m.t === 'shoot') S.shoot(from, str(m.id, 64), num(m.energy, 0, 2e4), partOf(m.part), !!m.bat); else if (m.t === 'heal') S.heal(from);
       else if (m.t === 'shot') { S.noise(p.x, p.z, num(m.r, 0, 120), from); this.heard(p, num(m.boom, 0, 3)); for (const id of S.players.keys()) if (id !== from && id !== this.me.id) this.link.send({ t: 'shot', id: from, boom: num(m.boom, 0, 3) }, id, true); }
-      else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.put(from, str(m.gun), num(m.mag, 0, 999)); return; }
+      else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.put(from, str(m.gun), num(m.mag, 0, 999), sightOf(str(m.gun), m.sight)); return; }
     if (m.t === 'snap') { const s = m.s as Snapshot; if (s.time < this.lastSnap && s.phase === 'play') return; this.lastSnap = s.time; S.apply(s, this.me.id); this.dress(); } else if (m.t === 'ev') this.events(m.list as SimEvent[]); else if (m.t === 'shot') { const p = S.players.get(str(m.id, 64)); if (p) this.heard(p, num(m.boom, 0, 3)); }
   }
   private heard(p: Player, boom: number) { if (!boom) { sfx.whooshAt(p.x, p.z); this.creatures.flash(p.id); return; } const a = new THREE.Vector3(this.cam.position.x, 2.4, this.cam.position.z), h = this.solids.ray(a, new THREE.Vector3(p.x, 2.4, p.z).sub(a)); sfx.far(p.x, p.z, boom, p.gun, !!h && h.t <= 1 && h.box.kind === 'building'); this.creatures.flash(p.id); }
@@ -90,7 +91,12 @@ export class Game extends Shooter {
   // ── 裝備 ──
   /** 畫面右側的清單：槍在前（1–4），球棒固定 5 */
   private list(i: number) { this.hudx.slots([...this.slots.slice(1).map((q, k) => ({ key: k + 1, name: this.guns.get(q.id).spec.name, on: i === k + 1 })), { key: SLOTS + 1, name: this.guns.get(BAT).spec.name, on: i === 0 }]); }
-  private show(i: number) { this.slot = i; if (i) this.last = i; const s = this.slots[i]; this.equip(this.guns.get(s.id), s.w); this.me.gun = s.id; this.list(i); this.hud(); }
+  private show(i: number) { this.slot = i; if (i) this.last = i; const s = this.slots[i]; this.equip(this.guns.get(s.id), s.w); this.mount(); this.me.gun = s.id; this.list(i); this.hud(); }
+  /** 把撿到的瞄準鏡裝上手中的槍；down 為玩家按 T 改用機械瞄具 */
+  private mount() { const s = this.slots[this.slot]; this.me.sight = this.gun.pose.optic = s.down ? '' : s.sight; }
+  protected turnSight() { const s = this.slots[this.slot]; if (!s.sight) { this.hudx.note(tr('這把槍沒有瞄準鏡')); return; } s.down = !s.down; this.mount(); sfx.click(0, 2600, .35); }
+  /** 槍名，附上瞄準鏡 */
+  private label(id: string, sight: Sight = '') { const n = this.guns.get(id).spec.name; return sight ? tr('{0}（{1}）', n, tr(SIGHT_NAME[sight])) : n; }
   private cycle(d: number) { if (this.slots.length < 2) return; const from = this.next >= 0 ? this.next : this.slot; this.pick((from + d + this.slots.length) % this.slots.length); }
   private pick(i: number) { if (i >= this.slots.length || i === this.slot && this.next < 0) return; this.healT = 0; this.weapon.trigger(false); this.weapon.reload = null; if (i === this.slot) { this.next = -1; return; } this.next = i; if (this.swapT < .25) this.swapT = .5; sfx.rustle(0, 2); sfx.click(.05, 1700, .3); this.list(i); }
   private grab(p: Pickup) { if (performance.now() - (this.asked.get(p.id) ?? -1e9) < 700) return; this.asked.set(p.id, performance.now()); if (this.link.host) this.sim.take(this.me.id, p.id); else this.send({ t: 'take', pid: p.id }); }
@@ -99,10 +105,10 @@ export class Game extends Shooter {
   private got(p: Pickup) {
     sfx.pick(); if (p.kind === 'med') { this.hudx.note(tr('收下急救箱，按 Q 使用')); return; }
     if (p.kind === 'ammo') { if (this.slots.length < 2) { this.spare = Math.min(8, this.spare + 1); this.hudx.note(tr('收下子彈，拿到槍就能用')); return; } for (const s of this.slots.slice(1)) { const n = this.supply(s.w); s.w.reserve = Math.min(s.w.reserve + n, Math.max(n * 8, s.w.reserve)); } this.hudx.note(tr('各槍彈藥 +1 個彈匣')); this.hud(); return; }
-    const id = p.gun!, S = this.guns.get(id).spec, own = this.slots.find(s => s.id === id), left = p.mag < 0 ? S.magSize : p.mag; if (own) { own.w.reserve += left + this.supply(own.w); this.hudx.note(tr('{0} 彈藥補充', S.name)); this.hud(); return; }
+    const id = p.gun!, sight = p.sight ?? '', S = this.guns.get(id).spec, own = this.slots.find(s => s.id === id), left = p.mag < 0 ? S.magSize : p.mag; if (own) { own.w.reserve += left + this.supply(own.w); const add = !own.sight && !!p.sight; if (add) { own.sight = p.sight!; own.down = false; if (own === this.slots[this.slot]) this.mount(); } this.hudx.note(add ? tr('{0} 彈藥補充，裝上{1}', S.name, tr(SIGHT_NAME[own.sight])) : tr('{0} 彈藥補充', S.name)); this.hud(); return; }
     const w = new Weapon(S, this.stash.get(id) ?? this.supply({ spec: S } as Weapon) * (3 + this.spare)); this.spare = 0; if (p.mag >= 0) { w.chambered = !S.openBolt && p.mag > 0; w.mag = Math.min(S.magSize, p.mag - (w.chambered ? 1 : 0)); }
-    if (this.slots.length <= SLOTS) this.slots.push({ id, w }); else { const k = this.slot || this.last, o = this.slots[k]; this.stash.set(o.id, o.w.reserve); if (this.link.host) this.sim.put(this.me.id, o.id, o.w.rounds); else this.send({ t: 'drop', gun: o.id, mag: o.w.rounds }); this.slots[k] = { id, w }; this.hudx.note(tr('換上 {0}', S.name)); this.next = -1; this.swapT = .25; this.show(k); return; }
-    this.hudx.note(tr('撿到 {0}', S.name)); this.pick(this.slots.length - 1);
+    if (this.slots.length <= SLOTS) this.slots.push({ id, w, sight, down: false }); else { const k = this.slot || this.last, o = this.slots[k]; this.stash.set(o.id, o.w.reserve); if (this.link.host) this.sim.put(this.me.id, o.id, o.w.rounds, o.sight); else this.send({ t: 'drop', gun: o.id, mag: o.w.rounds, sight: o.sight }); this.slots[k] = { id, w, sight, down: false }; this.hudx.note(tr('換上 {0}', this.label(id, sight))); this.next = -1; this.swapT = .25; this.show(k); return; }
+    this.hudx.note(tr('撿到 {0}', this.label(id, sight))); this.pick(this.slots.length - 1);
   }
   /** 一次補給的彈數；彈鏈與霰彈槍另計 */
   private supply(w: Weapon) { const n = w.spec.magSize; return n > 100 ? 100 : w.spec.shellReload ? n + 2 : n; }
@@ -177,13 +183,13 @@ export class Game extends Shooter {
     if (this.map.open && (me.down || me.gone || this.over)) this.map.toggle(false); // 對戰時不標其他玩家；撤離時只標隊友，逃生點不上圖
     this.map.update(dt, { me: { x: me.x, z: me.z, yaw: this.yaw }, mates: S.rules === 'duel' ? [] : [...S.players.values()].filter(q => q !== me && !q.gone).map(q => ({ x: q.x, z: q.z, name: q.name, down: q.down > 0 })), zone: S.zone?.at(S.time) ?? null });
     me.load = this.weapon.load;
-    if ((this.net += dt) >= TICK) { this.net %= TICK; const S = this.sim, items = this.link.host && (S.rev !== this.sentRev || ++this.sentT > 15); if (items) { this.sentRev = S.rev; this.sentT = 0; } if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot(items) as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
+    if ((this.net += dt) >= TICK) { this.net %= TICK; const S = this.sim, items = this.link.host && (S.rev !== this.sentRev || ++this.sentT > 15); if (items) { this.sentRev = S.rev; this.sentT = 0; } if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot(items) as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, sight: me.sight, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
     if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) sfx.growl(m.type, m.x, m.z); }
     this.relight(dt, p);
     const down = this.mateDown(), boss = S.monsters.find(m => m.type === 'tyrant' && m.state !== 'idle' && m.state !== 'dead' && Math.hypot(m.x - me.x, m.z - me.z) < 45);
-    this.hudx.update(dt, { me, sim: S, yaw: this.yaw, boss: boss ? boss.hp / boss.max : -1, inExit: Math.hypot(me.x - S.exit.x, me.z - S.exit.z) < EXIT_R, prompt: me.gone ? S.rules === 'duel' ? tr('你已淘汰，正在觀看 {0}', this.watched?.name ?? '') : tr('你已倒下，正在觀看隊友') : this.healT > 0 ? tr('使用急救箱 {0} 秒（按 Q 取消）', Math.ceil(this.healT * 10) / 10) : me.down ? tr('倒地，等待隊友救援（{0} 秒）', Math.ceil(me.down)) : down ? (this.use ? tr('救援中 {0}%', Math.round(down.help * 100)) : tr('按住 E 救援 {0}（{1} 秒）', down.name, REVIVE)) : S.zone && outside(me, S.zone.at(S.time).now) > 0 ? tr('你在安全區外，正在失血') : this.near ? tr(this.slots.some(s => s.id === this.near!.gun) ? tr('按 E 補充 {0}') : this.slots.length > SLOTS ? tr('按 E 換上 {0}') : tr('按 E 撿起 {0}'), this.guns.get(this.near.gun!).spec.name) : '' });
+    this.hudx.update(dt, { me, sim: S, yaw: this.yaw, boss: boss ? boss.hp / boss.max : -1, inExit: Math.hypot(me.x - S.exit.x, me.z - S.exit.z) < EXIT_R, prompt: me.gone ? S.rules === 'duel' ? tr('你已淘汰，正在觀看 {0}', this.watched?.name ?? '') : tr('你已倒下，正在觀看隊友') : this.healT > 0 ? tr('使用急救箱 {0} 秒（按 Q 取消）', Math.ceil(this.healT * 10) / 10) : me.down ? tr('倒地，等待隊友救援（{0} 秒）', Math.ceil(me.down)) : down ? (this.use ? tr('救援中 {0}%', Math.round(down.help * 100)) : tr('按住 E 救援 {0}（{1} 秒）', down.name, REVIVE)) : S.zone && outside(me, S.zone.at(S.time).now) > 0 ? tr('你在安全區外，正在失血') : this.near ? tr(this.slots.some(s => s.id === this.near!.gun) ? tr('按 E 補充 {0}') : this.slots.length > SLOTS ? tr('按 E 換上 {0}') : tr('按 E 撿起 {0}'), this.label(this.near.gun!, this.near.sight)) : '' });
   }
   /** 安全區：光牆、開始縮小的提示，以及圈外失血的警告 */
   private edge(dt: number) {
