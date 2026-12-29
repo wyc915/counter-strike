@@ -11,7 +11,7 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   leaper: { id: 'leaper', limb: [.30, .30], name: '跳躍者', intro: '四肢著地，爬上牆面後凌空撲下', hp: 110, speed: 4.3, damage: 15, reach: 1.45, attack: .85, cooldown: .7, radius: .42, height: 2.0, tier: '一般', weak: '頭部；空中打中會摔落，斷腿就跳不起來', credit: 'Fridge（CC BY 4.0，經修改）' },
   brute: { id: 'brute', limb: [.26, .32], name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 1040, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.2, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲', credit: 'ItsKrish7（CC BY 4.0，經修改）' },
   axeman: { id: 'axeman', limb: [.28, .34], name: '持斧工人', intro: '拖著長斧緩緩逼近，靠近後突然加速揮砍', hp: 420, speed: 1.25, damage: 45, reach: 2.25, attack: 1.5, cooldown: .9, radius: .5, height: 2.10, tier: '菁英', weak: '頭部；打斷右手會掉斧頭', credit: '本專案自行雕塑' },
-  tyrant: { id: 'tyrant', limb: [.10, 0], name: '暴君', intro: '守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液', hp: 8400, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: 'KIFIR（CC BY-NC 4.0，經修改）' },
+  tyrant: { id: 'tyrant', limb: [.10, 0], name: '暴君', intro: '守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液', hp: 8400, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: '本專案自行雕塑' },
 };
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
 export function damage(energy: number, part: Part, m: MonsterSpec) {

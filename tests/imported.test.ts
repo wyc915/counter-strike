@@ -14,7 +14,7 @@ describe('外部模型', () => {
   it.each(Object.keys(LOOKS).filter(k => LOOKS[k].model))('%s 骨架、權重與作者標示正確', async name => {
     const I = JSONS[`../src/assets/ext/${name}.json`], b = await unpack(I, new Uint8Array(readFileSync(`src/assets/ext/${name}.bin`)).buffer);
     expect(I.rest).toHaveLength(BONES.length); const S = MONSTERS[name.replace('2', '') as 'spitter']; expect(S.credit).toBeTruthy(); if (name !== 'crawler' && name !== 'walker2') expect(I.height).toBeCloseTo(S.height, 2);
-    for (const p of Object.values(I.parts)) { const n = p.pos[1] / 3, w = new Uint8Array(b, ...p.weight as [number, number]), s = new Uint8Array(b, ...p.bone as [number, number]), x = new Uint16Array(b, ...p.index as [number, number]); for (let i = 0; i < n; i++) expect(w[i * 4] + w[i * 4 + 1] + w[i * 4 + 2] + w[i * 4 + 3]).toBe(255); expect(Math.max(...s)).toBeLessThan(BONES.length); expect(x.reduce((a, c) => Math.max(a, c), 0)).toBeLessThan(n); }
+    for (const p of Object.values(I.parts)) { const n = p.pos[1] / 3, w = new Uint8Array(b, ...p.weight as [number, number]), s = new Uint8Array(b, ...p.bone as [number, number]), x = new Uint16Array(b, ...p.index as [number, number]); for (let i = 0; i < n; i++) expect(w[i * 4] + w[i * 4 + 1] + w[i * 4 + 2] + w[i * 4 + 3]).toBe(255); expect(s.reduce((a, c) => Math.max(a, c), 0)).toBeLessThan(BONES.length); expect(x.reduce((a, c) => Math.max(a, c), 0)).toBeLessThan(n); }
   });
   it('攻擊：擊中瞬間手在身前、咬合在擊中之後，結束時回到原姿勢', () => {
     const rest = Array.from({ length: BONES.length }, () => new Vector3()); JSONS['../src/assets/ext/brute.json'].rest.forEach((v, i) => rest[i].fromArray(v)); const tip = JSONS['../src/assets/ext/brute.json'].tip.map(v => new Vector3().fromArray(v)), at = (n: string) => rest[BONES.indexOf(n)].clone();

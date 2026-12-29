@@ -1,13 +1,11 @@
-"""雕塑暴君的頭：精瘦的人形頭骨，右臉長滿骨甲，左臉眼窩封死、肌肉外露；原始模型備份在 tools/orig/ → 改寫 src/assets/ext/tyrant.bin/.json，輸出 tools/tex/tyrant_h{a,n,r}.webp
+"""雕塑暴君的頭：精瘦的人形頭骨，右臉長滿骨甲，左臉眼窩封死、肌肉外露。
 
-用法：python3 tools/sculpt_tyrant.py <原稿解開後的網格>（只看造型：--preview <圖檔>）；之後依序執行 node tools/pack_ext.mjs tyrant、node tools/bake_maps.mjs tyrant
-<原稿解開後的網格> 為 tools/import_monsters.py 產生的 tyrant.bin 與 tyrant.json 所在目錄；雕塑函式與 tools/sculpt_crawler.py、sculpt_axeman.py 共用。
+由 tools/sculpt_tyrant_body.py 匯入並寫出模型；單獨執行只看造型：python3 tools/sculpt_tyrant.py --preview <圖檔>。原始模型備份在 tools/orig/。
 座標原點為綁定座標 O（m），放大 SCALE 倍後以公分計。
 """
-import json, sys
+import sys
 import numpy as np
 from scipy.ndimage import map_coordinates
-from scipy.spatial import cKDTree
 import sculpt_axeman as X
 import sculpt_crawler as K
 from sculpt_crawler import A, ROOT, ball, cap, ell, fbm, ln, ridge, rot, smax, smin, ss, vn
@@ -135,21 +133,10 @@ def dense(P): return P * (1 + .6 * ss(0, 4, P[:, 2]) * ss(8, 5, P[:, 1]) * ss(-1
 def jaw(P):
     """隨下顎活動的比例：以嘴縫分界，嘴角的皮肉拉伸，獠牙整支跟著下顎"""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; w = .06 + 2.4 * ss(4.3, 5.8, x) + 2. * ss(2., .5, z); k = ss(w, -w, y - MID - .06 * P[:, 0]) * ss(-1.5, 2.5, z - np.maximum(0, -9.5 - y) * .4); Q = P.astype(np.float32); a, b = teeth(Q, UP, True), teeth(Q, LOW, False); k = np.where((a < .32) & (a < b), 0, np.where((b < .32) & (y < -3.6), 1, k)); return np.maximum(k, (blade(P.astype(np.float32)) < .30) * ss(-1.5, 2.5, z))
-def main(src):
-    I = json.load(open(src + '/tyrant.json')); raw = open(src + '/tyrant.bin', 'rb').read(); q = I['parts']['skin']; get = lambda k, t: np.frombuffer(raw, t, q[k][1], q[k][0]); V = get('pos', np.uint16).reshape(-1, 3) / 65535 * (np.array(q['hi']) - q['lo']) + q['lo']; F0 = get('index', np.uint16).reshape(-1, 3).astype(int); B0, W0 = get('bone', np.uint8).reshape(-1, 4), get('weight', np.uint8).reshape(-1, 4)
-    ids = [X.ID[b] for b in ('head', 'jaw', 'eyeL', 'eyeR')]; on = (W0 * np.isin(B0, ids)).sum(1) / 255.; c = V[F0].mean(1); gone = (on[F0].max(1) > .5) | (np.abs(c[:, 0]) < .175) & (c[:, 1] > 1.83) & (c[:, 2] > .12); rim = np.intersect1d(F0[gone], F0[~gone]); F0 = F0[~gone]; k, F0 = np.unique(F0, return_inverse=True); F0 = F0.reshape(-1, 3); print('身體', len(k), len(F0), '移除', gone.sum(), flush=True)
+def head():
+    """頭部網格、貼圖與綁定，單位公分"""
     P, F = X.mesh((-13, -19, -26), (13, 18, 13), .28, 15000, dense); v, F, uv = K.unwrap(dense(P), F, 2048); P = P[v]; N = K.normal(P.astype(np.float32), .12, False)
-    # 身體的切口收進新頭的表面底下，看不到邊緣
-    L = ((V - O) * 100 / SCALE).astype(np.float32); t = ss(4., .8, cKDTree(L[rim]).query(L)[0])
-    for _ in range(4): i = np.flatnonzero(t > 0); L[i] -= K.normal(L[i], .4, False) * (np.clip(K.dist(L[i]) + .5, 0, 4) * t[i] * .8)[:, None]
-    V = np.where(t[:, None] > 0, L * SCALE / 100 + O, V)
     for im, s, u in zip(K.textures(P, F, uv, N, 2048, .035), 'anr', (92, 92, 88)): im.save(f'{ROOT}/tools/tex/tyrant_h{s}.webp', quality=u, method=6)
-    h = ss(-11, -3.5, P[:, 2] + ss(-4, 3, P[:, 1]) * 2); h = h * ss(-15, -7.5, P[:, 1]); j = jaw(P) * h; W = np.round(np.stack([h - j, j, 1 - h], 1) * 255).astype(int); W[:, 2] = 255 - W[:, 0] - W[:, 1]; W = np.c_[W, 0 * W[:, 0]].astype(np.uint8); B = np.tile(np.array([X.ID['head'], X.ID['jaw'], X.ID['chest'], 0], np.uint8), (len(P), 1)); parts, out = {}, b''
-    def put(a):
-        nonlocal out
-        out += b'\0' * (-len(out) % 4); at = len(out); out += a.tobytes(); return [at, a.size]
-    for name, x, n, t, b, w, f in (('skin', V[k], get('nrm', np.int8).reshape(-1, 4)[k], get('uv', np.uint16).reshape(-1, 2)[k], B0[k], W0[k], F0), ('head', P * SCALE / 100 + O, np.c_[np.round(N * 127), np.zeros(len(P))].astype(np.int8), np.round(uv * 65535).astype(np.uint16), B, W, F)):
-        lo, hi = x.min(0), x.max(0); parts[name] = dict(lo=[round(float(v), 5) for v in lo], hi=[round(float(v), 5) for v in hi], pos=put(np.round((x - lo) / (hi - lo) * 65535).astype(np.uint16)), nrm=put(n), uv=put(t), bone=put(b), weight=put(w), index=put(f.astype(np.uint16)))
-    for u in ('raw', 'pack'): I.pop(u, None)
-    I['parts'] = parts; open(ROOT + '/src/assets/ext/tyrant.bin', 'wb').write(out); json.dump(I, open(ROOT + '/src/assets/ext/tyrant.json', 'w'))
-if __name__ == '__main__': X.render(sys.argv[2], VIEWS, h=.05) if sys.argv[1] == '--preview' else main(sys.argv[1])
+    h = ss(-11, -3.5, P[:, 2] + ss(-4, 3, P[:, 1]) * 2); h = h * ss(-15, -7.5, P[:, 1]); j = jaw(P) * h; W = np.zeros((len(P), len(X.ID))); W[:, X.ID['head']], W[:, X.ID['jaw']], W[:, X.ID['chest']] = h - j, j, 1 - h
+    return P * SCALE + O * 100, N, uv, F, W
+if __name__ == '__main__': X.render(sys.argv[2], VIEWS, h=.05)

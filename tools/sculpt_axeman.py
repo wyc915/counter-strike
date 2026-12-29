@@ -195,7 +195,12 @@ def strands(out, W=1024, HH=1024):
     col = np.clip(lum[..., None], 0, 1.2) * mix(A(.050, .035, .022), A(.026, .021, .017), ss(.4, .6, vn(np.stack(np.meshgrid(np.arange(HH) / 90, np.arange(W) / 40, indexing='ij') + (np.zeros((HH, W)),), -1)))); im = np.concatenate([np.clip(col, 0, 1) ** (1 / 2.2), al[..., None]], -1); Image.fromarray((im * 255 + .5).astype(np.uint8)).save(out, quality=86, method=6, exact=True)
 
 # ── 網格 ──
-def mesh(lo, hi, step, target, dens):
+def vnormal(P, F):
+    n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); N = np.zeros_like(P, dtype=float); [np.add.at(N, F[:, k], n) for k in range(3)]; return N / (ln(N)[..., None] + 1e-12)
+def snap(q, F, s, g):
+    """貼回原曲面時只選同朝向的點，薄片才不會貼到背面而翻面"""
+    d, j = cKDTree(q).query(s, 24); ok = (vnormal(q, F)[j] * vnormal(s, g.astype(int))[:, None]).sum(-1) > .3; return j[np.arange(len(s)), np.where(ok.any(1), ok.argmax(1), 0)]
+def mesh(lo, hi, step, target, dens, facing=False):
     from skimage.measure import marching_cubes
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -205,7 +210,7 @@ def mesh(lo, hi, step, target, dens):
     i = np.argwhere(near); V[near] = K.dist(np.stack([ax[k][i[:, k]] for k in range(3)], -1).astype(np.float32)); P, F, _, _ = marching_cubes(V, 0); P = P * step + lo; F = F[:, ::-1]
     if ((np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]) * P[F].mean(1)).sum()) < 0: F = F[:, ::-1]
     _, l = connected_components(coo_matrix((np.ones(len(F) * 2), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P)))); F = F[l[F[:, 0]] == np.bincount(l).argmax()]
-    q = dens(P).astype(np.float32); s, g = fast_simplification.simplify(q, F.astype(np.int32), target_count=target, agg=7); P = P[cKDTree(q).query(s)[1]]; u = np.unique(g, return_inverse=True); P, F = P[u[0]], u[1].reshape(-1, 3); F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; print('網格', len(P), len(F), flush=True); return P, F
+    q = dens(P).astype(np.float32); s, g = fast_simplification.simplify(q, F.astype(np.int32), target_count=target, agg=7); P = P[cKDTree(q).query(s)[1] if not facing else snap(q, F, s, g)]; u = np.unique(g, return_inverse=True); P, F = P[u[0]], u[1].reshape(-1, 3); F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; print('網格', len(P), len(F), flush=True); return P, F
 def dense_head(P): c = A(0, ey - 4, 4); return c + (P - c) * (1 + .9 * ss(3, 7, P[:, 2]) * ss(ey + 7, ey + 4, P[:, 1]) * ss(ey - 15, ey - 11, P[:, 1]))[:, None]
 def dense_body(P): c = np.stack([np.sign(P[:, 0]) * 68, 0 * P[:, 0] + 131, 0 * P[:, 0] + 28], 1); k = ss(64, 70, np.abs(P[:, 0]))[:, None]; return P + (P - c) * k * .9
 def dense_axe(P): return P * A(1, .5, 1)

@@ -57,7 +57,6 @@ export const EN: Record<string, string> = {
   "暴君": "Tyrant",
   "守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液": "Guards the extraction point, charges at you, and spews three globs of acid from range",
   "腹部裂口中的核心": "The core inside the torn abdomen",
-  "KIFIR（CC BY-NC 4.0，經修改）": "KIFIR (CC BY-NC 4.0, modified)",
   "簡單": "Easy",
   "怪物少且血量低": "Fewer monsters with less health",
   "普通": "Normal",

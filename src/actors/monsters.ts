@@ -34,18 +34,6 @@ function spines(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
     const o = new THREE.Mesh(g, m), b = names.reduce((a, n) => Math.abs(A.at(n).y - y) < Math.abs(A.at(a).y - y) ? n : a); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3((noise3(i * 2.7, 9, 3) - .5) * 1.1, .1 + .5 * noise3(i * 1.9, 3, 7), -1).normalize()); o.position.copy(q.p).sub(A.at(b)); out.push([b, o]); }
   return out;
 }
-/** 掙斷的手銬與鐵鍊；鍊子順著前臂垂下 */
-function shackles(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
-  const m = weather(new THREE.MeshStandardMaterial({ color: 0x3a3632, metalness: .45 }), .95, .5);
-  return (['L', 'R'] as const).map((s, side) => { const a = A.at('fore' + s), h = A.at('hand' + s), ax = h.clone().sub(a).normalize(), c = a.clone().lerp(h, .80), u = new THREE.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), w = ax.clone().cross(u), g = new THREE.Group(), geo: THREE.BufferGeometry[] = [], P: number[] = [], I: number[] = [], N = 28, prof = [[0, -.034], [.014, -.036], [.017, -.028], [.012, -.022], [.012, .022], [.017, .028], [.014, .036], [0, .034]];
-    const R = Array.from({ length: N }, (_, i) => { const t = i / N * Math.PI * 2, d = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); let r = .05; for (const e of [-.03, 0, .03]) { const q = surf(c.clone().addScaledVector(ax, e), d); if (q) r = Math.max(r, Math.min(.16, q.p.distanceTo(c))); } return { d, r }; }), even = R.map((_, i) => { let v = 0; for (let k = -4; k <= 4; k++) v = Math.max(v, R[(i + k + N) % N].r * (1 - Math.abs(k) * .012)); return v + .004; });
-    for (let i = 0; i <= N; i++) for (const [o, e] of prof) { const q = R[i % N]; const v = q.d.clone().multiplyScalar(even[i % N] + o).addScaledVector(ax, e); P.push(v.x, v.y, v.z); }
-    for (let i = 0; i < N; i++) for (let j = 0; j < 7; j++) { const o = i * 8 + j; I.push(o, o + 1, o + 8, o + 1, o + 9, o + 8); }
-    const cuff = new THREE.BufferGeometry(); cuff.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); cuff.setIndex(I); geo.push(cuff);
-    const link = new THREE.TorusGeometry(.021, .0062, 6, 14).scale(.68, 1.25, 1).deleteAttribute('uv').deleteAttribute('normal'), out = R.map((q, i) => ({ q, i })).sort((x, y) => y.q.d.x * (side ? -1 : 1) - x.q.d.x * (side ? -1 : 1))[0], M = new THREE.Matrix4(), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax), at = out.q.d.clone().multiplyScalar(even[out.i] + .022), n = side ? 6 : 9;
-    for (let k = 0; k < n; k++) { const p = at.clone().addScaledVector(ax, .012 + k * .040).addScaledVector(out.q.d, k * .003 * (1 + .6 * Math.sin(k * 1.7))); M.compose(p, Q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((noise3(k, side, 5) - .5) * .5, k % 2 * Math.PI / 2 + .3, (noise3(k, side, 1) - .5) * .5))), new THREE.Vector3(1, 1, 1)); geo.push(link.clone().applyMatrix4(M)); }
-    const all = mergeGeometries(geo)!; all.computeVertexNormals(); m.side = THREE.DoubleSide; g.add(new THREE.Mesh(all, m)); g.position.copy(c).sub(a); g.userData.limb = side; return ['fore' + s, g] as [string, THREE.Object3D]; });
-}
 /** 鎮暴頭盔：盔體、護頸與破裂的面罩 */
 export function riotHelmet(A: Anatomy, color = 0x14171b, visor = true, /** 多年沒保養：凹痕、掉漆、生鏽、泥垢與乾血 */ old = false) {
   const g = new THREE.Group(), c = new THREE.Vector3(0, A.eye.y + .035, A.at('head').z - .002).sub(A.at('head')), paint = new THREE.MeshStandardMaterial({ color, roughness: visor ? .42 : .85, metalness: .3, side: THREE.DoubleSide });
@@ -141,15 +129,15 @@ const POUNCE: Model = { age: { fade: .25, mold: .65, mud: .55, grime: 1, gore: .
 /** 持斧工人：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
 const LUMBER: Model = { age: { fade: .06, mold: .12, mud: .55, grime: .75, gore: .4, lift: 1.25 }, jaw: [0, 1.93, .06], bite: 0, gape: 0, mouth: [0, 1.905, .165], eye: [.0335, 1.989, .13], thick: 1.2, hunch: .3, mane: 'axeman_hair',
   skin: `col=ph*(.85+.3*n2); rough=clamp(rough,.35,.95);`, head: `col=ph*(.88+.24*n2); rough=clamp(rough,.35,.95);`, axe: `col=ph; rough=clamp(rough,.3,.95);` };
-/** 暴君：KIFIR（CC BY-NC 4.0） */
-const HUNTER: Model = { fine: true, age: { fade: .35, mold: .4, mud: .8, grime: .9, gore: .6, lift: 1.25 }, jaw: [0, 2.07, .20], bite: -.05, gape: .34, mouth: [0, 1.99, .385], eye: [.0634, 2.139, .350], hunch: .3, thick: 1.4,
-  head: `col=ph*(.80+.40*n2); rough=clamp(rough,.25,.95); col=mix(col,vec3(.022,.016,.014),sm(.50,.72,fbm(P*7.+seed*2.))*.5*(1.-sm(.16,.08,length(P-mouth))));`,
-  skin: `col=mix(vec3(L),col,.42)*vec3(.80,.74,.71)*(.62+.42*n1); rough=clamp(rough*.6+.26,.40,.88); height+=D*.0014; float vr=sm(.88,.95,ridge(P*11.+n1*1.6)); col=mix(col,vec3(.055,.014,.020),vr*.5); height+=vr*.0012; col=mix(col,vec3(.032,.005,.004),sm(.54,.66,fbm(P*vec3(8.,4.,8.)+seed))*.7);` };
-/** 暴君的弱點：腹部裂口中跳動的核心 */
-function core(A: Anatomy, surf: Surf): [string, THREE.Object3D][] {
-  const hm = new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: .2, emissive: 0xff3a10, emissiveIntensity: .5 }); hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float q=1.-abs(2.*vn(vB*34.+vn(vB*24.)*2.)-1.),e=sm(.62,.95,q); diffuseColor.rgb*=.5+vn(vB*140.); totalEmissiveRadiance*=.05+e*e*1.1;'); };
-  const g = new THREE.IcosahedronGeometry(.085, 12), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + (noise3(v.x * 38, v.y * 38, v.z * 38) - .5) * .5); v.y *= 1.25; v.z *= .7; v.toArray(p.array, i * 3); } g.computeVertexNormals();
-  const c = A.at('spine2'), q = surf(c.clone().add(new THREE.Vector3(0, -.08, .02)), new THREE.Vector3(0, 0, 1)), heart = new THREE.Mesh(g, hm); heart.name = 'heart'; heart.position.set(0, -.08, (q?.p.z ?? c.z + .2) - c.z - .03); return [['spine2', heart]];
+/** 暴君：身體與頭由 tools/sculpt_tyrant_body.py、sculpt_tyrant.py 雕塑 */
+const HUNTER: Model = { fine: true, age: { fade: .06, mold: .06, mud: .3, grime: .5, gore: .25, lift: 1.25 }, jaw: [0, 2.07, .20], bite: -.05, gape: .34, mouth: [0, 1.99, .385], eye: [.0634, 2.139, .350], hunch: .3, thick: 1.55,
+  head: `col=mix(vec3(dot(ph,vec3(.33))),ph,1.06)*vec3(1.,.97,.94)*(.58+.30*n2); rough=clamp(rough,.25,.95); col=mix(col,vec3(.022,.016,.014),sm(.50,.72,fbm(P*7.+seed*2.))*.5*(1.-sm(.16,.08,length(P-mouth))));`,
+  skin: `col=mix(vec3(dot(ph,vec3(.33))),ph,1.12)*vec3(1.,.97,.94)*(.52+.28*n2); rough=clamp(rough,.22,.95);` };
+/** 暴君的弱點：腹部異變組織底下的核心，只從縫隙透出微光 */
+function core(A: Anatomy): [string, THREE.Object3D][] {
+  const hm = new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: .2, emissive: 0xff2408, emissiveIntensity: .10 }); hm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`).replace('#include <emissivemap_fragment>', 'float q=1.-abs(2.*vn(vB*34.+vn(vB*24.)*2.)-1.),e=sm(.62,.95,q); diffuseColor.rgb*=.5+vn(vB*140.); totalEmissiveRadiance*=.05+e*e*1.1;'); };
+  const g = new THREE.IcosahedronGeometry(.085, 12), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + (noise3(v.x * 38, v.y * 38, v.z * 38) - .5) * .5); v.y *= 1.9; v.z *= .5; v.toArray(p.array, i * 3); } g.computeVertexNormals();
+  const c = A.at('spine2'), heart = new THREE.Mesh(g, hm); heart.name = 'heart'; heart.position.set(.01, 1.375, .135).sub(c); return [['spine2', heart]];
 }
 /** 暴君僅存的右眼：混濁的眼白與琥珀色虹膜，只有虹膜微微發亮 */
 function amber(A: Anatomy): [string, THREE.Object3D][] {
@@ -163,7 +151,7 @@ export const LOOKS: Record<string, Look> = {
   leaper: look(39.6, POUNCE, { attach: spines }),
   bloater: look(27.4, BLOAT, { attach: sacs }),
   axeman: look(17.3, LUMBER),
-  tyrant: look(45.7, HUNTER, { attach: (A, f) => [...core(A, f), ...shackles(A, f), ...amber(A)] }),
+  tyrant: look(45.7, HUNTER, { attach: A => [...core(A), ...amber(A)] }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */
 export const SOLDIER: Look = { kind: 'soldier', seed: 3.3, pale: 0xb8947a, sallow: 0xa98468, livor: 0x9a705c, vein: 0xb08a78, veins: 0, hair: .9, hairColor: 0x7a6048, blood: 0, iris: 0x4a3626, wounds: [],
