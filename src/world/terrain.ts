@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BRIDGES, core, dirt, EDGE_X, EDGE_Z, FORDS, HALF_X, HALF_Z, HILL, KERB, lot, noise, relief, river, ROAD, tar, WATER } from '../core/land';
+import { BRIDGES, core, dirt, EDGE_X, EDGE_Z, FORDS, HALF_X, HALF_Z, HILL, KERB, lot, noise, PLAZA, relief, river, ROAD, tar, WATER } from '../core/land';
 import type { City } from '../core/city';
-import { AREAS, gap, GRAVES, GREEN, within } from '../core/town';
+import { AREAS, gap, GRAVES, within } from '../core/town';
 import type { Mat } from './buildings';
 import type { Mesher } from './mesh';
 import { NOISE2, sceneUrl, type Tile, type TileName } from './tiles';
@@ -9,7 +9,7 @@ const OUT = 16, STEP = 2, CHUNK = 20;
 /** 森林濃度 0–1：決定落葉地表與地面植物 */
 export const woods = (x: number, z: number) => { const s = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; return Math.max(s(-EDGE_Z + 4, -EDGE_Z - 14, z) * s(118, 96, x), s(-EDGE_X - 2, -EDGE_X - 14, x) * s(118, 60, z)) * (.55 + .45 * s(.25, .5, noise(x / 21 + 9, z / 21))); };
 /** 裸露程度 0–1：鎮中心後巷、房舍四周與荒地是壓實的碎石泥地；廣場與墓園留著草皮 */
-const WASTE = AREAS.filter(a => a.kind === 'waste'), bare = (x: number, z: number) => { if (within(GREEN, x, z) || gap(GRAVES, x, z) < 0) return 0; const l = lot(x, z), yard = x > 104 && Math.abs(z - 8) < 90 ? .8 : 0; return Math.min(1, Math.max(core(x, z) * .95, yard, l < 2.4 ? .55 * (1 - Math.max(0, l) / 2.4) : 0, ...WASTE.map(a => 1 - Math.max(0, Math.min(1, gap(a, x, z) / 2))))); };
+const WASTE = AREAS.filter(a => a.kind === 'waste'), bare = (x: number, z: number) => { if (within(PLAZA, x, z) || gap(GRAVES, x, z) < 0) return 0; const l = lot(x, z), yard = x > 104 && Math.abs(z - 8) < 90 ? .8 : 0; return Math.min(1, Math.max(core(x, z) * .95, yard, l < 2.4 ? .55 * (1 - Math.max(0, l) / 2.4) : 0, ...WASTE.map(a => 1 - Math.max(0, Math.min(1, gap(a, x, z) / 2))))); };
 /** 地形：柏油、土路、草地、落葉、田土依遮罩混合，40 m 一塊 */
 export function terrain(city: City, root: THREE.Group, t: Record<TileName, Tile>, wait: Promise<unknown>[], time: { value: number }, /** 場景環境光；要單獨調亮城外就得掛在材質上 */ env: THREE.Texture | null) {
   const L = new THREE.TextureLoader(), one = (n: string, srgb: boolean) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const x = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };

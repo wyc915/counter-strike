@@ -1,4 +1,4 @@
-import { AREAS, gap, GREEN, LOTS, type Rect, type Street, STREETS, TRACKS, within } from './town';
+import { AREAS, gap, GREEN, LOTS, type Rect, type Street, STREETS, TRACKS, type V2, within } from './town';
 /** 整張地圖的地形：鎮上是平的，鎮外有起伏、一座山丘與一條河。純函式，判定與畫面共用。單位 m */
 /** 鎮上平地的半長，以及整張地圖半長 */
 export const HALF_X = 200, HALF_Z = 220, EDGE_X = 105, EDGE_Z = 114, ROAD = 5, WALK = 3, KERB = .14;
@@ -14,12 +14,14 @@ export function noise(x: number, z: number) { const i = Math.floor(x), j = Math.
 /** 河道中心線 */
 export const river = (z: number) => -148 + 8 * Math.sin(z / 34) - 30 * ss(60, 130, z);
 const inCity = (x: number, z: number) => Math.abs(x) < EDGE_X && Math.abs(z) < EDGE_Z;
+/** 鎮公所街廓：廣場草皮一路鋪到四周街邊的人行道 */
+export const PLAZA: V2[] = [[9, -26], [70, -18], [64, 32], [5, 42]];
 /** 距離表，1 m 一格：道路表記到路緣的距離（負值在路面上），最遠 12 m */
 const GW = HALF_X * 2 + 1, GH = HALF_Z * 2 + 1, FAR = 12;
 const span = (t: Float32Array, x0: number, x1: number, z0: number, z1: number, f: (x: number, z: number) => number) => { for (let j = Math.max(0, Math.floor(z0 + HALF_Z)); j <= Math.min(GH - 1, z1 + HALF_Z); j++) for (let i = Math.max(0, Math.floor(x0 + HALF_X)); i <= Math.min(GW - 1, x1 + HALF_X); i++) { const d = f(i - HALF_X, j - HALF_Z); if (d < t[j * GW + i]) t[j * GW + i] = d; } };
 const roads = (dirt: boolean) => { const t = new Float32Array(GW * GH).fill(FAR); for (const w of WAYS) if (w.dirt === dirt) for (let k = 0; k < w.pts.length - 1; k++) { const [ax, az] = w.pts[k], [bx, bz] = w.pts[k + 1], r = w.w + FAR, dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1; span(t, Math.min(ax, bx) - r, Math.max(ax, bx) + r, Math.min(az, bz) - r, Math.max(az, bz) + r, (x, z) => { const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)); return Math.hypot(x - ax - dx * u, z - az - dz * u) - w.w; }); } return t; };
 const rects = (q: Rect[], far: number, t = new Float32Array(GW * GH).fill(far)) => { for (const a of q) { const r = Math.hypot(a.w, a.d) / 2 + far; span(t, a.x - r, a.x + r, a.z - r, a.z + r, (x, z) => gap(a, x, z)); } return t; };
-const TAR = rects(AREAS.filter(a => a.kind !== 'waste'), FAR, roads(false)), DIRT = roads(true), LOT = rects([...LOTS, ...AREAS], 14), MAIN = rects(LOTS.filter(l => l.kind === 'shop' || l.kind === 'hall' || l.kind === 'sheriff'), 20); span(MAIN, 18, 64, -15, 28, (x, z) => within(GREEN, x, z) ? 0 : 20);
+const TAR = rects(AREAS.filter(a => a.kind !== 'waste'), FAR, roads(false)), DIRT = roads(true), LOT = rects([...LOTS, ...AREAS], 14), MAIN = rects(LOTS.filter(l => l.kind === 'shop' || l.kind === 'hall' || l.kind === 'sheriff'), 20); span(MAIN, 2, 74, -28, 42, (x, z) => within(PLAZA, x, z) ? 0 : 20);
 const look = (t: Float32Array, x: number, z: number) => { const u = Math.max(0, Math.min(GW - 1.001, x + HALF_X)), v = Math.max(0, Math.min(GH - 1.001, z + HALF_Z)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * GW + i; return (t[k] * (1 - a) + t[k + 1] * a) * (1 - b) + (t[k + GW] * (1 - a) + t[k + GW + 1] * a) * b; };
 /** 到最近柏油路（含停車場）、土路邊緣的距離，以及到最近房舍或場地的距離（最遠 14） */
 export const tar = (x: number, z: number) => look(TAR, x, z), dirt = (x: number, z: number) => look(DIRT, x, z), lot = (x: number, z: number) => look(LOT, x, z);
