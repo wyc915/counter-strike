@@ -29,6 +29,8 @@ export function garment(name: string, part: string, k: number) {
 }
 /** 取樣原稿的底色、法線與粗糙度，供各怪物的著色接續 */
 const BASE = `vec4 q=texture(photoT,T); alpha=q.a; vec3 ph=pow(q.rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); nm=texture(nrmT,T).xyz*2.-1.; rough=texture(roughT,T).r; float L=dot(ph,vec3(.33)), D=clamp((L-dot(lo,vec3(.33)))*5.,-1.,1.), n1=fbm(P*7.+seed), n2=fbm(P*26.+seed), n3=fbm(P*95.); vec3 m=P-mouth; col=ph; height=D*.0008+(vn(P*800.)-.5)*.00016;`;
+/** 長髮底下的頭皮保持深色，不被灰塵刷亮 */
+const SCALP = `col=mix(col,vec3(.010,.008,.006),sm(.055,.020,L)*sm(.050,.066,P.y-eyeL.y));`;
 /** 陳年髒汙的份量；mud 為泥水濺到的高度（m），front 為貼地的一面也沾泥（爬行者），wet 為嘴邊保留的濕潤 */
 export interface Age { fade?: number; mold?: number; mud?: number; grime?: number; gore?: number; front?: number; wet?: number; /** 補回被髒汙壓暗的亮度，夜裡才看得清 */ lift?: number }
 const f = (x: number) => x.toFixed(3);
@@ -53,10 +55,10 @@ export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: numb
   const out: Built = { A, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
   if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin + aged(A, { ...M.age, gore: .15, mold: .25 }), u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit + aged(A, M.age), u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
   else if (M.head) {
-    const head = geometry(name, 'head', M.chin), body = geometry(name, 'skin'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-head`, r, head, BASE + M.head + aged(A, { ...M.age, gore: .25, mold: .3, front: 0 }), u({ photoT: 'ha', nrmT: 'hn', roughT: 'hr' }), size, true), { side: THREE.DoubleSide }) };
+    const head = geometry(name, 'head', M.chin), body = geometry(name, 'skin'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-head`, r, head, BASE + M.head + aged(A, { ...M.age, gore: .25, mold: .3, front: 0 }) + (M.mane ? SCALP : ''), u({ photoT: 'ha', nrmT: 'hn', roughT: 'hr' }), size, true), { side: THREE.DoubleSide }) };
     out.cloth = { geo: body, mat: bakedMaterial(maps(`${name}-skin`, r, body, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) };
     if (M.axe) { const axe = geometry(name, 'axe'); out.armor = { geo: axe, mat: bakedMaterial(maps(`${name}-axe`, r, axe, BASE + M.axe, u({ photoT: 'xa', nrmT: 'xn', roughT: 'xr' }), size / 2, true)) }; }
-    if (M.mane) { const map = photo(M.mane).clone(); map.colorSpace = THREE.SRGBColorSpace; out.hair = { geo: geometry(name, 'hair'), mat: new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .9, envMapIntensity: .5 }) }; }
+    if (M.mane) { const map = photo(M.mane).clone(); map.colorSpace = THREE.SRGBColorSpace; const mat = new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .9, envMapIntensity: .5 }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; out.hair = { geo: geometry(name, 'hair'), mat }; }
   } else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide }) }; }
   return out;
 }

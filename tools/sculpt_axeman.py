@@ -60,6 +60,7 @@ def body_field(p, fine=False):
     F = isleg * (fold(p, ul, .20, 1.1, side[..., None]) * (1.5 + 2.2 * knee + 2.2 * ank) + fold(p, ul, .40, 1.2, side[..., None] + 3) * (.3 + .8 * knee + 1. * ank)); F += isarm * (fold(p, ua, .26, 1.1, side[..., None] + 1) * (1.3 + 2.2 * elb) + fold(p, ua, .5, 1.2, side[..., None] + 5) * (.2 + .5 * elb))
     dg = A(.35, 1, .2) / np.linalg.norm(A(.35, 1, .2)); F += torso * (fold(m * A(1, 1, 1), dg, .13, .9, 2.) * 1.7 * ss(170, 150, y) + fold(p, Y, .30, 1.1, 6.) * 2.4 * np.exp(-((y - BELT - 7) / 6) ** 2) + fold(p, A(.8, .6, 0), .14, 1., 8.) * 1.5 * ss(140, 155, y)); armpit = np.exp(-(ln(m - A(26, 160, -2)) / 9) ** 2); F += armpit * fold(p, dg, .24, 1.2, 4.) * 2.4
     c = c - F; hand = ln(m - A(*J['f31L'])) - 16.5; c = smax(c, -hand, .3); r1 = np.sqrt(x * x + (z - .5) ** 2); c = smax(c, np.minimum(y - 173.5 - (n1 - .5) * 2, 11.8 - r1), .4); c = smax(c, np.where(m[..., 0] < 40, y - 179.3, -99.), .3); plain = c.copy(); mat = np.zeros(d_ := c.shape, np.int8); edge = np.full(d_, 9., np.float32); seam = np.full(d_, 9., np.float32)
+    tilt = y - BELT - .06 * x; c = c + (np.maximum(c, soft - .55) - c) * ss(3.7, 2.7, np.abs(tilt)) * (1 - isarm) * (m[..., 0] < 34) # 皮帶底下的布料壓平，不蓋過皮帶
     # 縫線與裁片：前襟、肩線、褲側、口袋
     front = z > 3; up = y > BELT + 1
     pk = np.where(front & up, np.abs(x) - 2.3, 9.); c = c - .28 * ss(.12, -.12, pk); seam = np.minimum(seam, np.abs(pk + .45))
@@ -70,7 +71,7 @@ def body_field(p, fine=False):
     pocket(12.2, 150, 6., 6.6, True); pocket(17.5, 92, 7., 9.5, False, z > -2)
     yoke = np.where(up & (m[..., 0] < 28), np.abs(y - 162 - np.where(z > 0, -.0, 2.)), 9.); c = c + .22 * np.exp(-(yoke / .3) ** 2); sh = np.where((m[..., 0] > 20) & (y > 145), np.abs(m[..., 0] - 28.5 + (y - 166) * .22), 9.); c = c + .3 * np.exp(-(sh / .35) ** 2); seam = np.minimum(seam, np.minimum(np.abs(yoke - .5), np.abs(sh - .6)))
     # 衣領：貼著脖子立起再向外翻
-    rr = np.sqrt((x / 1.02) ** 2 + (z - .2 + (y - 178) * -.10) ** 2); gap = ss(3.4, 5., np.abs(x) + (z < 0) * 9); cy_ = 180.5 - 2.6 * ss(0, 9, z) + (n1 - .5) * 2; st = np.maximum(np.abs(rr - 8.9 - (y - 176) * .10) - .32, np.maximum(y - cy_, 171 - y)); wing = np.maximum(np.abs(rr - 9.7 - (cy_ - y) * .62) - .30, np.maximum(y - cy_ - .1, cy_ - 6.2 - 2.4 * ss(2, 8, z) * ss(10, 5, np.abs(x)) - y)); collar = smin(st, wing, .35) + 4 * (1 - gap)
+    rr = np.sqrt((x / 1.02) ** 2 + (z - .2 + (y - 178) * -.10) ** 2); gap = ss(3.4, 5., np.abs(x) + (z < 0) * 9); cy_ = 180.5 - 2.6 * ss(0, 9, z) + (n1 - .5) * 2; st = np.maximum(np.abs(rr - 8.9 - (y - 176) * .10) - .62, np.maximum(y - cy_, 171 - y)); wing = np.maximum(np.abs(rr - 9.7 - (cy_ - y) * .62) - .58, np.maximum(y - cy_ - .1, cy_ - 6.2 - 2.4 * ss(2, 8, z) * ss(10, 5, np.abs(x)) - y)); collar = smin(st, wing, .35) + 4 * (1 - gap)
     c = smin(c, collar, .4)
     # 袖口、褲口：破碎的邊緣，內側中空
     rag = (vn(p * A(.55, .12, .55) + 5) - .5) * 9 + (vn(p * A(2.2, .5, 2.2)) - .5) * 2.6
@@ -79,9 +80,9 @@ def body_field(p, fine=False):
     hole = np.full(d_, 9., np.float32)
     for q, r in (((19.5, 63, 13), (6.5, 5.5, 9)), ((-20, 86, 10), (4.5, 9., 8)), ((-44, 156, 4), (5, 6, 8)), ((9, 134, 14), (5.5, 4., 9)), ((-13, 140, -16), (4.5, 10, 9)), ((-23, 40, 9), (3.5, 7, 8)), ((36, 158, -6), (4, 4, 8))): hole = np.minimum(hole, (ln((p - A(*q)) / A(*r)) - 1) * 4)
     hole = hole + rag * .55 + (n2 - .5) * 3; c = smax(c, -hole, .3); edge = np.minimum(edge, np.abs(hole)); flesh = b - .75 * ss(1, -1, hole)
-    flesh = smax(flesh, np.where(m[..., 0] < 40, y - 177.5, -99.), .3); d = np.minimum(c, flesh); mat = np.where(flesh < c, np.where(hole < -.2, np.where(fbm(p * .35 + 4) > .47, RAW, SKIN), SKIN), CLOTH); hdz = ss(END + 1, END + 4, ta) * isarm
+    flesh = smax(flesh, np.where(m[..., 0] < 40, y - 173., -99.), .3); d = np.minimum(c, flesh); mat = np.where(flesh < c, np.where(hole < -.2, np.where(fbm(p * .35 + 4) > .47, RAW, SKIN), SKIN), CLOTH); hdz = ss(END + 1, END + 4, ta) * isarm
     # 皮帶、扣環、工具袋與掛環
-    w = 2.9; tilt = y - BELT - .06 * x; bd = smax(np.maximum(soft - 1.35, np.abs(tilt) - w), -(soft + .8), .2); bd = bd + .12 * np.exp(-((np.abs(tilt) - 2.3) / .16) ** 2) + (n2 - .5) * .15
+    w = 2.9; bd = smax(np.maximum(soft - 1.35, np.abs(tilt) - w), -(soft + .8), .2); bd = bd + .12 * np.exp(-((np.abs(tilt) - 2.3) / .16) ** 2) + (n2 - .5) * .15
     for s in (0., 1.): bd = smin(bd, ell(p, (18.5 - s * 38, 107.5 - s, 6.5 - s * 5), (2.6, 8.2, 5.4), rot(.0, .12, .06 - .12 * s)) , .6) if s == 0 else smin(bd, np.maximum(ln(np.stack([(x + 23.5) * .9, z - 1], -1)) - 3.4, np.abs(y - 108) - 5.2), .8)
     bd = bd + 30 * (m[..., 0] > 34); mat = np.where(bd < d, LEATHER, mat); d = np.minimum(d, bd)
     q = np.stack([np.abs(x - .4) - 4.0, np.abs(tilt) - 3.5], -1); fr = np.maximum(ln(np.maximum(q, 0)) + np.minimum(q.max(-1), 0), -(ln(np.maximum(q + 1.0, 0)) + np.minimum((q + 1.0).max(-1), 0))) - .12; bu = np.where(z > 0, np.maximum(fr, soft - 2.0), 9.); bu = np.minimum(bu, np.where(z > 0, np.maximum(np.maximum(np.abs(tilt) - .38, np.abs(x - 1.5) - 3.2), soft - 2.1), 9.)); mat = np.where(bu < d, METAL, mat); d = np.minimum(d, bu)
@@ -102,7 +103,7 @@ E1, C0 = A(*EYE), A
 ex, ey, ez = [float(v) for v in EYE]
 def head_field(p, fine=False):
     """面無表情的死白臉：五官與骨相來自人體，再加深眼窩、消瘦臉頰與裂痕"""
-    x, y, z = p[..., 0], p[..., 1], p[..., 2]; m = np.stack([np.abs(x), y, z], -1); n1, n2 = fbm(p * .55 + 3), fbm(p * 1.7 + 9); d = G['head'](m); L = lambda X, Y, Z: (X, ey + Y, ez + Z)
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]; m = np.stack([np.abs(x), y, z], -1); n1, n2 = fbm(p * .55 + 3), fbm(p * 1.7 + 9); d = smax(G['head'](m), np.where(y < 182, np.sqrt(x * x + (z - .2 + (y - 178) * -.10) ** 2) - 7.9 - .75 * np.maximum(y - 176, 0), -99.), .6); L = lambda X, Y, Z: (X, ey + Y, ez + Z)
     d = smin(d, cap(m, L(1.2, 1.75, -.1), L(4.6, 1.9, -2.2), .75, .75), .9); d = smin(d, cap(m, L(4.2, -2.3, -1.3), L(6.4, -1.4, -5), .85, .7), 1.1); d = smin(d, cap(m, L(1.6, -12.0, -1.6), L(5.8, -8.2, -6.2), 1.1, 1.1), 1.4) # 眉骨、顴骨、下顎
     d = smax(d, -ell(m, L(6.4, -6.0, -.4), (1.9, 3.2, 3.0)), 1.6); d = smax(d, -ell(m, L(7.6, 2.4, -3.2), (1.2, 2.6, 2.8)), 1.2) # 臉頰、太陽穴
     d = smax(d, -ell(m, L(.0, .0, 1.1) if False else (ex + .1, ey - .15, ez + 1.2), (2.15, 1.45, 2.5), rot(0, 0, .10)), .7); d += (n1 - .5) * .35 + (n2 - .5) * .12
@@ -135,6 +136,7 @@ def paint_head(p, n, mat, edge, ao):
     s = mix(A(.245, .235, .212), A(.150, .142, .127), ss(.40, .64, a)); s = mix(s, A(.16, .115, .115), ss(.52, .70, fbm(p * .7 + 31)) * .7); s = mix(s, A(.11, .095, .080), ss(.56, .74, b) * .55); s = mix(s, A(.07, .058, .055), ss(.90, .97, ridge(p * .42 + (fbm(p * .55 + 3))[..., None] * 1.2, 2)) * .7)
     r0 = ln((m - A(ex, ey - .1, ez)) * A(1, 1.25, .7)); s = mix(s, A(.028, .013, .013), ss(3.5, 1.7, r0 + (b - .5) * 1.2) * .96); s = mix(s, A(.060, .045, .038), ss(4.6, 7.2, np.abs(x) + (b - .5) * 2.4 + (z < 2) * 1) * .55 * ss(4, 0, y)) # 臉側發黑
     dm = ln((p - A(-.6, ey - 8.0, ez)) * A(.62, 1.05, .5)); s = mix(s, A(.085, .018, .014), ss(1.9, .7, dm + (b - .5) * 2.2) * .8); g = ss(.50, .62, vn(np.stack([x * 1.9 + b * 1.4, y * .2, z * 1.9], -1)) * .7 + c * .35) * ss(-8.0, -9.0, y) * ss(4, 7, z) * ss(3.4, 1.6, np.abs(x + .4)); s = mix(s, A(.055, .010, .008), g * .85)
+    s = mix(s, A(.030, .024, .020), ss(3, -2, z) * ss(-7, -11, y) * .85) # 髮下的後頸
     hair = ss(6.4, 8.6, y + ss(3, -3, z) * 2.6 + np.clip(-z, 0, 9) * .55 + (b - .5) * 1.6+ ss(4.5, 7, np.abs(x))) ; s = mix(s, A(.028, .022, .017) * (.6 + .9 * ridge(np.stack([x * 4, y * .8, z * 1.2], -1)))[..., None], hair * .92)
     o, r = s, .68 + .14 * c; q = m - A(ex, ey - .1, ez - 1.9); q = q / (ln(q)[..., None] + 1e-6); t = ln(q[..., :2]); ec = mix(A(.020, .012, .010), A(.060, .062, .055), ss(.46, .34, t)); ec = mix(ec, A(.006, .006, .006), ss(.20, .13, t)); rw = mix(A(.10, .018, .014), A(.028, .007, .006), ss(.35, .62, b))
     for i, col, ro in ((RAW, rw, .45), (EYEB, ec, .42), (VOID, A(.010, .005, .005) + rw * .06, .75)): k = (mat == i)[..., None]; o = np.where(k, col, o); r = np.where(k[..., 0], ro + .1 * c, r)
@@ -159,24 +161,31 @@ def paint_axe(p, n, mat, edge, ao):
     bd = ss(.50, .60, vn(p * A(.35, .5, .35) + 3) * .6 + c * .4) * ss(4, 10, x) + ss(.60, .70, fbm(p * .3 + 12)) * .8; bd = np.clip(bd, 0, 1); o = mix(o, A(.040, .007, .005), bd * .88); return o * (.7 + .6 * c)[..., None] * (.25 + .75 * ao)[..., None], r - .12 * bd
 
 # ── 長髮：髮片由頭皮順著頭形垂下，碰到臉、肩就推開 ──
-def hair(n=400, seg=14):
+def drape(p, fine=False):
+    """頭髮垂落時碰到的形狀：身體加上撐開衣領的錐面，頭髮才會落在領子外"""
+    d, m, e = body_field(p, fine); y = p[..., 1]; r = np.sqrt((p[..., 0] / 1.02) ** 2 + (p[..., 2] - .2 + (y - 178) * -.10) ** 2); return smin(d, np.maximum((r - 10.6 - (182. - y) * .62) * .85, np.maximum(y - 182.5, 173 - y)), 1.5), m, e
+def hair(n=460, seg=15):
     rng = np.random.default_rng(11); use('head'); v = rng.normal(size=(9000, 3)); v /= ln(v)[:, None]; c = A(0, ey + 4.5, 1.5); p = (c + v * 16).astype(np.float32)
     for _ in range(40): p -= (v * K.dist(p)[:, None] * .8).astype(np.float32)
     x, y, z = p.T; k = y - ey + ss(3, -3, z) * 5. + np.clip(-z, 0, 9) * .5 + ss(4.5, 7, np.abs(x)) * 2.5 > 7.4; p = p[k]; pick = [0]; d = ln(p - p[0])
     for _ in range(n - 1): i = d.argmax(); pick.append(i); d = np.minimum(d, ln(p - p[i])) # 平均散布髮根
-    p = p[pick]; side = np.sign(p[:, 0] + rng.normal(0, 2.0, n)); front = ss(2, 8, p[:, 2]); veil = rng.random(n) < .10; L = rng.uniform(36, 60, n) * (1 - .25 * front); off = rng.uniform(.25, 1.1, n); fr = ss(-4, 5, p[:, 2]); q = p.copy(); path = [q.copy()]; nor = []
+    p = p[pick]; side = np.sign(p[:, 0] + rng.normal(0, 2.0, n)); front = ss(2, 8, p[:, 2]); veil = rng.random(n) < .10; L = rng.uniform(36, 60, n) * (1 - .25 * front - .24 * ss(1, -5, p[:, 2])); off = rng.uniform(.25, 1.1, n); fr = ss(-4, 5, p[:, 2]); q = p.copy(); path = [q.copy()]; nor = []
     veil &= (np.abs(p[:, 0]) > 1.2) & (p[:, 2] > 3); fl = np.stack([side * np.where(veil, .22, .30 + .9 * fr), -.15 - .5 * veil, np.where(veil, .75, -.5 * front - .8 * (1 - fr))], -1)
     def grad(f, q): use(f); n = np.nan_to_num(K.normal(q, .3, False)); return np.nan_to_num(K.dist(q), nan=9.), np.where(ln(n)[:, None] > .1, n, A(0, 0, 1))
     for s in range(seg):
-        dh, gh = grad('head', q); db, gb = grad('body', q); near = np.where((dh < db)[:, None], gh, gb); nor.append(near); t = (s + .5) / seg; u = fl * (1 - t) ** 4 + A(0, -1, 0) * (.25 + 1.8 * t) - near * np.clip((np.minimum(dh, db) - off) * .35, 0, .7)[:, None] * (1 - t) + rng.normal(0, .10, (n, 3)) + np.sin(s * .9 + np.arange(n))[:, None] * .10 * A(1, 0, .6); u -= near * np.minimum((u * near).sum(1), 0)[:, None] * (np.minimum(dh, db) < 1.6)[:, None]; u /= ln(u)[:, None]; q = (q + u * (L / seg)[:, None]).astype(np.float32)
+        dh, gh = grad('head', q); db, gb = grad('drape', q); near = np.where((dh < db)[:, None], gh, gb); nor.append(near); t = (s + .5) / seg; u = fl * (1 - t) ** 4 + A(0, -1, 0) * (.25 + 1.8 * t) - near * np.clip((np.minimum(dh, db) - off) * .35, 0, .7)[:, None] * (1 - t) + rng.normal(0, .10, (n, 3)) + np.sin(s * .9 + np.arange(n))[:, None] * .10 * A(1, 0, .6); u -= near * np.minimum((u * near).sum(1), 0)[:, None] * (np.minimum(dh, db) < 1.6)[:, None]; u /= ln(u)[:, None]; q = (q + u * (L / seg)[:, None]).astype(np.float32)
         for _ in range(3):
-            for f in ('head', 'body'): dd, g = grad(f, q); q = (q + g * np.clip(off - dd, 0, 3)[:, None]).astype(np.float32)
+            for f in ('head', 'drape'): dd, g = grad(f, q); q = (q + g * np.clip(off - dd, 0, 3)[:, None]).astype(np.float32)
         path.append(q.copy())
     nor.append(nor[-1]); P = np.stack(path, 1)
-    for _ in range(2): P[:, 1:-1] = P[:, 1:-1] * .5 + (P[:, :-2] + P[:, 2:]) * .25 # 去掉轉折
-    N = np.stack(nor, 1); T = np.gradient(P, axis=1); T /= ln(T)[..., None] + 1e-9; S = np.cross(T, N); S = np.where(ln(S)[..., None] > .05, S, np.cross(T, A(0, 0, 1.)) + A(1e-3, 0, 0)); S /= ln(S)[..., None] + 1e-9; w = (rng.uniform(1.5, 3.0, n) * np.where(veil, .45, 1))[:, None] * np.interp(np.linspace(0, 1, seg + 1), [0, .15, .7, 1], [.55, 1, 1, .6]); O = np.stack([P - S * w[..., None] / 2 * 1, P + S * w[..., None] / 2], 2); NN = np.stack([N - S * .45, N + S * .45], 2); NN /= ln(NN)[..., None]
+    for k in range(4): # 去掉轉折，再推回表面外
+        for _ in range(2): P[:, 1:-1] = P[:, 1:-1] * .5 + (P[:, :-2] + P[:, 2:]) * .25; P[:, -1] = P[:, -1] * .5 + (2 * P[:, -2] - P[:, -3]) * .5
+        for f in ('head', 'drape') if k < 3 else (): q = P[:, 1:].reshape(-1, 3).astype(np.float32); dd, g = grad(f, q); P[:, 1:] += (g * np.clip(np.repeat(off, seg) * .8 - dd, 0, 3)[:, None]).reshape(n, seg, 3)
+    N = np.stack(nor, 1); R = P - A(0, ey + 1, 0); R[..., 1] = np.maximum(R[..., 1], 0); R /= ln(R)[..., None] + 1e-6; k = ss(ey - 22, ey - 10, P[..., 1])[..., None]; N = N * (.25 + .5 * (1 - k)) + R * (.35 + .55 * k) # 受光以整體頭形為準，不隨耳朵與衣褶跳動
+    for _ in range(4): N[:, 1:-1] = N[:, 1:-1] * .5 + (N[:, :-2] + N[:, 2:]) * .25
+    N /= ln(N)[..., None] + 1e-6; T = np.gradient(P, axis=1); T /= ln(T)[..., None] + 1e-9; S = np.cross(T, N); S = np.where(ln(S)[..., None] > .05, S, np.cross(T, A(0, 0, 1.)) + A(1e-3, 0, 0)); S /= ln(S)[..., None] + 1e-9; w = (rng.uniform(1.5, 3.0, n) * np.where(veil, .45, 1))[:, None] * np.interp(np.linspace(0, 1, seg + 1), [0, .15, .7, 1], [.55, 1, 1, .6]); O = np.stack([P - S * w[..., None] / 2 * 1, P + S * w[..., None] / 2], 2); NN = np.stack([N - S * .45, N + S * .45], 2); NN /= ln(NN)[..., None]
     col = rng.integers(0, 8, n); fl_ = rng.random(n) < .5; U = np.zeros(O.shape[:3] + (2,)); U[..., 0] = (col[:, None, None] + np.where(fl_[:, None, None], [.97, .03], [.03, .97])) / 8; U[..., 1] = 1 - np.linspace(.004, .996, seg + 1)[None, :, None]
-    i = np.arange(n * (seg + 1) * 2).reshape(n, seg + 1, 2); a, b, c, d = i[:, :-1, 0], i[:, :-1, 1], i[:, 1:, 0], i[:, 1:, 1]; F = np.concatenate([np.stack([a, c, b], -1).reshape(-1, 3), np.stack([b, c, d], -1).reshape(-1, 3)]); return O.reshape(-1, 3), NN.reshape(-1, 3), U.reshape(-1, 2), F
+    i = np.arange(n * (seg + 1) * 2).reshape(n, seg + 1, 2); a, b, c, d = i[:, :-1, 0], i[:, :-1, 1], i[:, 1:, 0], i[:, 1:, 1]; F = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([b, d, c], -1).reshape(-1, 3)]); return O.reshape(-1, 3), NN.reshape(-1, 3), U.reshape(-1, 2), F
 def strands(out, W=1024, HH=1024):
     """髮絲貼圖：8 直條，每條十多撮，髮尾漸稀"""
     rng = np.random.default_rng(5); v = (np.arange(HH) + .5) / HH; al, lum = np.zeros((HH, W), np.float32), np.full((HH, W), .45, np.float32); cw = W // 8; X = np.arange(cw) + .5
@@ -223,7 +232,7 @@ def main(size, only=()):
         for im, s, q in zip(K.textures(P0, F, U, N0, sz, h), 'anr', (92, 90, 86)): im.save(f'{ROOT}/tools/tex/axeman_{tag}{s}.webp', quality=q, method=6)
     P, N, U, F = hair(); W = weights(P); t = ss(166, 186, P[:, 1])[:, None]; W = W / W.sum(1, keepdims=True) * (1 - t); W[:, ID['head']] += t[:, 0]; add('hair', P, N, U, F, W); strands(R + 'tex/axeman_hair.webp'); print('髮片', len(F))
     json.dump(dict(height=2.10, rest=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['rest']], tip=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['tip']], parts=parts), open(R + 'ext/axeman.json', 'w')); open(R + 'ext/axeman.bin', 'wb').write(out)
-MODE = {'axe': (axe_field, paint_axe), 'body': (body_field, paint_body), 'head': (head_field, paint_head)}
+MODE = {'drape': (drape, paint_body), 'axe': (axe_field, paint_axe), 'body': (body_field, paint_body), 'head': (head_field, paint_head)}
 def use(k):
     if K.POOL is not None: K.POOL.close(); K.POOL = None
     K.field, K.paint = MODE[k]

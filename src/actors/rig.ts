@@ -71,7 +71,9 @@ function strike(a: number, style = 0) {
 function haul(r: Rig, wind: number, blow: number, thru: number, sw: number, idle: number) {
   const c = r.at('chest').clone(), g = r.g[boneId('chest')], mix = (a: THREE.Vector3, w: THREE.Vector3, b: THREE.Vector3, t: THREE.Vector3) => a.lerp(w, wind).lerp(b, blow).lerp(t, thru);
   const p = mix(V(-.24 + sw * .02, -.50 + idle * .006, .34), V(-.16, .34, .18), V(-.05, -.30, .62), V(-.04, -.62, .50)), y = mix(V(.52, .82, .22), V(.10, .75, -.65), V(.02, -.25, .97), V(.02, -.75, .66)).normalize(), x = mix(V(.85, -.50, .50), V(.05, .65, .75), V(0, -.97, -.25), V(0, -.66, -.75));
-  const at = (d: number) => p.clone().addScaledVector(y, d).applyQuaternion(g).add(c); const Y1 = y.clone().applyQuaternion(g), X1 = x.applyQuaternion(g); r.hold('R', at(0), X1, Y1, V(-.8, -.6, -.45)); r.hold('L', at(.40), X1, Y1, V(.9, -.5, -.35));
+  const o = p.applyQuaternion(g).add(c), Y1 = y.applyQuaternion(g), X1 = x.applyQuaternion(g), low = .13 - o.y;
+  if (Y1.y < low) { const q = Math.sqrt(1 - low * low) / (Math.hypot(Y1.x, Y1.z) || 1); Y1.set(Y1.x * q, low, Y1.z * q); } // 斧頭砸到地面為止
+  const at = (d: number) => o.clone().addScaledVector(Y1, d); r.hold('R', at(0), X1, Y1, V(-.8, -.6, -.45)); r.hold('L', at(.40), X1, Y1, V(.9, -.5, -.35));
 }
 /** 持槍的隊友；blade 為側身角度，cheek 為臉往槍托側貼的角度，pose 在軀幹就位後擺放手臂 */
 export interface Hands { pitch: number; crouch: number; blade: number; cheek: number; /** 揮棒時髖部與重心的帶動 */ drive?: Drive; /** 低頭看槍的程度 0–1 */ nod?: number; /** 手臂的混合比例；省略時與身體相同 */ arm?: number; pose(r: Rig): void }
@@ -101,7 +103,9 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
     const f = A.rest[boneId(`foot${s}`)], u = (m.phase + off) % 1, bad = G === 'walk' && !hands && s === lame ? .35 : 1, st = u < D, w = st ? u / D : (u - D) / (1 - D);
     const z = st ? lerp(.5, -.5, w) : lerp(-.5, .5, ss(w, 0, 1)), lift = st ? 0 : bump(w) * { walk: .075, run: .24, waddle: .06, stomp: .15, crawl: 0 }[G] * bad * k;
     const base = V((G === 'waddle' ? Math.sign(f.x) * Math.min(Math.abs(f.x), .125 * k) : f.x * .72) + (s === 'L' ? 1 : -1) * (1 - moving) * .02, f.y + lift * moving, f.z + (G === 'run' ? .02 : 0) + z * S * moving + (1 - moving) * (s === 'L' ? bat ? .15 : .07 : bat ? -.15 : -.05) * k);
-    if (atk && G !== 'waddle') { const go = slam ? .55 : s === lead ? 1 : -.12; base.z += go * step * push; if (slam) base.x += (s === 'L' ? 1 : -1) * step * .07 * k; if (go > 0) base.y += (bump((a - .20) / .22) + bump((a - .70) / .26)) * .09 * k * (1 - moving) * (slam && s === 'R' ? .5 : 1); }
+    if (atk && slam) { // 重砸：左右腳輪流踏出、收回，隨時有一腳踩在地上
+      const o = s === 'L' ? 0 : .11, w = ss(a, .20 + o, .31 + o) * (1 - ss(a, .70 + o, .83 + o)) * (m.style < 3 ? 1 : step); base.z += .55 * w * push; base.x += (s === 'L' ? 1 : -1) * w * .07 * k; if (m.style < 3) base.y += (bump((a - .20 - o) / .11) + bump((a - .70 - o) / .13)) * .06 * k * (1 - moving);
+    } else if (atk && G !== 'waddle') { const go = s === lead ? 1 : -.12; base.z += go * step * push; if (go > 0) base.y += (bump((a - .20) / .22) + bump((a - .70) / .26)) * .09 * k * (1 - moving); }
     const roll = (st ? ss(w, .62, 1) * .65 : (1 - w) * .6 - bump(w) * .25 * bad) * moving; base.y += ss(roll, 0, .7) * .075 * k; base.z += roll * .03 * k;
     r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, base, V((s === 'L' ? 1 : -1) * (G === 'waddle' ? .35 : .12) * (bad < 1 ? 2 : 1), 0, 1)); r.rot(`foot${s}`, roll, (s === 'L' ? 1 : -1) * (bad < 1 ? .5 : G === 'waddle' ? -.1 : .12)); r.rot(`toe${s}`, roll * (st ? .25 : .8), (s === 'L' ? 1 : -1) * .1);
   }
