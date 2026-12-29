@@ -132,7 +132,7 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
       const grab = G === 'walk' && both, w = grab ? V(q * .44, .20, .50) : slam ? V(q * .26, .86, -.06) : V(q * .66, .42, -.38), b = grab ? V(q * .10, -.02, .95) : slam ? V(q * .08, -.05, .92) : V(-q * .10, -.12, .92), f = grab ? V(q * .10, -.24, .56) : slam ? V(q * .12, -.70, .60) : V(-q * .52, -.52, .52);
       if (both || one) { t.lerp(w, wind); t.lerp(b, blow); t.lerp(f, thru); } else t.lerp(V(q * .50, -.62, -.34), Math.max(blow * .8, wind * .2)); }
     if (atk && G === 'waddle') { t.lerp(V(q * .62, -.35, -.35), wind); t.lerp(V(q * .5, -.45, .45), blow); }
-    t.multiplyScalar(len).applyAxisAngle(Y, G === 'walk' ? 0 : twist * .5).add(sh); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q * (G === 'walk' ? .35 : .8), G === 'walk' ? -1 : -.6, G === 'run' ? -.6 : -.45)); r.bend(`hand${s}`, G === 'walk' ? lerp(.15, .75, reach) + nz * .1 - blow * .6 + thru * .5 : .25 + nz * .1 - wind * .3 + thru * .35); if (axe || G === 'walk' && reach < .4 && !atk) r.curl(s, .42 + .1 * nz); else r.claw(s, .85 + .12 * nz + blow * .25, .12 + wind * .1);
+    t.multiplyScalar(len).applyAxisAngle(Y, G === 'walk' ? 0 : twist * .5).add(sh); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q * (G === 'walk' ? .35 : .8), G === 'walk' ? -1 : -.6, G === 'run' ? -.6 : -.45)); r.bend(`hand${s}`, G === 'walk' ? lerp(.15, .75, reach) + nz * .1 - blow * .6 + thru * .5 : .25 + nz * .1 - wind * .3 + thru * .35); if (axe || G === 'walk' && reach < .4 && !atk) r.curl(s, .42 + .1 * nz); else r.claw(s, (A.grip ?? .85) + .12 * nz + blow * (1.1 - (A.grip ?? .85)), .12 + wind * .1);
   }
   r.apply(blend, hands?.arm);
 }

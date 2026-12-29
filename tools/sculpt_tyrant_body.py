@@ -74,6 +74,12 @@ def muscles(m, d, k=1.9):
         o = [np.exp((e - g) / 1.2) for g in G]; u = (sum(a[:, None] * c for a, c in zip(o, C)) / sum(o)[:, None]).astype(np.float32) # 轉折處平滑接合
         j = e < near[i]; near[i[j]] = e[j]; U[i[j]] = u[j]; red[i[j]] = rd; d[i] = smin(d[i], e, k)
     return d, U, red, ss(2.6, .2, near)
+BULK = [(ua(4, 0, 0), ua(44, 0, 0), 2.0, 26), (fa(-4, 0, 0), fa(30, 0, 0), 2.0, 24), (th(2, 0, 0), th(40, 0, 0), 1.9, 27), (sh(0, 0, 0), sh(30, 0, 0), 2.3, 22)]
+def bulk(m):
+    """四肢再加粗的量：中段最多，兩端收掉"""
+    o = np.zeros(m.shape[:-1], np.float32)
+    for a, b, k, R in BULK: v = b - a; t = ((m - a) @ v) / (v @ v); e = ln(m - a - np.clip(t, 0, 1)[..., None] * v); o = np.maximum(o, k * np.exp(-((t - .5) / .42) ** 2) * ss(R, R * .6, e))
+    return o.astype(np.float32)
 def torso(m):
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
     d = ell(m, (0, 163, -5), (31, 31, 25)); d = smin(d, ell(m, (0, 138, -2), (23.5, 27, 16.5)), 5.); d = smin(d, ell(m, (0, 116, -5), (26, 16, 16)), 5.); d = smin(d, cap(m, (0, 190, -12), (36, 191, -9), 19, 10.5), 5.); d = smin(d, cap(m, (6, 210, -14), (41, 195, -9), 16, 11), 6.); d = smin(d, cap(m, (0, 181, 5), (38, 189, 0), 14.5, 9.5), 6.); d = smin(d, cap(m, (23, 162, 0), (21, 126, -1), 9.5, 9), 6.); d = smin(d, cap(m, (18, 188, 6), (50, 185, 1), 11.5, 10.5), 5.); d = smin(d, ell(m, (0, 176, 11), (17, 16, 13.5)), 6.)
@@ -99,16 +105,16 @@ def cells(p, f):
 class Plate:
     def __init__(s, c, n, u, L, W, tips, th=2., lift=4., bone=None, seed=0):
         s.c = A(*c).astype(float); s.n = un(n); s.u = un(A(*u) - s.n * (A(*u) @ s.n)); s.w = np.cross(s.n, s.u); s.L, s.W, s.th, s.lift, s.seed = L, W, th, lift, seed; r = np.random.default_rng(100 + seed)
-        s.tips = [A(a * L, b * W) for a, b in tips]; root = [A(-.30 * L, .20 * W), A(-.36 * L, -.12 * W)]; P = [root[1], root[0]] + s.tips; out = []; n = len(P)
+        tips = [(a if a < .6 else .6 + (a - .6) * .6, b) for a, b in tips]; th += .5; s.lift = lift = lift * .55; s.th = th; s.tips = [A(a * L, b * W) for a, b in tips]; root = [A(-.30 * L, .20 * W), A(-.36 * L, -.12 * W)]; P = [root[1], root[0]] + s.tips; out = []; n = len(P)
         for i in range(n): # 相鄰兩尖之間往內凹
-            a, b = P[i], P[(i + 1) % n]; k = r.uniform(.24, .40) * (i > 0); c = (a + b) / 2 * (1 - k) + A(-.05 * L, 0) * k; out += [(1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b for t in np.linspace(0, 1, 6)[:-1]]
+            a, b = P[i], P[(i + 1) % n]; k = r.uniform(.20, .32) * (i > 0); c = (a + b) / 2 * (1 - k) + A(-.05 * L, 0) * k; out += [(1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * b for t in np.linspace(0, 1, 6)[:-1]]
         s.P = np.array(out); s.R = max(np.abs(s.P).max(), 1) * 1.25 + 4
     def __call__(s, p, b0):
         q = p - s.c; a, b, h = q @ s.u, q @ s.w, q @ s.n; er = (vn(p * .22 + s.seed * 7) - .5) * 3.2 + (vn(p * .7 + s.seed) - .5) * 1.1; uv = np.stack([a + er * .7, b + er * .7], -1); Q = s.P; d2 = np.full(a.shape, 1e9); ins = np.zeros(a.shape, bool)
         for A0, B0 in zip(Q, np.roll(Q, -1, 0)): v = B0 - A0; t = np.clip(((uv - A0) @ v) / (v @ v), 0, 1); d2 = np.minimum(d2, ((uv - A0 - t[..., None] * v) ** 2).sum(-1)); ins ^= ((A0[1] > uv[..., 1]) != (B0[1] > uv[..., 1])) & (uv[..., 0] < (B0[0] - A0[0]) * (uv[..., 1] - A0[1]) / (B0[1] - A0[1] + 1e-9) + A0[0])
         w = np.sqrt(d2) * np.where(ins, -1, 1); rib = np.full(a.shape, 9.)
         for t in s.tips: v = t + A(.25 * s.L, 0); o = uv + A(.25 * s.L, 0); k = np.clip((o @ v) / (v @ v), 0, 1); rib = np.minimum(rib, ln(o - k[..., None] * v) + 1.2 * k)
-        up = np.clip(a / s.L + .3, 0, 1.3); e = np.clip(ln(uv / A(s.L, s.W)), 0, 1.2); H = 1.1 + s.lift * (.55 * up ** 1.6 + .45 * e ** 2.2) + 1.0 * np.exp(-(rib / 1.5) ** 2) + (vn(p * .30 + 3 + s.seed) - .5) * 1.1; T_ = s.th * (.7 + .5 * ss(0, 4, -w)) + 2.2 * ss(.25, -.05, up)
+        up = np.clip(a / s.L + .3, 0, 1.3); e = np.clip(ln(uv / A(s.L, s.W)), 0, 1.2); H = 1.1 + s.lift * (.55 * up ** 1.6 + .45 * e ** 2.2) + 1.7 * np.exp(-(rib / 1.7) ** 2) + (vn(p * .30 + 3 + s.seed) - .5) * 1.1; T_ = s.th * (.7 + .5 * ss(0, 4, -w)) + 2.2 * ss(.25, -.05, up)
         return smax(smax(b0 - H, H - T_ - b0, .5), np.maximum(w * .75, -h - 9), .6).astype(np.float32)
 mir = lambda q: A(-q[0], q[1], q[2]); PL = []
 def plate(c, n, u, L, W, tips, th=2., lift=4.): PL.append(Plate(c, n, u, L, W, tips, th, lift, seed=len(PL)))
@@ -141,7 +147,7 @@ def head_near(p): q = ((p - A(0, 208, 23.5)) / T.SCALE).astype(np.float32); retu
 def field(p, fine=False): S = p.shape[:-1]; r = body(p.reshape(-1, 3).astype(np.float32), fine); return tuple(q.reshape(S) for q in r)
 def body(p, fine):
     n1, n2 = fbm(p * .055 + 3, 3), fbm(p * .22 + 9, 3); w = p + (np.stack([n1, fbm(p * .055 + 31, 3), fbm(p * .055 + 57, 3)], -1) - .5) * 5 * ss(112, 88, np.abs(p[:, 0]))[:, None] * ss(16, 40, p[:, 1])[:, None]; x, y, z = p.T; m = np.stack([np.abs(w[:, 0]), w[:, 1], w[:, 2]], -1).astype(np.float32); m0 = np.stack([np.abs(x), y, z], -1)
-    d = torso(m); d, U, red, mk = muscles(m, d); mat = np.zeros(len(p), np.int8); edge = np.full(len(p), 9., np.float32); hp = hump(p) + (n2 - .5) * 3
+    d = torso(m); d, U, red, mk = muscles(m, d); d = d - bulk(m); mat = np.zeros(len(p), np.int8); edge = np.full(len(p), 9., np.float32); hp = hump(p) + (n2 - .5) * 3
     # 駝背：一整團異變組織，表面是胞膜狀的筋膜
     sac = ss(5., -6., hp - d + (n1 - .5) * 14); cel = np.ones(len(p), np.float32); i = np.flatnonzero((np.abs(np.minimum(hp, d)) < 7) & (hp < d + 6)); cel[i] = cells(p[i] * A(1, .72, 1) + (np.stack([n2[i], n1[i] * 2, n2[i]], -1)) * 7, .125 ); 
     for a, r in DENT: hp = hp + 8. * np.exp(-(ln(p - A(*a)) / r) ** 2)
@@ -197,12 +203,12 @@ def field3(p, fine): S = p.shape[:-1]; r = body(p.reshape(-1, 3).astype(np.float
 def paint(p, n, mat, edge, ao):
     parts = [body(p[i:i + 60000].astype(np.float32), False)[3:] for i in range(0, len(p), 60000)] if K.POOL is None else K.POOL.map(extra, [p[i:i + 60000] for i in range(0, len(p), 60000)], 1); red, raw, sac, cel, mk, U = (np.concatenate(q) for q in zip(*parts)); x, y, z = p.T
     a, b, c, n2 = fbm(p * .10 + 1), fbm(p * .42 + 5), fbm(p * 2.4 + 2, 3), fbm(p * .22 + 9, 3); q = U; fib = ridge(q * .42 + n2[:, None] * .8); f2 = ridge(q * 1.15 + 4)
-    s = mix(A(.168, .132, .112), A(.090, .068, .058), ss(.34, .64, a)); s = mix(s, A(.135, .058, .056), np.clip(ss(.44, .68, fbm(p * .13 + 31)) * .75 + red * .45, 0, 1)); s = mix(s, A(.205, .165, .136), ss(.55, .30, fib) * .5 * (1 - sac) * mk); s = mix(s, A(.070, .044, .042), ss(.72, .95, fib) * .55 * mk); s = mix(s, A(.085, .046, .058), (ss(.90, .985, ridge(p * .075 + n2[:, None] * .5)) + .6 * ss(.92, .985, ridge(p * .17 + 5 + n2[:, None] * .4))) * .6)
+    s = mix(A(.140, .106, .094), A(.074, .053, .048), ss(.34, .64, a)); s = mix(s, A(.112, .056, .054), np.clip(ss(.50, .74, fbm(p * .13 + 31)) * .55 + red * .40, 0, 1)); s = mix(s, A(.205, .165, .136), ss(.55, .30, fib) * .5 * (1 - sac) * mk); s = mix(s, A(.070, .044, .042), ss(.72, .95, fib) * .55 * mk); s = mix(s, A(.085, .046, .058), (ss(.90, .985, ridge(p * .075 + n2[:, None] * .5)) + .6 * ss(.92, .985, ridge(p * .17 + 5 + n2[:, None] * .4))) * .6)
     rp = rope(U, n2) * mk * (1 - sac); s = mix(s, A(.048, .027, .026), ss(.25, 1.6, rp) * .8); s = mix(s, A(.235, .190, .160), ss(-.2, -.68, rp) * .42)
-    mu = mix(A(.150, .038, .038), A(.060, .016, .019), ss(.4, .85, fib)); mu = mix(mu, A(.225, .135, .115), ss(.42, .25, f2) * .5); s = mix(s, mu, raw * .82); s = mix(s, A(.095, .026, .026), ss(2.4, .1, edge) * ss(.25, .5, b) * .8)
-    sc = mix(A(.080, .032, .038), A(.030, .015, .022), ss(.35, .65, b)); sc = mix(sc, A(.225, .170, .150), ss(.15, .03, cel) * .8); sc = mix(sc, A(.150, .110, .100), ss(.45, .7, a) * .4); s = mix(s, sc, sac * .9)
+    mu = mix(A(.126, .038, .038), A(.052, .017, .019), ss(.4, .85, fib)); mu = mix(mu, A(.225, .135, .115), ss(.42, .25, f2) * .5); s = mix(s, mu, raw * .82); s = mix(s, A(.095, .026, .026), ss(2.4, .1, edge) * ss(.25, .5, b) * .8)
+    sc = mix(A(.066, .030, .038), A(.026, .015, .022), ss(.35, .65, b)); sc = mix(sc, A(.225, .170, .150), ss(.15, .03, cel) * .8); sc = mix(sc, A(.110, .078, .076), ss(.5, .75, a) * .3); s = mix(s, sc, sac * .9)
     m0 = np.stack([np.abs(x), y, z], -1); s = mix(s, A(.090, .062, .052), ss(20, 48, (m0 - J['handL']) @ un(J['handL'] - J['foreL'])) * (m0[:, 0] > 85) * .6)
-    g = p * A(.8, .55, .8); n1 = fbm(p * .055 + 3, 3); bo = mix(A(.232, .200, .162), A(.132, .110, .090), ss(.36, .62, b)); bo = mix(bo, A(.070, .053, .040), ss(.70, .92, ridge(g * .42 + n1[:, None] * 2)) * .65); bo = mix(bo, A(.040, .030, .024), ss(.80, .93, vn(p * .62 + 5)) * .8); bo = mix(bo, A(.140, .070, .042), ss(.56, .74, fbm(p * .5 + 61)) * .4); bo = mix(bo, A(.34, .30, .235), ss(.55, .95, ao) * ss(.45, .25, ridge(g * 1.3 + 7)) * .5)
+    g = p * A(.8, .55, .8); n1 = fbm(p * .055 + 3, 3); bo = mix(A(.214, .188, .162), A(.120, .102, .089), ss(.36, .62, b)); bo = mix(bo, A(.070, .053, .040), ss(.70, .92, ridge(g * .42 + n1[:, None] * 2)) * .65); bo = mix(bo, A(.040, .030, .024), ss(.80, .93, vn(p * .62 + 5)) * .8); bo = mix(bo, A(.140, .070, .042), ss(.56, .74, fbm(p * .5 + 61)) * .4); bo = mix(bo, A(.34, .30, .235), ss(.55, .95, ao) * ss(.45, .25, ridge(g * 1.3 + 7)) * .5)
     rw = mix(A(.115, .025, .026), A(.045, .011, .014), ss(.35, .65, b)); rw = mix(rw, A(.19, .10, .088), ss(.42, .22, ridge(q * 1.1)) * .4); co = mix(A(.155, .022, .024), A(.060, .009, .013), ss(.35, .65, fbm(p * .5 + 3))); co = mix(co, A(.24, .10, .08), ss(.86, .97, ridge(p * .5 + 8)) * .5)
     o, r = s, .60 + .16 * c - .14 * raw - .08 * sac
     for i, col, ro in ((BONE, bo, .76), (RAW, rw, .38 + .2 * a), (CORE, co, .24), (NAIL, mix(A(.115, .085, .058), A(.040, .028, .022), ss(.4, .65, b)), .38)): k = (mat == i); o = np.where(k[:, None], col, o); r = np.where(k, ro + .1 * c, r)
