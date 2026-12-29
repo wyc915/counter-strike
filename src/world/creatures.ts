@@ -4,7 +4,8 @@ import { knuckles, type Stance } from '../actors/arms';
 import { apply, cycling, type GunState, pose, pumpTime, shellInHand, single } from '../action';
 import type { Reload } from '../core/weapon';
 import { type Gun, newPose, type Pose } from '../weapons/kit';
-import { act, twist, type Sound } from '../viewmodel';
+import { act, type Sound } from '../viewmodel';
+import { bodySwing, drive } from '../batting';
 import { sfx } from '../audio';
 import type { Sight } from '../core/sights';
 import { boneId, loadBodies, loadMaps } from '../actors/body';
@@ -62,8 +63,8 @@ class MateGun {
     const g = this.gun, st = this.st, r = st.r, keep = { ...g.pose }, old = this.pairs.map(([a]) => [a.position.clone(), a.quaternion.clone(), a.visible] as const);
     Object.assign(g.pose, this.base, { mode: g.spec.openBolt ? 2 : 1 }); const T = pose(st, g.pose), far = g.pose.mag; if (!g.spec.shellReload) { if (far > .3) g.pose.mag = .5 - .2 * Math.exp(-(far - .3) / .2); T.carry *= .35; } apply(g, T.carry); // 第一人稱的彈匣會移到畫面外，隊友的手臂搆不到那麼遠
     // 槍身位移由鏡頭座標換成角色座標；肩射時槍在臉旁，換彈時整把放低才不會擋住臉
-    const m = T.gun, e = new THREE.Quaternion().setFromEuler(new THREE.Euler(m[3], m[4], m[5])), low = this.low; e.set(-e.x, e.y, -e.z, e.w);
-    const q = new THREE.Quaternion(), p = new THREE.Vector3(), aim = aimPlace(R, stance, pitch * (1 - low * .6)); q.copy(aim.q); p.copy(aim.p).add((g.spec.melee ? new THREE.Vector3(-m[0], m[1], -m[2]) : new THREE.Vector3(-m[0] + LOW[0] * low, m[1] * .5 + LOW[1] * low, -m[2] * .4 + LOW[2] * low)).applyQuaternion(q)); q.multiply(e);
+    const m = g.spec.melee ? bodySwing(st.boltT / SWING) : T.gun, e = new THREE.Quaternion().setFromEuler(new THREE.Euler(m[3], m[4], m[5])), low = this.low; e.set(-e.x, e.y, -e.z, e.w);
+    const q = new THREE.Quaternion(), p = new THREE.Vector3(), aim = aimPlace(R, stance, pitch * (1 - low * .6)); q.copy(aim.q); p.copy(g.spec.melee ? R.at('chest') : aim.p).add((g.spec.melee ? new THREE.Vector3(-m[0], m[1], -m[2]) : new THREE.Vector3(-m[0] + LOW[0] * low, m[1] * .5 + LOW[1] * low, -m[2] * .4 + LOW[2] * low)).applyQuaternion(q)); q.multiply(e);
     const hq = R.quat(R.id('hips')), hp = R.at('hips'), at = (x: number) => new THREE.Vector3(x, .085, .125).applyQuaternion(hq).add(hp), shell = r && st.S.pump && g.pose.magVisible ? shellInHand(st.S, r) : 0;
     const rel = stance.act(R, p, q, g, T.L, T.R, { L: at(.125), R: at(-.135) }, shell); this.rel.p.copy(rel.p); this.rel.q.copy(rel.q);
     for (const [a, b] of this.pairs) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.visible = a.visible; }
@@ -169,7 +170,8 @@ export class Creatures {
       const m = v.m, ox = v.x, oz = v.z; v.x = damp(v.x, p.x, 14, dt); v.z = damp(v.z, p.z, 14, dt); const back = (v.x - ox) * Math.sin(p.yaw + Math.PI) + (v.z - oz) * Math.cos(p.yaw + Math.PI) < -.0005 ? -1 : 1; m.gait = p.moving > 4.2 ? 'run' : 'walk'; m.speed = damp(m.speed, p.moving, 8, dt); m.time += dt; const tread = m.phase; m.phase += back * m.speed * dt / (STRIDE[m.gait] * 1.5 * 1.75); if (Math.floor(tread * 2) !== Math.floor(m.phase * 2) && m.speed > .6 && p.moving > .4 && !p.down && !p.gone && !this.silent) this.onStep(v.x, v.z, 'boots', p.crouch ? .4 : m.gait === 'run' ? 1.6 : 1); if (m.phase < 0) m.phase += 100; m.dead = p.down || p.gone ? Math.max(m.dead, 0) + dt : -1; m.hitDir = 0;
       v.group.position.set(v.x, p.y + this.floor(v.x, v.z) * (p.y < .3 ? 1 : 0), v.z); v.yaw = p.yaw + Math.PI; v.group.rotation.y = v.yaw; v.pitch = damp(v.pitch, -p.pitch, 18, dt); v.crouch = damp(v.crouch, +p.crouch, 10, dt);
       const act = v.act; if (act) act.step(dt, p, m.dead < 0, s => this.silent || sfx.at(v!.x, v!.z, 5, () => this.sound(p.gun, s))); const k = 1 - Math.exp(-(act?.rate ?? 16) * dt); // 換彈時身體與手臂同步跟上，否則快速抬頭低頭時左手會偏離槍身
-      animate(v.rig, m, act?.on ? k : 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, blade: st.melee ? twist((act?.st.boltT ?? 9) / SWING) : st.pistol ? .08 : .5, cheek: st.pistol || st.melee ? 0 : .16 * (1 - (act?.low ?? 0)), nod: act?.low, arm: k, pose: r => { if (act?.on) act.run(r, st, v!.pitch); else aimAt(r, st, v!.pitch); } } : undefined);
+      const bat = st?.melee ? drive((act?.st.boltT ?? 9) / SWING) : undefined;
+      animate(v.rig, m, act?.on ? k : 1 - Math.exp(-16 * dt), m.dead < 0 && st ? { pitch: v.pitch, crouch: v.crouch, drive: bat, blade: bat ? bat.twist : st.pistol ? .08 : .5, cheek: st.pistol || st.melee ? 0 : .16 * (1 - (act?.low ?? 0)), nod: act?.low, arm: k, pose: r => { if (act?.on) act.run(r, st, v!.pitch); else aimAt(r, st, v!.pitch); } } : undefined);
       if (act && v.gun && m.dead < 0) { if (act.on) { v.gun.position.lerp(act.rel.p, k); v.gun.quaternion.slerp(act.rel.q, k); } else { v.gun.position.lerp(st!.mount.p, k); v.gun.quaternion.slerp(st!.mount.q, k); } v.group.updateMatrixWorld(true); if (act.dropped) this.toss(act); }
       if (v.gun) v.gun.visible = m.dead < 0; }
     for (const [id, v] of this.mates) if (!seen.has(id)) { v.group.removeFromParent(); this.mates.delete(id); }

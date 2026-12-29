@@ -1,7 +1,8 @@
 import type { Reload } from './core/weapon';
 import type { WeaponSpec } from './data/weapons';
 import { SWING } from './core/melee';
-import { act, boltCycle, curve, swing, hand, reach, track, type Act, type HandAt, type V6 } from './viewmodel';
+import { act, boltCycle, curve, hand, reach, track, type Act, type HandAt, type V6 } from './viewmodel';
+import { swing } from './batting';
 import type { Gun, Pose } from './weapons/kit';
 
 /** 槍此刻的狀態。自己由 Weapon 取得，隊友由連線資料推得，之後的零件與手部動作完全相同。 */

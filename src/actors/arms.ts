@@ -36,6 +36,7 @@ const THUMB: Record<string, number[][]> = {
   side: [[.50, .52, .69], [.74, .64, .20], [.82, .57, -.05]], // 托護木：沿左側往上貼，指尖略朝前
   along: [[.42, .70, .58], [.66, .74, .12], [.70, .70, -.12]], // 直槍托：跨過槍托頸部搭到左側
   wrap: [[.42, .74, .52], [.62, .78, .05], [.55, .78, -.30]], // 與四指對握
+  bat: [[.18, .84, .50], [.62, .76, -.05], [.90, .30, -.30]], // 由虎口繞過棒柄，搭回食指上
   rest: [[.48, .62, .62], [.74, .52, .42], [.88, .42, .22]], // 放鬆
 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ss = THREE.MathUtils.smoothstep, { clamp, lerp } = THREE.MathUtils;
@@ -173,7 +174,7 @@ export class Arms {
         k.thumb = best; };
       for (const [name, k] of Object.entries(g)) { const s = RIGHT.has(name) ? 'R' as const : 'L' as const, held = k.follow === 'magazine' ? 'magazine' : undefined;
         if (k.follow === 'charge') continue;
-        press(k, s, THUMB[H.melee ? 'wrap' : name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
+        press(k, s, THUMB[H.melee ? 'bat' : name === 'R' ? H.straight ? 'along' : 'grip' : name === 'support' ? H.pistol ? 'grip' : H.vert ? 'wrap' : 'side' : held || H.pump && LOOSE[name] ? 'wrap' : 'rest'], held);
         if (LOOSE[name]) k.c = [0, 1, 2, 3].flatMap(f => LOOSE[name].map(v => v * (1 + f * .07))); else k.c = bend(k, s, H.pistol && name === 'support' ? .015 : 0, held);
         if (H.pistol && name === 'support') k.c = k.c.map((v, i) => Math.max(v, [.62, .95, .50][i % 3])); } // 疊在右手三指外
       this.grips.set(id, g);
