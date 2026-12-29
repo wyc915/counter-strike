@@ -15,6 +15,7 @@ import { SQUAD_IDS } from '../core/squad';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
 import { Gore, SEAMS } from '../actors/gore';
 import { low } from '../core/limbs';
+import type { Mood } from '../audio';
 import { type Built, buildLook } from '../actors/skins';
 import { base, ground } from '../core/city';
 import { SWING } from '../core/melee';
@@ -28,7 +29,7 @@ function coarse(g: THREE.BufferGeometry, cell: number) {
 const GAIT: Record<MonsterId, Gait> = { walker: 'walk', runner: 'run', crawler: 'crawl', spitter: 'waddle', bloater: 'stomp', leaper: 'prowl', brute: 'stomp', tyrant: 'stomp' }, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), damp = THREE.MathUtils.damp;
 export interface Strike { id: number; part: Part; /** 打中哪一肢，-1 為其他部位 */ limb: number; p: THREE.Vector3; t: number }
 interface Bone { a: THREE.Object3D; b: THREE.Object3D; r: number; part: Part; ext: number; /** 往前的偏移 */ fwd?: number; limb?: number; /** 切面以外的那一段 */ outer?: boolean }
-export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number; /** 已斷的手腳 */ gone: number; look: string; skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry; far: boolean }[]; caps: THREE.Object3D[]; /** 長在手腳上的東西，斷了就跟著掉 */ grown: { o: THREE.Object3D; b: string; limb: number }[]; size: number; /** 離地高度，與貼在牆上的程度 */ y: number; cling: number; /** 剛斷腿時慢慢倒下；bleed 為滴血計時 */ flop: number; bleed: number }
+export interface View { group: THREE.Group; rig: Rig; m: Motion; x: number; z: number; yaw: number; bones: Bone[]; heart?: THREE.Object3D; type: MonsterId; hitT: number; step: number; /** 發聲用：上一刻的狀態與 hitT、下次低吟與痛叫的倒數 */ said: string; ouch: number; quiet: number; sore: number; hair?: THREE.Object3D; near: THREE.Object3D[]; far: THREE.Object3D[]; pool?: THREE.Mesh; r: number; /** 已斷的手腳 */ gone: number; look: string; skins: { m: THREE.SkinnedMesh; g: THREE.BufferGeometry; far: boolean }[]; caps: THREE.Object3D[]; /** 長在手腳上的東西，斷了就跟著掉 */ grown: { o: THREE.Object3D; b: string; limb: number }[]; size: number; /** 離地高度，與貼在牆上的程度 */ y: number; cling: number; /** 剛斷腿時慢慢倒下；bleed 為滴血計時 */ flop: number; bleed: number }
 /** 隊友舉槍時槍身的位置與朝向：步槍以槍托抵住右肩，手槍雙手前伸。左手搆不到護木時，整把槍往後收 */
 function aimPlace(r: Rig, st: Stance, pitch: number) {
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch), c = r.at('chest').clone(); if (st.melee) return { p: new THREE.Vector3(-.12, .02, .34).applyQuaternion(q).add(c), q }; if (st.pistol) return { p: new THREE.Vector3(-.03, .07, .44).applyQuaternion(q).add(c).add(new THREE.Vector3(0, .15, 0)), q };
@@ -76,6 +77,7 @@ const LOW = [0, -.07, .03];
 /** 怪物與隊友的畫面表現，並提供命中部位查詢 */
 export class Creatures {
   readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; look: string; tag: THREE.Sprite; pitch: number; crouch: number; act?: MateGun }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
+  /** 叫聲與倒地聲；look 為外觀（感染者有兩種） */ onVoice: (look: string, mood: Mood | 'fall', x: number, z: number) => void = () => { /* 由遊戲設定 */ };
   onStep: (x: number, z: number, who: string, pace: number) => void = () => { /* 由遊戲設定 */ };
   constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string, sight: Sight) => THREE.Object3D | undefined, private stance: (id: string) => Stance | undefined = () => undefined, private real: (id: string) => Gun | undefined = () => undefined, private sound: (id: string, s: Sound) => void = () => { /* 由遊戲設定 */ }) {}
   static readonly names = Object.keys(LOOKS);
@@ -102,7 +104,7 @@ export class Creatures {
     let heart: THREE.Object3D | undefined; const grown: View['grown'] = [], bone = (n: string) => rig.sk.getBoneByName(n)!; for (const [b, o] of B.attach) { const c = o.clone(); c.traverse(x => { x.castShadow = true; }); bone(b).add(c); if (c.name === 'heart') heart = c; if (o.userData.limb !== undefined) grown.push({ o: c, b, limb: o.userData.limb }); }
     const thick = B.A.thick ?? 1, bones: Bone[] = [{ a: bone('hips'), b: bone('chest'), r: .155 * k * thick, part: 'torso', ext: 0 }, { a: bone('armL'), b: bone('armR'), r: .10 * k * Math.min(thick, 1.3), part: 'torso', ext: 0 }, { a: bone('neck'), b: bone('head'), r: .06 * k, part: 'head', ext: 0 }, type === 'bloater' ? { a: bone('head'), b: bone('head'), r: .175, part: 'head', ext: -.02, fwd: .15 } : { a: bone('head'), b: bone('head'), r: .118 * k * (type === 'brute' ? 1.1 : 1), part: 'head', ext: .085 * k }];
     for (const s of ['L', 'R']) { const l = +(s === 'R'), big = type === 'tyrant' ? 1.9 : type === 'brute' ? 1.35 : 1; bones.push({ a: bone('arm' + s), b: bone('fore' + s), r: .062 * k * big, part: 'limb', ext: 0, limb: l }, { a: bone('fore' + s), b: bone('hand' + s), r: .05 * k * big, part: 'limb', ext: 0, limb: l, outer: true }, { a: bone('thigh' + s), b: bone('shin' + s), r: .088 * k, part: 'limb', ext: 0, limb: l + 2 }); bones.push({ a: bone('shin' + s), b: bone('foot' + s), r: .062 * k, part: 'limb', ext: 0, limb: l + 2, outer: true }); }
-    group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75, gone: 0, look, skins, caps: [], grown, size: 1, y: 0, cling: 0, flop: 0, bleed: 0 };
+    group.userData.look = look; return { group, rig, m: newMotion(GAIT[type], .5), x: 0, z: 0, yaw: 0, bones, heart, type, hitT: 9, step: 0, hair, near, far, r: H * .75, gone: 0, look, skins, caps: [], grown, size: 1, y: 0, cling: 0, flop: 0, bleed: 0, said: '', ouch: 9, quiet: 0, sore: 0 };
   }
   private drop(v: View) { v.group.visible = false; v.group.removeFromParent(); const k = v.group.userData.look as string; const l = this.free.get(k); if (l) l.push(v); else this.free.set(k, [v]); }
   private detail(v: View, d: number) { const n = d < 12; if (v.hair) v.hair.visible = n; for (const o of v.near) o.visible = n; for (const o of v.far) o.visible = !n; }
@@ -141,12 +143,21 @@ export class Creatures {
       if (q.t > 23) this.discard(q); return q.t <= 23;
     });
   }
+  /** 由狀態變化決定何時出聲，連線的隊友也聽得到：閒晃低吟、出手、中彈、倒下。發現與追擊的叫聲由遊戲發出 */
+  private speak(v: View, q: Monster, dt: number, d: number) {
+    const was = v.said, hit = q.hitT < v.ouch - .05; v.said = q.state; v.ouch = q.hitT; v.quiet -= dt; if (d > 70) return;
+    if (q.state === 'dead') { if (was !== 'dead') { if (q.gone !== 15) this.onVoice(v.look, 'die', v.x, v.z); v.quiet = q.gone === 15 ? 0 : .55; } else if (v.quiet <= 0 && v.quiet + dt > 0 && q.t < 2 && q.gone !== 15) this.onVoice(v.look, 'fall', v.x, v.z); return; }
+    if (q.state === 'attack' && was !== 'attack') { if (q.style < 3 && q.type !== 'spitter') this.onVoice(v.look, 'attack', v.x, v.z); v.quiet = Math.max(v.quiet, .8); return; }
+    if (hit && q.hitT < .3 && v.sore <= 0) { v.sore = MONSTERS[q.type].tier === '一般' ? .45 : 1.4; this.onVoice(v.look, 'hurt', v.x, v.z); }
+    v.sore -= dt; if (q.state === 'idle' && v.quiet <= 0) { v.quiet = 6 + Math.random() * 11; if (d < 32) this.onVoice(v.look, 'idle', v.x, v.z); }
+  }
   update(dt: number, list: Monster[], cam: THREE.PerspectiveCamera) {
     this.tumble(dt);
     this.frame++; this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const seen = new Set<number>(), sp = new THREE.Sphere();
     for (const q of list) {
-      seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(q.type === 'walker' && q.id % 2 ? 'walker2' : q.type, q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.y = q.y; v.cling = 0; v.m.air = v.m.down = v.m.hang = 0; v.hitT = 9; v.size = S.tier === 'Boss' ? 1 : .95 + q.seed * .1; v.group.scale.setScalar(v.size); }
+      seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(q.type === 'walker' && q.id % 2 ? 'walker2' : q.type, q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.y = q.y; v.cling = 0; v.m.air = v.m.down = v.m.hang = 0; v.hitT = 9; v.said = q.state; v.quiet = 2 + Math.random() * 9; v.ouch = 9; v.sore = 0; v.size = S.tier === 'Boss' ? 1 : .95 + q.seed * .1; v.group.scale.setScalar(v.size); }
       v.x = damp(v.x, q.x, 14, dt); v.z = damp(v.z, q.z, 14, dt); let a = q.yaw - v.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); v.yaw += a * (1 - Math.exp(-10 * dt)); if (q.gone !== v.gone) this.sever(v, q.gone, fresh ? undefined : V(Math.sin(q.hitDir + q.yaw), 0, Math.cos(q.hitDir + q.yaw))); if (q.state !== 'dead') v.m.gait = Creatures.gait(q.type, v.gone); v.flop = Math.max(0, v.flop - dt); const m = v.m, H = v.rig.A.height, d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z);
+      this.speak(v, q, dt, d);
       m.time += dt; m.speed = damp(m.speed, q.speed, 8, dt); const before = m.phase; m.phase += m.speed * dt / (STRIDE[m.gait] * H); if (Math.floor(before * 2) !== Math.floor(m.phase * 2) && d < 40 && q.state !== 'dead') this.onStep(v.x, v.z, q.type, 1); m.attack = q.state === 'attack' ? Math.min(1, q.t / S.attack) : -1; m.style = q.style; swell(v); if (q.type === 'leaper') { v.y = damp(v.y, q.y, 20, dt); m.air = damp(m.air ?? 0, q.act === 3 ? 1 : 0, 14, dt); m.down = q.act === 4 && q.state !== 'dead' ? (m.down ?? 0) + dt : 0; } m.dead = q.state === 'dead' ? q.t : -1; m.hit = q.hitT < .5 ? Math.exp(-q.hitT * 7) * (S.tier === '一般' ? 1 : .35) : 0; m.hitDir = q.hitDir; m.look = damp(m.look, q.look, 6, dt);
       v.group.position.set(v.x, (v.y < .3 ? ground(v.x, v.z) : base(v.x, v.z)) - (q.state === 'dead' ? Math.max(0, q.t - 26) * .12 : 0) + v.y, v.z); if (q.type === 'leaper') perch(v, q, dt, fresh); else v.group.rotation.y = v.yaw; sp.center.set(v.x, v.y + H / 2, v.z); sp.radius = H; const vis = this.frustum.intersectsSphere(sp) || d < 7; this.detail(v, d);
       if (fresh || vis && (d < 28 || (this.frame + q.id) % (d < 55 ? 2 : 3) === 0) && !(q.state === 'dead' && q.t > 4)) animate(v.rig, m, fresh ? 1 : 1 - Math.exp(-(q.state === 'dead' ? 26 : v.flop > 0 ? 5 + (1.1 - v.flop) * 6 : 18) * dt * (d < 28 ? 1 : 2.5)));

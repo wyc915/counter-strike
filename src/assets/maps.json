@@ -8,44 +8,44 @@
   "span": 0.007658
  },
  "walker-skin": {
-  "hash": "d67xlm",
-  "span": 0.00668
+  "hash": "h27lgk",
+  "span": 0.007605
  },
  "walker-cloth": {
-  "hash": "8csdl5",
-  "span": 0.007424
+  "hash": "vuekys",
+  "span": 0.00859
  },
  "walker2-skin": {
-  "hash": "qkivc1",
-  "span": 0.00682
+  "hash": "17vw260",
+  "span": 0.007582
  },
  "runner-skin": {
-  "hash": "zw1i4i",
-  "span": 0.007395
+  "hash": "y7hq8h",
+  "span": 0.007717
  },
  "crawler-skin": {
-  "hash": "1ga0rmp",
-  "span": 0.006826
+  "hash": "1vn7i2n",
+  "span": 0.007652
  },
  "spitter-skin": {
-  "hash": "18kez3z",
-  "span": 0.007945
+  "hash": "72m1ac",
+  "span": 0.008027
  },
  "spitter-cloth": {
-  "hash": "1sxtifr",
-  "span": 0.008555
+  "hash": "g5u3e3",
+  "span": 0.008678
  },
  "brute-skin": {
-  "hash": "q4whk7",
-  "span": 0.007676
+  "hash": "1vfog8t",
+  "span": 0.007828
  },
  "brute-armor": {
-  "hash": "1966ts0",
-  "span": 0.008648
+  "hash": "1kuekm7",
+  "span": 0.0089
  },
  "tyrant-skin": {
-  "hash": "bkssxk",
-  "span": 0.007998
+  "hash": "1y32ts7",
+  "span": 0.008068
  },
  "soldier-cloth": {
   "hash": "v8umtu",
@@ -88,11 +88,11 @@
   "span": 0.006586
  },
  "bloater-skin": {
-  "hash": "zd2dax",
-  "span": 0.007576
+  "hash": "1far4qv",
+  "span": 0.008145
  },
  "leaper-skin": {
-  "hash": "1unqlyu",
-  "span": 0.010412
+  "hash": "1vaezk9",
+  "span": 0.010594
  }
 }

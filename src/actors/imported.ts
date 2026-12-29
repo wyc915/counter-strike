@@ -11,7 +11,7 @@ export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];
   /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
   /** 命中範圍的軀幹粗細 */ thick?: number; /** 駝背程度倍率：模型本身已駝背時調低 */ hunch?: number;
-  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型 */ skin: string; suit?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 有硬殼護具網格 */ plates?: boolean;
+  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型 */ skin: string; suit?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 陳舊與髒汙的份量 */ age?: Age;
 }
 const V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -29,13 +29,29 @@ export function garment(name: string, part: string, k: number) {
 }
 /** 取樣原稿的底色、法線與粗糙度，供各怪物的著色接續 */
 const BASE = `vec4 q=texture(photoT,T); alpha=q.a; vec3 ph=pow(q.rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); nm=texture(nrmT,T).xyz*2.-1.; rough=texture(roughT,T).r; float L=dot(ph,vec3(.33)), D=clamp((L-dot(lo,vec3(.33)))*5.,-1.,1.), n1=fbm(P*7.+seed), n2=fbm(P*26.+seed), n3=fbm(P*95.); vec3 m=P-mouth; col=ph; height=D*.0008+(vn(P*800.)-.5)*.00016;`;
+/** 陳年髒汙的份量；mud 為泥水濺到的高度（m），front 為貼地的一面也沾泥（爬行者），wet 為嘴邊保留的濕潤 */
+export interface Age { fade?: number; mold?: number; mud?: number; grime?: number; gore?: number; front?: number; wet?: number; /** 補回被髒汙壓暗的亮度，夜裡才看得清 */ lift?: number }
+const f = (x: number) => x.toFixed(3);
+/** 陳舊與髒汙：褪色、縫隙積垢、霉斑、流下的汙痕、乾掉龜裂的血、手腳與下半身的泥、肩頭的灰。接在各怪物的著色之後，`cav` 為凹陷程度的算式 */
+export function aged(A: Anatomy, o: Age = {}, cav = 'D') {
+  const { fade = .45, mold = .5, mud = .5, grime = .7, gore = .6, front = 0, wet = 1, lift = 1.12 } = o, at = (n: string) => { const p = A.at(n); return `vec3(${f(p.x)},${f(p.y)},${f(p.z)})`; }, reach = A.at('handL').distanceTo(A.at('foreL'));
+  return `{ vec3 aM=P-mouth; float aD=clamp(${cav},-1.,1.), a1=fbm(P*5.+seed*1.7+11.), a2=fbm(P*19.+seed+5.), a3=fbm(P*74.+2.), aW=${f(wet)}*sm(.075,.025,length(aM*vec3(1.,.9,.8)));
+   vec3 aC=vec3(dot(col,vec3(.30,.50,.20)))*vec3(1.08,.96,.74); col=mix(col,aC,${f(fade)}*(.55+.45*a1)); col*=.80+.5*a2*a2+.22*(a3-.5);
+   col=mix(col,vec3(.018,.014,.009),sm(.02,-.55,aD)*${f(grime * .8)}); rough=mix(rough,.93,.55*(1.-aW)*(1.-sm(.55,.75,a2)*.35));
+   float aMo=sm(.50,.60,a1*.55+a2*.50+.10*sm(.2,-.4,aD)); vec3 aMc=mix(vec3(.030,.034,.017),vec3(.090,.092,.058),sm(.5,.72,a3)); col=mix(col,aMc,aMo*${f(mold * .8)}*(1.-aW)); rough=mix(rough,.96,aMo*${f(mold)}); height+=aMo*(a3-.45)*.0016*${f(mold)};
+   float aR=vn(vec3(P.x*62.,P.y*4.,P.z*62.)+seed)*.62+vn(vec3(P.x*150.,P.y*8.,P.z*150.))*.38; aR=sm(.54,.76,aR)*sm(.36,.56,a1+.12); col=mix(col,vec3(.022,.017,.011),aR*${f(grime * .72)}*(1.-aW));
+   float aB=fbm(P*vec3(9.,4.5,9.)+seed*2.3+3.), aE=sm(.55,.585,aB+(a3-.5)*.10), aK=ridge(P*62.); vec3 aG=mix(vec3(.074,.011,.007),vec3(.013,.0055,.004),sm(.56,.64,aB)); aG=mix(aG,col*vec3(.55,.34,.28),sm(.80,.92,aK)*.7); col=mix(col,aG,aE*${f(gore)}); height+=aE*(.0006-.0012*sm(.80,.92,aK))*${f(gore)}; rough=mix(rough,.74,aE*${f(gore * .8)}*(1.-aW));
+   float aH=min(distance(P,${at('handL')}),distance(P,${at('handR')})), aT=max(sm(${f(mud)},${f(mud * .12)},P.y+(a2-.5)*${f(mud * .9)}),sm(${f(reach * .85)},${f(reach * .15)},aH+(a2-.5)*.16)*.85); aT=max(aT,${f(front)}*sm(-.1,.6,N.z)*sm(.38,.56,a2+a1*.25)*sm(.26,.40,length(P-mouth)+a2*.12));
+   float aS=sm(.70,.76,vn(P*46.+seed)*.7+a3*.4)*sm(${f(mud * 2.1)},${f(mud * .4)},P.y); aT=clamp(max(aT*(.62+.55*sm(.35,.6,a3)),aS*.8),0.,1.); vec3 aZ=mix(vec3(.030,.021,.013),vec3(.105,.080,.052),sm(.40,.66,a2*.6+a3*.45)); col=mix(col,aZ,aT*.88); rough=mix(rough,.97,aT); height+=aT*(a3-.35)*.0030; 
+   float aU=sm(.35,.9,N.y)*(1.-aT)*sm(.35,.6,a2+.08); col=mix(col,vec3(.115,.102,.080),aU*.30); rough=mix(rough,.98,aU*.6); col*=${f(lift)}; }`;
+}
 /** 建立外部模型的外觀，輸出格式與 buildLook 相同 */
 export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: number, name: string): Built {
   const I = INFO[`../assets/ext/${name}.json`], rest = I.rest.map(V), tip = I.tip.map(V); rest[boneId('jaw')].fromArray(M.jaw); rest[boneId('eyeL')].fromArray(M.eye); rest[boneId('eyeR')].fromArray(M.eye).x *= -1;
   const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, eye: V(M.eye), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
   const u = (o: Record<string, string>): Record<string, THREE.IUniform> => ({ ...Object.fromEntries(Object.entries(o).map(([k, t]) => [k, { value: photo(`${name}_${t}`) }])), seed: { value: L.seed }, mouth: { value: mouth }, eyeL: { value: V(M.eye) }, eyeR: { value: V(M.eye).setX(-M.eye[0]) } });
   const out: Built = { A, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
-  if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin, u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit, u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
-  else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin, u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide }) }; }
+  if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin + aged(A, { ...M.age, gore: .15, mold: .25 }), u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit + aged(A, M.age), u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
+  else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide }) }; }
   return out;
 }

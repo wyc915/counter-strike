@@ -1,7 +1,7 @@
 import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
-import { listen, sfx } from '../audio';
+import { type Mood, listen, sfx } from '../audio';
 import { base, type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
@@ -40,7 +40,7 @@ export class Game extends Shooter {
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
     super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s) => guns.model(id, s)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
-    this.creatures.onStep = sfx.step;
+    this.creatures.onStep = sfx.step; this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
@@ -186,7 +186,7 @@ export class Game extends Shooter {
     if ((this.net += dt) >= TICK) { this.net %= TICK; const S = this.sim, items = this.link.host && (S.rev !== this.sentRev || ++this.sentT > 15); if (items) { this.sentRev = S.rev; this.sentT = 0; } if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot(items) as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, sight: me.sight, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
     this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
-    if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) sfx.growl(m.type, m.x, m.z); }
+    if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) this.cry(m.type === 'walker' && m.id % 2 ? 'walker2' : m.type, Math.random() < .4 ? 'alert' : 'idle', m.x, m.z); }
     this.relight(dt, p);
     const down = this.mateDown(), boss = S.monsters.find(m => m.type === 'tyrant' && m.state !== 'idle' && m.state !== 'dead' && Math.hypot(m.x - me.x, m.z - me.z) < 45);
     this.hudx.update(dt, { me, sim: S, yaw: this.yaw, boss: boss ? boss.hp / boss.max : -1, inExit: Math.hypot(me.x - S.exit.x, me.z - S.exit.z) < EXIT_R, prompt: me.gone ? S.rules === 'duel' ? tr('你已淘汰，正在觀看 {0}', this.watched?.name ?? '') : tr('你已倒下，正在觀看隊友') : this.healT > 0 ? tr('使用急救箱 {0} 秒（按 Q 取消）', Math.ceil(this.healT * 10) / 10) : me.down ? tr('倒地，等待隊友救援（{0} 秒）', Math.ceil(me.down)) : down ? (this.use ? tr('救援中 {0}%', Math.round(down.help * 100)) : tr('按住 E 救援 {0}（{1} 秒）', down.name, REVIVE)) : S.zone && outside(me, S.zone.at(S.time).now) > 0 ? tr('你在安全區外，正在失血') : this.near ? tr(this.slots.some(s => s.id === this.near!.gun) ? tr('按 E 補充 {0}') : this.slots.length > SLOTS ? tr('按 E 換上 {0}') : tr('按 E 撿起 {0}'), this.label(this.near.gun!, this.near.sight)) : '' });
@@ -205,16 +205,18 @@ export class Game extends Shooter {
     this.decals.splat(x, z, 1.9); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, r = .7 + Math.random() * 3.2; this.decals.splat(x + Math.cos(a) * r, z + Math.sin(a) * r, .12 + Math.random() * .55 / (1 + r * .3)); }
     if (d < 16) { const k = 1 - d / 16; this.hurtKick += (Math.random() < .5 ? -1 : 1) * .22 * k * k; if (d < 4.5) this.hudx.hurt(x, z, 1); }
   }
+  /** 怪物出聲；隔著建築時較悶 */
+  private cry(who: string, mood: Mood, x: number, z: number) { const c = this.cam.position; sfx.voice(who, mood, x, z, !this.sim.solids.sees(x, z, c.x, c.z)); }
   private events(list: SimEvent[]) {
     const me = this.me; for (const e of list) {
       if (e.e === 'hurt') { if (e.id === me.id) { this.hudx.hurt(e.x, e.z, e.dmg); if (e.dmg > 2) { sfx.hurt(); this.hurtKick = (Math.random() < .5 ? -1 : 1) * Math.min(.12, e.dmg * .004); } } }
       else if (e.e === 'kill') { if (e.by === me.id) { sfx.kill(); } const who = this.sim.players.get(e.by)?.name ?? tr('隊友'); this.hudx.feed(tr('{0} 擊倒 {1}', e.by === me.id ? tr('你') : who, tr(MONSTERS[e.type].name)) + (e.head ? tr('（爆頭）') : ''), e.by === me.id); this.decals.splat(e.x, e.z, .6); if (e.type === 'tyrant') this.hudx.banner(tr('暴君已倒下'), tr('重武器掉在地上，拿了就走')); }
-      else if (e.e === 'growl') sfx.growl(e.type ?? 'walker', e.x, e.z); else if (e.e === 'swing') sfx.swing(e.x, e.z); else if (e.e === 'spit') sfx.spit(e.x, e.z); else if (e.e === 'splash') { sfx.splash(e.x, e.z); if (!me.gone && this.feet < 1.8 && Math.hypot(e.x - me.x, e.z - me.z) < 1.5) this.hudx.acid(11); }
+      else if (e.e === 'growl') this.cry(e.type ?? 'walker', 'alert', e.x, e.z); else if (e.e === 'swing') sfx.swing(e.x, e.z); else if (e.e === 'spit') sfx.spit(e.x, e.z); else if (e.e === 'splash') { sfx.splash(e.x, e.z); if (!me.gone && this.feet < 1.8 && Math.hypot(e.x - me.x, e.z - me.z) < 1.5) this.hudx.acid(11); }
       else if (e.e === 'fuse') sfx.fuse(e.x, e.z); else if (e.e === 'boom') this.boom(e.x, e.z); else if (e.e === 'shriek') sfx.shriek(e.x, e.z); else if (e.e === 'land') sfx.land(e.x, e.z);
       else if (e.e === 'slam') { sfx.slam(e.x, e.z); const d = Math.hypot(e.x - me.x, e.z - me.z); if (d < 9) this.hurtKick += (Math.random() - .5) * .08 * (1 - d / 9); }
       else if (e.e === 'healed') { if (e.id === me.id) { this.hudx.note(tr('生命值 +{0}', HEAL)); sfx.pick(); } }
       else if (e.e === 'frag') { const nm = (id: string) => id === me.id ? tr('你') : this.sim.players.get(id)?.name ?? tr('玩家'), v = this.sim.players.get(e.id); if (e.by === me.id) sfx.kill(); this.hudx.feed(!e.by ? tr('{0} 倒在安全區外', nm(e.id)) : tr('{0} 用 {1} 擊倒 {2}', nm(e.by), tr(this.guns.all.includes(e.gun) ? this.guns.get(e.gun).spec.name : tr('槍')), e.id === me.id ? tr('你').toLowerCase() : nm(e.id)) + (e.head ? tr('（爆頭）') : ''), e.by === me.id || e.id === me.id); if (v) this.decals.splat(v.x, v.z, .6); if (e.id === me.id) { this.weapon.trigger(false); this.weapon.reload = null; } }
-      else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { sfx.growl('tyrant', e.x, e.z); this.hudx.banner(tr('暴君發現你了'), tr('瞄準腹部裂口中的核心')); }
+      else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { this.cry('tyrant', 'alert', e.x, e.z); this.hudx.banner(tr('暴君發現你了'), tr('瞄準腹部裂口中的核心')); }
       else if (e.e === 'down') { const p = this.sim.players.get(e.id); if (e.id === me.id) { this.weapon.trigger(false); this.weapon.reload = null; } else if (p) this.hudx.feed(tr('{0} 倒地，需要救援', p.name), false); } else if (e.e === 'up') { if (e.id === me.id) this.hudx.note(tr('你被救起來了')); else this.hudx.feed(tr('{0} 站起來了', this.sim.players.get(e.id)?.name ?? tr('隊友')), false); }
       else if (e.e === 'over') { this.over = true; this.weapon.trigger(false); this.winner = e.winner ?? ''; this.onOver(this.sim.rules === 'duel' ? this.winner === me.id : e.won); }
     }

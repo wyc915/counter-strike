@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { type Anatomy, anatomy, bakedMaterial, maps, bodyGeometry, hidden, type Kind, photo, type Sculpt, worn } from './body';
-import { buildModel, garment, geometry, type Model } from './imported';
+import { aged, buildModel, garment, geometry, type Model } from './imported';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), C = (h: number) => new THREE.Color(h);
 /** 染色倍率：0x40 為 1 倍，可以比原色亮 */
@@ -123,7 +123,7 @@ function dress(r: THREE.WebGLRenderer, L: Look, A: Anatomy, mouth: THREE.Vector3
   const w = L.wear!, pt = w.patch ?? [9, 9, 9, 9, 0, 0];
   const cu: Record<string, THREE.IUniform> = { seed: { value: L.seed }, blood: { value: L.blood }, mouth: { value: mouth }, waist: { value: waist }, armL: { value: A.at('armL') }, armR: { value: A.at('armR') }, handL: { value: A.at('handL') }, handR: { value: A.at('handR') }, clothT: { value: photo(w.tex) }, clothN: { value: photo(w.nrm) }, shoeT: { value: photo(w.shoe ?? 'shoe4') }, sat: { value: w.sat }, lum: { value: w.lum }, dye: { value: w.dye ?? 0 }, dyeA: { value: C(w.color ?? 0) }, dyeB: { value: C(w.color2 ?? 0) },
     tearS: { value: w.tear }, tearP: { value: w.tearPants ?? w.tear }, sleeve: { value: w.sleeve ?? 9 }, pantEnd: { value: w.end ?? -1 }, roughC: { value: w.rough ?? .88 }, patchA: { value: V(pt[0], pt[1], pt[4]) }, patchB: { value: V(pt[2], pt[3], pt[5]) } };
-  return { geo, mat: bakedMaterial(maps(`${L.human ? 'soldier' : name}-cloth`, r, geo, CLOTH, cu, size, true, !!L.human), { alphaTest: .5, side: THREE.DoubleSide, color: tint(L.human?.cloth) }) };
+  return { geo, mat: bakedMaterial(maps(`${L.human ? 'soldier' : name}-cloth`, r, geo, L.model ? CLOTH + aged(A, { ...L.model.age, mud: .95 }, '0.') : CLOTH, cu, size, true, !!L.human), { alphaTest: .5, side: THREE.DoubleSide, color: tint(L.human?.cloth) }) };
 }
 /** 硬殼護具：板子各佔圖集一格，格內座標用來畫邊緣磨損、鉚釘與織帶 */
 const PLATE = `vec2 cg=vec2(6.,4.), lc=(fract(T*cg)-.06)/.88, id=floor(T*cg); float k=id.x+id.y*6., inner=step(min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)),-.008), e=min(min(lc.x,1.-lc.x),min(lc.y,1.-lc.y)); bool strap=k==5.||k==6.||k==11.||k==12.||k==14.||k==16.||k==18.||k==20.||k==22.;
@@ -144,7 +144,7 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = '
   if (L.model) {
     const B = buildModel(r, L, L.model, size, name);
     if (L.wear) B.cloth = dress(r, L, B.A, B.mouth, B.A.at('spine1').y + .05, garment(name, 'cloth', .8), name, size);
-    if (L.model.plates) { const geo = geometry(name, 'plates'); B.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, PLATE, { seed: { value: L.seed }, blood: { value: L.blood } }, size * 2), { metalness: .35 }) }; }
+    if (L.model.plates) { const geo = geometry(name, 'plates'); B.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, PLATE + aged(B.A, { fade: .2, mold: .15, mud: 1.1, grime: .8, gore: .7 }, '0.'), { seed: { value: L.seed }, blood: { value: L.blood }, mouth: { value: B.mouth } }, size * 2), { metalness: .35 }) }; }
     if (L.attach) B.attach = L.attach(B.A, surface(B.skin.geo)); return B;
   }
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));

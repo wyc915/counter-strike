@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { animate, STRIDE } from './actors/rig';
 import type { Armory } from './armory';
-import { sfx, unlock } from './audio';
+import { type Mood, sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
 import { Rack } from './core/rack';
 import { SQUAD_IDS, SQUAD_NAMES } from './core/squad';
@@ -96,7 +96,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     : Object.values(MONSTERS).map(m => option(m.id, tr(m.name), () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
-  $('do-walk').onclick = () => { act = -1; if (beast) beast.m.dead = -1; }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; const bomb = armed(beast.type, beast.gone); const hop = beast.type === 'leaper' && beast.m.style !== 4 && Creatures.gait(beast.type, beast.gone) === 'prowl'; beast.m.style = bomb ? 3 : hop ? 4 : swing(beast.m.style ? 0 : 1, beast.gone); if (bomb) sfx.fuse(0, 0); else if (hop) sfx.shriek(0, 0); else sfx.growl(beast.type, 0, 0); } }; $('do-die').onclick = () => { act = -1; if (beast) beast.m.dead = 0; };
+  const cry = (m: Mood) => { if (!beast) return; unlock(); sfx.voice(beast.look, m, 0, 0); };
+  $('do-walk').onclick = () => { act = -1; if (beast) { beast.m.dead = -1; cry('idle'); } }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; const bomb = armed(beast.type, beast.gone); const hop = beast.type === 'leaper' && beast.m.style !== 4 && Creatures.gait(beast.type, beast.gone) === 'prowl'; beast.m.style = bomb ? 3 : hop ? 4 : swing(beast.m.style ? 0 : 1, beast.gone); if (bomb) sfx.fuse(0, 0); else if (hop) sfx.shriek(0, 0); else cry('attack'); } }; $('do-die').onclick = () => { act = -1; if (beast) { beast.m.dead = 0; cry('die'); } };
 
   /** 依序打斷手腳，全部斷過後復原 */
   $('do-cut').onclick = () => { if (!beast) return; unlock(); const S = MONSTERS[beast.type], C = creatures(), l = [1, 2, 0, 3].find(q => canLose(S, beast!.gone, q)); if (l === undefined) C.sever(beast, 0); else { C.sever(beast, beast.gone | 1 << l); sfx.sever(0, 0); } beast.m.gait = Creatures.gait(beast.type, beast.gone); beast.m.dead = -1; act = -1; };

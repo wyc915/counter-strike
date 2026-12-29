@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { Armory } from './armory';
-import { awake, fetchSounds, sfx, unlock } from './audio';
+import { awake, fetchCries, fetchSounds, sfx, unlock } from './audio';
 import { DIFFICULTY, type Difficulty } from './data/monsters';
 import { Game } from './game/game';
 import { Creatures } from './world/creatures';
@@ -24,7 +24,7 @@ function start() {
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
   const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
   const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; $('loading').classList.remove('busy'); await game.compile(r); $('loading').hidden = true; };
-  const shown = game.loaded.then(() => warm(tr('正在點亮城市…'))); shown.then(() => { game.creatures.prefetch(); void fetchSounds().catch(() => 0); });
+  const shown = game.loaded.then(() => warm(tr('正在點亮城市…'))); shown.then(() => { game.creatures.prefetch(); void fetchSounds().catch(() => 0); void fetchCries().catch(() => 0); });
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || tr('玩家'), state = (t: string) => { $('net-state').textContent = t; };
 
   // ── 畫面大小與動態解析度 ──
