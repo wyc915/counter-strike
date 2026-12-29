@@ -25,10 +25,10 @@ if(night.x>.5){
   if(receiveShadow)sh=mix(vec2(1.),vec2(getShadow(spotShadowMap[0],spotLightShadows[0].shadowMapSize,1.,spotLightShadows[0].shadowBias,spotLightShadows[0].shadowRadius,vSpotLightCoord[0]),getShadow(spotShadowMap[1],spotLightShadows[1].shadowMapSize,1.,spotLightShadows[1].shadowBias,spotLightShadows[1].shadowRadius,vSpotLightCoord[1])),shadeW);
   #endif
   for(int i=0;i<4;i++){ int id=int(ids[i])-1; if(id<0)break; vec4 a=texelFetch(lampData,ivec2(id,0),0),b=texelFetch(lampData,ivec2(id,1),0); vec3 d=a.xyz-wp; float r2=dot(d,d); if(r2>a.w*a.w)continue; float r=sqrt(r2),w=1.-r2*r2/(a.w*a.w*a.w*a.w); vec3 L=d/r;
-    float at=w*w/(r2+.35); at*=mix(1.,mix(.045,1.,smoothstep(-.1,.72,L.y)),b.w); float h=length(d.xz),D=textureLod(lampWall,vec2(atan(-d.z,-d.x)/6.283185+.5,(float(id)+.5)/${(MAX + 1).toFixed(1)}),0.).r; at*=1.-smoothstep(D+.3,D+1.1,h); bounce+=b.rgb*at;
+    float at=w*w/(r2+.35); at*=mix(1.,mix(.015,1.,smoothstep(.12,.74,L.y)),b.w); float h=length(d.xz),D=textureLod(lampWall,vec2(atan(-d.z,-d.x)/6.283185+.5,(float(id)+.5)/${(MAX + 1).toFixed(1)}),0.).r; at*=1.-smoothstep(D+.3,D+1.1,h); bounce+=b.rgb*at;
     at*=id==int(night.y)?sh.x:id==int(night.z)?sh.y:1.;
     nl.color=b.rgb*at; nl.direction=mat3(viewMatrix)*L; RE_Direct(nl,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }
-  reflectedLight.indirectDiffuse+=bounce*material.diffuseColor*.022;
+  reflectedLight.indirectDiffuse+=bounce*material.diffuseColor*.013;
   if(torch.z>0.){ vec3 d=-vViewPosition-vec3(.2,-.18,.1); float r2=dot(d,d),r=sqrt(r2),c=dot(d/r,normalize(vec3(torch.xy,-1.))); float k=smoothstep(.885,.985,c)*.55+smoothstep(.955,.998,c)*.75+smoothstep(.80,.93,c)*.07; k*=.93+.07*sin(acos(min(c,1.))*140.);
     nl.color=vec3(1.,.93,.80)*torch.z*k/(r2+30.)*smoothstep(46.,14.,r); nl.direction=-d/r; RE_Direct(nl,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }
 }
@@ -49,7 +49,7 @@ export class Night {
     U.lampGrid.value.needsUpdate = U.lampWall.value.needsUpdate = true; this.flicker();
   }
   /** 某盞燈到某點的照度（不含顏色） */
-  private reach(n: number, x: number, y: number, z: number, slack = .4) { const l = this.lamps[n], dx = x - l.x, dz = z - l.z, h = Math.hypot(dx, dz); if (h > l.range + slack) return 0; const k = Math.floor((Math.atan2(dz, dx) / Math.PI / 2 + .5) * RAYS) % RAYS; if (h > this.vis[n][k] + slack) return 0; const r2 = h * h + (l.y - y) ** 2, w = Math.max(.001, 1 - (r2 / l.range ** 2) ** 2), up = (l.y - y) / Math.sqrt(r2); return l.power * w * w / (r2 + .35) * (l.down ? .045 + .955 * THREE.MathUtils.smoothstep(up, -.1, .72) : 1); }
+  private reach(n: number, x: number, y: number, z: number, slack = .4) { const l = this.lamps[n], dx = x - l.x, dz = z - l.z, h = Math.hypot(dx, dz); if (h > l.range + slack) return 0; const k = Math.floor((Math.atan2(dz, dx) / Math.PI / 2 + .5) * RAYS) % RAYS; if (h > this.vis[n][k] + slack) return 0; const r2 = h * h + (l.y - y) ** 2, w = Math.max(.001, 1 - (r2 / l.range ** 2) ** 2), up = (l.y - y) / Math.sqrt(r2); return l.power * w * w / (r2 + .35) * (l.down ? .015 + .985 * THREE.MathUtils.smoothstep(up, .12, .74) : 1); }
   private flicker() { const t = this.time; this.lamps.forEach((l, i) => { const s = i * 7.31, f = l.flick === 1 ? (Math.sin(t * 1.3 + s) + Math.sin(t * .47 + s * 2) > .55 ? (Math.sin(t * 47 + s) * Math.sin(t * 31 + s) > 0 ? .15 : .9) : 1) : l.flick === 2 ? .8 + .16 * Math.sin(t * 9 + s) + .12 * Math.sin(t * 17.3 + s * 3) : l.flick === 3 ? (Math.sin(t * .9 + s) > .965 ? .25 : 1) : l.flick === 4 ? (Math.sin(t * 3.4 + s) > .1 ? 1 : .04) : 1, c = this.rgb[i]; this.level[i] = f; data.set([c[0] * f, c[1] * f, c[2] * f, l.down ?? 0], (MAX + 1 + i) * 4); }); U.lampData.value.needsUpdate = true; }
   readonly level: number[] = [];
   /** 玩家所在位置的光：給第一人稱模型用。回傳主光方向（世界座標）與顏色 */

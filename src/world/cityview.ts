@@ -14,11 +14,11 @@ import { bridges, terrain } from './terrain';
 import { barkTile, makeTiles, sceneUrl, surface } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
-const FOG = 0x0c0d10, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
+const FOG = 0x060709, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
 
 /** 雨後的深夜廢城：幾何分區合併，重複模型交給 Stream，光源交給 Night */
 export class CityView {
-  readonly root = new THREE.Group(); readonly moon = new THREE.DirectionalLight(0x9db8e8, 1.15); readonly night = new Night(); readonly juts: { x: number; z: number; r: number }[] = []; readonly ready: Promise<void>;
+  readonly root = new THREE.Group(); readonly moon = new THREE.DirectionalLight(0x9db8e8, .62); readonly night = new Night(); readonly juts: { x: number; z: number; r: number }[] = []; readonly ready: Promise<void>;
   private mats: Record<Mat, THREE.Material>; private tiles: ReturnType<typeof makeTiles>; private flare = new THREE.Group(); /** 一直留在場景裡，避免燈數改變而重編所有著色器 */ private glow = new THREE.PointLight(0x58ff7a, 0, 18); private time = { value: 0 }; private near: Stream; private far: Stream; private forest: Forest; /** 上次整理遠近時的位置 */ private seen = new THREE.Vector3(1e6, 0, 0); /** 會依距離隱藏的大塊網格 */ private big: { o: THREE.Object3D; x: number; z: number; r: number }[] = []; private tick: ((at: THREE.Vector3) => void)[] = []; private fwd = new THREE.Vector3(0, 0, 1); private frame = 0;
   constructor(private r: THREE.WebGLRenderer, readonly city: City, scene: THREE.Scene, view: THREE.Scene, private quality = 1) {
     const wait: Promise<unknown>[] = [], t = this.tiles = makeTiles(r, wait), v = { vertexColors: true }, ds = { side: THREE.DoubleSide }, L = new THREE.TextureLoader(); let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const dm = L.load(sceneUrl('decals'), () => ok(), undefined, () => ok()); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;
@@ -49,11 +49,11 @@ export class CityView {
         vec2 g=vec2(atan(v.z,v.x)*150.,v.y*190.),gi=floor(g); float st=step(.985,h(gi+3.)),sd=length(fract(g)-.5); c+=vec3(.8,.9,1.)*st*smoothstep(.28,.0,sd)*h(gi)*.5*(1.-cl)*smoothstep(.05,.35,y);
         float md=acos(min(dot(v,moon),1.)),disk=smoothstep(.0262,.0248,md); vec3 mc=vec3(1.,.95,.86)*(.72+.45*n(v.xy*70.)*n(v.yz*46.)+.1); vec3 cc=mix(vec3(.020,.021,.026),vec3(.052,.045,.042),smoothstep(.5,.0,y)); cc+=vec3(.30,.36,.48)*pow(mu,26.)*(.25+1.2*smoothstep(.7,.38,k))*.5; c=mix(c,cc,cl*.9); c+=mc*disk*7.*(1.-cl*.72)*(1.-env*.8)+vec3(.40,.50,.72)*(pow(mu,380.)*.40+pow(mu,30.)*.045);
         float a=atan(v.z,v.x)/6.2832+.5; for(int i=0;i<2;i++){ float f=i==0?150.:96.,x=a*f,ix=floor(x),hh=(.035+.10*pow(h(vec2(ix,f)),2.))*(i==0?1.25:.9); if(v.y<hh&&v.y>-.05){ c=mix(hz*.62,vec3(.010,.010,.012),i==0?.45:.85); vec2 wq=vec2(fract(x)*7.,v.y*240.); float on=step(.955,h(floor(wq)+ix*13.))*step(.25,fract(wq.x))*step(.35,fract(wq.y)); c+=on*vec3(1.,.66,.32)*.22; if(h(vec2(ix,9.))>.86&&abs(fract(x)-.5)<.05&&abs(v.y-hh+.002)<.0022)c+=vec3(2.,.10,.05); } }
-        if(v.y<0.)c=mix(hz*.7,vec3(.008),smoothstep(0.,-.10,v.y)); gl_FragColor=vec4(c,1.);
+        if(v.y<0.)c=mix(hz*.7,vec3(.008),smoothstep(0.,-.10,v.y)); c*=mix(.5,1.,env); gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -1; sky.onBeforeRender = (_r, _s, c) => { sky.position.setFromMatrixPosition(c.matrixWorld); sky.updateMatrixWorld(); };
-    const es = new THREE.Scene(), em = sky.clone(); em.material = sky.material.clone(); (em.material as THREE.ShaderMaterial).uniforms.env.value = 1; es.add(em); const pm = new THREE.PMREMGenerator(this.r), env = pm.fromScene(es, 0, 1, 2000).texture; pm.dispose(); w.add(sky); w.environment = env; w.environmentIntensity = 5; view.environment = env; view.environmentIntensity = 2; w.fog = new THREE.FogExp2(FOG, .011);
+    const es = new THREE.Scene(), em = sky.clone(); em.material = sky.material.clone(); (em.material as THREE.ShaderMaterial).uniforms.env.value = 1; es.add(em); const pm = new THREE.PMREMGenerator(this.r), env = pm.fromScene(es, 0, 1, 2000).texture; pm.dispose(); w.add(sky); w.environment = env; w.environmentIntensity = 1.4; view.environment = env; view.environmentIntensity = 1.1; w.fog = new THREE.FogExp2(FOG, .011);
     const s = this.moon; s.castShadow = true; s.shadow.autoUpdate = false; s.shadow.mapSize.setScalar(this.quality ? 2048 : 1024); Object.assign(s.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 }); s.shadow.bias = -.0005; s.shadow.normalBias = .10; w.add(s, s.target);
   }
   private put(m: Mesher, mat: Mat, cast = true) { if (!m.i.length) return; const o = new THREE.Mesh(m.geo(), this.mats[mat]); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; if (mat === 'decal') o.renderOrder = 1; this.root.add(o); }

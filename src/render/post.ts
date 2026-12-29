@@ -13,7 +13,7 @@ export class Post {
     this.fog = m(`varying vec2 u; ${POS} uniform vec3 eye; uniform vec2 px; uniform float proj; uniform vec4 L[10],K[10]; 
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
       void main(){ float z=texture2D(depth,u).r; vec3 p=wpos(u,z),d=p-eye; float t=length(d); vec3 v=d/t; t=min(t,90.); vec3 s=vec3(0.);
-        for(int i=0;i<10;i++){ if(K[i].w<=0.)continue; vec3 q=eye-L[i].xyz; float b=dot(q,v),c=dot(q,q),h=sqrt(max(c-b*b,.012)); float a=(atan((t+b)/h)-atan(b/h))/h; float n=clamp(-b,0.,t); float dy=L[i].y-(eye.y+v.y*n); a*=mix(.62,mix(.10,1.,smoothstep(-.35,.75,dy/max(h,.4)))*1.1,L[i].w); s+=K[i].rgb*a; }
+        for(int i=0;i<10;i++){ if(K[i].w<=0.)continue; vec3 q=eye-L[i].xyz; float b=dot(q,v),c=dot(q,q),h=sqrt(max(c-b*b,.012)); float a=(atan((t+b)/h)-atan(b/h))/h; float n=clamp(-b,0.,t); float dy=L[i].y-(eye.y+v.y*n); a*=mix(.62,mix(.03,1.,smoothstep(.05,.85,dy/max(h,.4)))*1.1,L[i].w); s+=K[i].rgb*a; }
         float ao=1.;
         ${high ? `if(z<1.){ vec3 n=normalize(cross(dFdx(p),dFdy(p))); if(dot(n,v)>0.)n=-n; float R=.75,r=ign(gl_FragCoord.xy)*6.2832,occ=0.; float sr=clamp(R*proj/max(length(p-eye),.2),.004,.16); for(int i=0;i<10;i++){ float f=(float(i)+.5)/10.,a=float(i)*2.399+r; vec2 q=u+vec2(cos(a)*px.y/px.x,sin(a))*sr*sqrt(f); vec3 e=wpos(q,texture2D(depth,q).r)-p; float l=length(e); occ+=max(dot(n,e/max(l,1e-3))-.12,0.)*smoothstep(R*1.6,R*.3,l); } ao=clamp(1.-occ/10.*2.3,0.,1.); }` : ''}
         gl_FragColor=vec4(s,ao); }`, { depth: D, inv: I, eye: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, proj: { value: 1 }, L: { value: night.glow }, K: { value: night.glowC } });
@@ -28,7 +28,7 @@ export class Post {
         float amp=(.006+.030*(1.-wet))/(1.+far*.10); vec2 w=vec2(n1(q+vec2(time*.6,0.))-n1(q*1.7+vec2(3.7,time*.5)),n1(q+vec2(9.1,time*.55))-n1(q*1.7-vec2(time*.45,5.3))); vec3 n=normalize(vec3(w.x*amp*2.,1.,w.y*amp*2.)),r=reflect(v,n); r.y=max(r.y,.01);
         float F=.03+.97*pow(1.-max(-v.y,0.),5.),l=.16*(.85+.3*h1(gl_FragCoord.xy)),o=0.,k=0.; vec3 hit=vec3(0.);
         for(int i=0;i<30;i++){ l*=1.2; vec3 a=p+r*l; vec4 e=vp*vec4(a,1.); vec3 c=e.xyz/e.w*.5+.5; if(c.x<0.||c.x>1.||c.y>1.||c.y<0.||e.w<0.)break; float z=texture2D(depth,c.xy).r; if(z<c.z&&z<1.){ float d=distance(wpos(c.xy,z),eye),m=distance(a,eye); if(m-d<l*.3+.25){ vec3 lo=p+r*o,hi=a; for(int j=0;j<5;j++){ vec3 md=(lo+hi)*.5; vec4 y=vp*vec4(md,1.); vec3 s=y.xyz/y.w*.5+.5; if(texture2D(depth,s.xy).r<s.z)hi=md; else lo=md; c=s; } vec2 ed=smoothstep(vec2(0.),vec2(.16,.05),c.xy)*smoothstep(vec2(1.),vec2(.84,.90),c.xy); k=ed.x*ed.y; hit=mix(texture2D(b2,c.xy).rgb*1.5,min(full(c.xy),vec3(5.)),.35+.45*wet); break; } } o=l; }
-        vec3 sky=mix(vec3(.052,.043,.036),vec3(.012,.013,.019),smoothstep(0.,.45,r.y)); gl_FragColor=vec4(mix(sky,min(hit,vec3(9.)),k)*F*smoothstep(.02,.6,wet),wet); }`, { t: { value: this.main.texture }, b2: { value: this.mips[1].texture }, x: { value: this.smoke.texture }, depth: D, inv: I, vp: { value: this.vp }, eye: { value: new THREE.Vector3() }, time: { value: 0 } });
+        vec3 sky=mix(vec3(.026,.022,.018),vec3(.006,.007,.010),smoothstep(0.,.45,r.y)); gl_FragColor=vec4(mix(sky,min(hit,vec3(9.)),k)*F*smoothstep(.02,.6,wet),wet); }`, { t: { value: this.main.texture }, b2: { value: this.mips[1].texture }, x: { value: this.smoke.texture }, depth: D, inv: I, vp: { value: this.vp }, eye: { value: new THREE.Vector3() }, time: { value: 0 } });
     // 濕路面的倒影會往垂直方向拉長；只在同樣潮濕、同樣遠近的像素間混合
     this.smear = m(`varying vec2 u; uniform sampler2D t,depth; uniform vec2 d; uniform float len; float lz(float z){return 1./(1.0001-z);} void main(){ vec4 c=texture2D(t,u); if(c.a<=.02){gl_FragColor=vec4(0.);return;} float z=lz(texture2D(depth,u).r),w=1.,L=len*mix(1.6,.55,c.a); vec3 s=min(c.rgb,vec3(4.)); for(int i=-5;i<6;i++){ if(i==0)continue; vec2 q=u+d*float(i)*L; vec4 e=texture2D(t,q); float k=exp(-float(i*i)*.09)*step(.02,e.a)*max(0.,1.-abs(lz(texture2D(depth,q).r)-z)/z*3.); s+=min(e.rgb,vec3(4.))*k; w+=k; } gl_FragColor=vec4(s/w,c.a); }`, { t: { value: null }, depth: D, d: { value: new THREE.Vector2() }, len: { value: 1 } });
     this.out = m(`varying vec2 u; ${POS} uniform sampler2D t,f,b,x,rf; uniform float time,vig; float h1(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
@@ -37,7 +37,7 @@ export class Post {
         vec4 s=texture2D(t,at); vec3 c=max(s.rgb,0.); vec4 g=texture2D(f,u);
         ${high ? `c+=texture2D(rf,u).rgb;
         c*=mix(1.,g.a,smoothstep(3.,.2,dot(c,vec3(.33)))*.92);` : ''}
-        c=c*(1.-lay.a)+lay.rgb; c+=g.rgb*.0012; c+=texture2D(b,u).rgb*.16;
+        c=c*(1.-lay.a)+lay.rgb; c+=g.rgb*.00036; c+=texture2D(b,u).rgb*.16;
         // 調色：暗部偏冷、亮部偏暖，稍微壓低飽和
         float y=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(y),c,.84); c*=mix(vec3(.84,.98,1.20),vec3(.99,1.,1.02),smoothstep(.0,.7,y)); vec2 q=u-.5; c*=mix(1.,1.-dot(q,q)*1.15,vig); gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
