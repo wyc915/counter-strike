@@ -1,3 +1,4 @@
+import { homeView } from './core/city';
 import './style.css';
 import * as THREE from 'three';
 import { Armory } from './armory';
@@ -102,7 +103,7 @@ function start() {
       if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }
     if (!lit || game.warming || !$('loading').hidden) return; // 載入時停畫背景，把時間留給載入
-    if (!still) pan += dt; const a = Math.sin(pan * .035) * .16; bg.cam.fov = 58; bg.cam.position.set(-25.5, 2.1, -4 + Math.sin(pan * .02) * 3); bg.cam.rotation.set(.13, Math.PI + .02 + a, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = 1.35; bg.render(r); r.toneMappingExposure = 1;
+    if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = 1.35; bg.render(r); r.toneMappingExposure = 1;
   });
   home();
   if (import.meta.env.DEV) Object.assign(window, { dbg: { game, armory, THREE, r, play, load, get gallery() { return gallery; }, get mode() { return mode; } } });

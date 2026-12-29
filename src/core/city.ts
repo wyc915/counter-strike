@@ -83,3 +83,5 @@ export class Nav {
     if (!bx && !bz) return [0, 0]; const tx = i + bx + .5 - this.hx - x, tz = j + bz + .5 - this.hz - z, l = Math.hypot(tx, tz) || 1; return [tx / l, tz / l];
   }
 }
+/** 主選單背景的鏡頭：從主街望向教堂與月亮，緩緩左右擺動；右側三分之一會被登記表蓋住 */
+export function homeView(t: number) { const yaw = -.74, d = Math.sin(t * .02) * 1.5, x = -1 + Math.sin(yaw) * d, z = 20 + Math.cos(yaw) * d; return { x, y: base(x, z) + 2.1, z, yaw: yaw + Math.sin(t * .035) * .08, pitch: -.005 }; }
