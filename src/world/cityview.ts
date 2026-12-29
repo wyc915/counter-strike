@@ -16,6 +16,8 @@ import { bridges, terrain } from './terrain';
 import { barkTile, makeTiles, NOISE2, sceneUrl, surface } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
+/** 天上看到的月亮比打光的方向低，平視就看得見；方位相同，影子方向仍一致 */
+const DISK = new THREE.Vector3(-.50, .27, .46).normalize();
 const FOG = 0x060709, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
 
 /** 不投影子的材質 */
@@ -46,13 +48,13 @@ export class CityView {
   }
   private dress() {
     const inside = new Map<string, Partial<Record<Mat, Mesher>>>(), zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
-    const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick, fine: (x, z, m) => { const k = `${Math.floor(x / 40)},${Math.floor(z / 40)}`; let q = inside.get(k); if (!q) inside.set(k, q = {}); return q[m] ??= new Mesher(); } };
-    for (const b of this.city.buildings) building(b, { ...Y, juts: this.juts, pane: (x, z) => at(x, z).p }); props(Y); outskirts(Y); bridges(M); sidewalks(M); markings(M); litter(Y); greens(this.city, this.root);
+    const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick, pane: (x, z) => at(x, z).p, fine: (x, z, m) => { const k = `${Math.floor(x / 40)},${Math.floor(z / 40)}`; let q = inside.get(k); if (!q) inside.set(k, q = {}); return q[m] ??= new Mesher(); } };
+    for (const b of this.city.buildings) building(b, { ...Y, juts: this.juts, }); props(Y); outskirts(Y); bridges(M); sidewalks(M); markings(M); litter(Y); greens(this.city, this.root);
     for (const q of inside.values()) for (const [m, g] of Object.entries(q)) this.put(g, m as Mat, false, INDOOR);
     const pm = paneMaterial(this.time); for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, !FLAT.has(m as Mat)); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build([...this.city.buildings.map(b => ({ x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, yaw: b.yaw })), ...blinds(this.city.sheds)]); this.root.updateMatrixWorld(true); const s = new THREE.Sphere(); this.root.traverse(q => { const o = q as THREE.Mesh, im = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || o.material instanceof THREE.ShaderMaterial) return; if (im.isInstancedMesh) { if (!im.boundingSphere) im.computeBoundingSphere(); s.copy(im.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius < 90) this.big.push({ o, x: s.center.x, z: s.center.z, r: s.radius + (o.userData.reach ?? 165) }); });
   }
   private sky(w: THREE.Scene, view: THREE.Scene) {
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: MOON }, env: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: DISK }, env: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `varying vec3 d; uniform vec3 moon; uniform float env; float h(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
       void main(){ vec3 v=normalize(d); float y=max(v.y,0.),mu=max(dot(v,moon),0.); vec3 hz=vec3(.040,.034,.032),zn=vec3(.0055,.0085,.016); vec3 c=mix(hz,zn,pow(y,.42)); vec2 q=v.xz/(y+.18)*1.4; float k=fb(q*.7+vec2(fb(q*1.2)*.9,0.)),cl=smoothstep(.34,.70,k)*smoothstep(0.,.14,y);
         vec2 g=vec2(atan(v.z,v.x)*150.,v.y*190.),gi=floor(g); float st=step(.985,h(gi+3.)),sd=length(fract(g)-.5); c+=vec3(.8,.9,1.)*st*smoothstep(.28,.0,sd)*h(gi)*.5*(1.-cl)*smoothstep(.05,.35,y);

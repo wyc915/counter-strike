@@ -28,14 +28,17 @@ export const tar = (x: number, z: number) => look(TAR, x, z), dirt = (x: number,
 /** 鎮中心程度 0–1：有路緣與人行道的範圍 */
 export const core = (x: number, z: number) => Math.abs(x) > EDGE_X + 14 || Math.abs(z) > EDGE_Z ? 0 : 1 - ss(10, 16, look(MAIN, x, z));
 const onBridge = (x: number, z: number) => BRIDGES.some(b => Math.abs(z - b) < ROAD + .4) && Math.abs(x - river(z)) < 15;
+// 熱路徑只用常數：很少執行到的物件欄位會讓 V8 反覆退回未最佳化的版本，慢上好幾倍
+const HX = HILL.x, HZ = HILL.z, HH = HILL.h;
+const len = (a: number, b: number) => Math.sqrt(a * a + b * b), out0 = (v: number) => v > 0 ? v : 0;
+const pads = (x: number, z: number) => { let m = 1; for (let i = 0; i < PADS.length && m > 0; i++) { const p = PADS[i]; m *= ss(0, 9, len(out0(Math.abs(x - p[0]) - p[2]), out0(Math.abs(z - p[1]) - p[3]))); } return m; };
+const rolling = (x: number, z: number, t: number) => { const m = ss(0, 14, len(out0(Math.abs(x) - EDGE_X), out0(Math.abs(z) - EDGE_Z))) * ss(0, 7, tar(x, z)) * ss(11, 24, t) * pads(x, z); return m > 0 ? ((noise(x / 27, z / 27) - .5) * 2.6 + (noise(x / 9 + 40, z / 9) - .5) * .55) * (m * ss(1, 9, lot(x, z))) : 0; };
+const mound = (x: number, z: number, r: number) => HH * (1 - ss(9, 50, r + (noise(x / 14, z / 14) - .5) * 7 * ss(10, 20, r)));
+const channel = (z: number, t: number) => { let k = 1; for (let i = 0; i < FORDS.length; i++) k -= .64 * Math.exp(-(((z - FORDS[i]) / 8) ** 2)); return 2.2 * k * (1 - ss(3, 12.5, t)); };
 /** 城外地面起伏；bed 為真時連橋下的河床也算進去（畫地形用） */
 export function relief(x: number, z: number, bed = false) {
   if (inCity(x, z)) return 0; const t = Math.abs(x - river(z)); if (!bed && t < 15 && onBridge(x, z)) return 0;
-  let m = ss(0, 14, Math.hypot(Math.max(0, Math.abs(x) - EDGE_X), Math.max(0, Math.abs(z) - EDGE_Z))) * ss(0, 7, tar(x, z)) * ss(11, 24, t); for (const [px, pz, hx, hz] of PADS) m *= ss(0, 9, Math.hypot(Math.max(0, Math.abs(x - px) - hx), Math.max(0, Math.abs(z - pz) - hz))); if (m) m *= ss(1, 9, lot(x, z));
-  let h = m ? ((noise(x / 27, z / 27) - .5) * 2.6 + (noise(x / 9 + 40, z / 9) - .5) * .55) * m : 0;
-  const r = Math.hypot(x - HILL.x, z - HILL.z); if (r < 56) h += HILL.h * (1 - ss(9, 50, r + (noise(x / 14, z / 14) - .5) * 7 * ss(10, 20, r)));
-  if (t < 13) { let k = 1; for (const f of FORDS) k -= .64 * Math.exp(-(((z - f) / 8) ** 2)); h -= 2.2 * k * (1 - ss(3, 12.5, t)); }
-  return h;
+  const r = len(x - HX, z - HZ); return rolling(x, z, t) + (r < 56 ? mound(x, z, r) : 0) - (t < 13 ? channel(z, t) : 0);
 }
 /** 不含路緣的地形高度 */
 export const base = (x: number, z: number) => relief(x, z);
