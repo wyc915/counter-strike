@@ -44,8 +44,8 @@
   "span": 0.0089
  },
  "tyrant-skin": {
-  "hash": "1y32ts7",
-  "span": 0.008068
+  "hash": "1qfcccb",
+  "span": 0.007951
  },
  "soldier-cloth": {
   "hash": "v8umtu",
@@ -114,5 +114,9 @@
  "leaper-head": {
   "hash": "1qxelzz",
   "span": 0.006914
+ },
+ "tyrant-head": {
+  "hash": "9lrewi",
+  "span": 0.006832
  }
 }

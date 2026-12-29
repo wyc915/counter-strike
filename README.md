@@ -41,7 +41,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖；頭部換成自行雕塑的模型 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
 | 持斧工人 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
-| 暴君 | [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708) | KIFIR | [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 補上骨架、重繪貼圖、加上弱點核心 |
+| 暴君 | [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708) | KIFIR | [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 補上骨架、重繪貼圖、加上弱點核心；頭部改用自製雕塑（`python3 tools/sculpt_tyrant.py <轉入後的網格目錄>`），原始網格備份在 `tools/orig/` |
 
 **暴君的模型限非商業使用**，若要營利（含廣告、販售）必須先換掉。
 
