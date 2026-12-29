@@ -145,7 +145,7 @@ export function buildLook(r: THREE.WebGLRenderer, L: Look, size = 2048, name = '
     const B = buildModel(r, L, L.model, size, name);
     if (L.wear) B.cloth = dress(r, L, B.A, B.mouth, B.A.at('spine1').y + .05, garment(name, 'cloth', .8), name, size);
     if (L.model.plates) { const geo = geometry(name, 'plates'); B.armor = { geo, mat: bakedMaterial(maps(`${name}-armor`, r, geo, PLATE + aged(B.A, { fade: .2, mold: .15, mud: 1.1, grime: .8, gore: .7 }, '0.'), { seed: { value: L.seed }, blood: { value: L.blood }, mouth: { value: B.mouth } }, size * 2), { metalness: .35 }) }; }
-    if (L.attach) B.attach = L.attach(B.A, surface(B.skin.geo)); return B;
+    if (L.attach) B.attach = L.attach(B.A, surface((L.model.head ? B.cloth! : B.skin).geo)); return B;
   }
   const A = anatomy(L.kind), armT = arms(A), waist = A.at('spine1').y + .05, hide = hidden(L.kind), W = L.wounds.map(([b, o, s]) => new THREE.Vector4(...A.at(b).add(V(...o)).toArray(), s)); while (W.length < 8) W.push(new THREE.Vector4(0, -9, 0, 0));
   const eyeL = A.eye, jaw = A.at('jaw'), jt = A.end('jaw'), mouth = V(0, THREE.MathUtils.lerp(jaw.y, jt.y, .42) - .004, A.eye.z + .005);
