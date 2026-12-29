@@ -1,6 +1,6 @@
 /** 廢棄小鎮的場景資料：建物、障礙、出生點與逃生點。純資料，畫面與判定共用同一份。單位 m，y 向上。 */
 export interface Box { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number; kind: PropKind | 'building' | 'shed' | 'roof' | 'wall' | 'rail' | 'dock'; /** 所在地形高度；y0、y1 由此起算 */ base?: number }
-export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter' | 'drum' | 'bin' | 'utility' | 'hydrant' | 'sofa' | 'stove' | 'rack' | 'shelfs' | 'milcrate' | 'tank' | 'boxcar' | 'tower' | 'tent' | 'camp' | 'generator' | 'swing' | 'picnic' | 'picket' | 'silo' | 'hay' | 'tractor' | 'boat' | 'logpile' | 'firepit' | 'log' | 'stump' | 'rock' | 'mast' | 'post' | 'pole' | 'watertower' | 'grave' | 'bench' | 'mailbox' | 'pew' | 'bed' | 'counter' | 'schoolbus' | 'pylon';
+export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter' | 'drum' | 'bin' | 'utility' | 'hydrant' | 'sofa' | 'stove' | 'rack' | 'shelfs' | 'milcrate' | 'tank' | 'boxcar' | 'tower' | 'tent' | 'camp' | 'generator' | 'swing' | 'picnic' | 'picket' | 'silo' | 'hay' | 'tractor' | 'boat' | 'logpile' | 'firepit' | 'log' | 'stump' | 'rock' | 'mast' | 'post' | 'pole' | 'watertower' | 'grave' | 'bench' | 'mailbox' | 'pew' | 'bed' | 'counter' | 'schoolbus' | 'pylon' | 'table' | 'wardrobe' | 'dresser' | 'tv' | 'fridge' | 'cabinet' | 'armchair' | 'nightstand' | 'bookcase' | 'coffee';
 /** 進不去的樓房：位置與方向同 town.ts 的矩形 */
 export interface Building extends Rect { floors: number; style: number; seed: number; ruin: number; /** 沒有店面 */ plain: boolean; /** 店面朝 +v（1）或 -v（-1） */ front: 1 | -1; use: 'shop' | 'hall' | 'school' }
 export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed: number; /** 疊放高度 */ y?: number }
@@ -8,7 +8,7 @@ export interface Spot { x: number; z: number; yaw: number; name: string }
 export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires'] }
 
 import { base, deep, EDGE_X, HALF_X, HALF_Z, river } from './land';
-import type { Rect } from './town';
+import { gap, type Rect } from './town';
 import { GATES, type Outskirts, settle, STARTS } from './wild';
 export { base, ground, HALF_X, HALF_Z, KERB, ROAD, stand, WALK } from './land';
 export function rng(seed: number) { let a = seed | 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -19,13 +19,15 @@ export const SIZE: Record<PropKind, [number, number, number, number?]> = {
   drum: [.32, .32, .9], bin: [.36, .28, .9], utility: [.46, .22, 1.12], hydrant: [.15, .15, .8], sofa: [.9, .41, .7], stove: [.3, .3, .86],
   rack: [2.0, .5, 2.6], shelfs: [.6, .28, 2.1], milcrate: [.62, .27, .47], tank: [4.6, 4.6, 7.5], boxcar: [6.4, 1.45, 3.9], tower: [1.5, 1.5, 6.4], tent: [4.2, 2.6, 2.7], camp: [1.25, 1.0, 1.25], generator: [.5, .36, .7], swing: [2.2, .7, 2.3], picnic: [1.1, .95, .76], picket: [1.5, .06, 1.05], silo: [2.3, 2.3, 9.5], hay: [.85, .75, 1.5], tractor: [1.7, .95, 2.3], boat: [2.3, .85, .8], logpile: [3.1, 1.2, 1.7], firepit: [.7, .7, .35], log: [1.9, .22, .42], stump: [.42, .42, .5], rock: [.95, .8, 1.05], mast: [1.7, 1.7, 30], post: [.13, .13, 4.6],
   pole: [.17, .17, 9], watertower: [2.7, 2.7, 17], grave: [.42, .1, .95], bench: [.85, .3, .8], mailbox: [.13, .24, 1.2], pew: [1.7, .3, .95], bed: [1.02, .72, .6], counter: [1.5, .35, 1.05], schoolbus: [5.8, 1.25, 3.05], pylon: [.22, .22, 7],
+  table: [.8, .45, .76], wardrobe: [.6, .3, 2], dresser: [.6, .25, .85], tv: [.6, .25, 1.35], fridge: [.36, .35, 1.75], cabinet: [.6, .31, .92], armchair: [.45, .42, .95], nightstand: [.24, .21, .55], bookcase: [.5, .17, 1.95], coffee: [.55, .3, .42],
 };
 /** 牆、屋頂、樹這類不能為了讓路而移走的東西 */
 const FIXED = new Set<Box['kind']>(['building', 'shed', 'roof', 'wall', 'rail', 'tree', 'dock']);
 export function makeCity(seed = 7): City {
   const W = settle(rng(seed * 97 + 11), SIZE), { props, boxes } = W, heart = W.sheds.map(s => ({ x: s.x, z: s.z }));
+  /** 房舍內部的格子中心 */ const rooms = W.sheds.flatMap(s => { const o: { x: number; z: number }[] = [], r = Math.ceil(Math.hypot(s.w, s.d) / 2); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const x = Math.floor(s.x) + i + .5, z = Math.floor(s.z) + j + .5; if (gap(s, x, z) < 0) o.push({ x, z }); } return o; });
   // 雜物若圍死補給、逃生點或房舍，就由近到遠移走
-  let real = W.loot; for (let n = 0; n < 24; n++) { const nav = new Nav(new Solids(boxes)), f = nav.field(STARTS[0].x, STARTS[0].z), bad = [...STARTS, ...GATES, ...W.loot, ...W.arms, ...heart].filter(q => { const c = nav.snap(q.x, q.z); return c < 0 || f[c] === 65535; }); if (!bad.length) break; if (n === 23) { real = W.loot.filter(l => !bad.includes(l)); break; }
+  let real = W.loot; for (let n = 0; n < 24; n++) { const nav = new Nav(new Solids(boxes)), f = nav.field(STARTS[0].x, STARTS[0].z), bad = [...STARTS, ...GATES, ...W.loot, ...W.arms, ...heart].filter(q => { const c = nav.snap(q.x, q.z); return c < 0 || f[c] === 65535; }); if (n < 6) bad.push(...rooms.filter(q => { const c = nav.cell(q.x, q.z); return nav.open[c] && f[c] === 65535; })); if (!bad.length) break; if (n === 23) { real = W.loot.filter(l => !bad.includes(l)); break; }
     for (const q of bad) { let k = -1; const far = (b: Box) => Math.hypot(b.x - q.x, b.z - q.z); for (let i = 0; i < boxes.length; i++) if (!FIXED.has(boxes[i].kind) && far(boxes[i]) < 9 && (k < 0 || far(boxes[i]) < far(boxes[k]))) k = i; if (k < 0) continue; const g = boxes[k], j = props.findIndex(o => o.x === g.x && o.z === g.z && o.kind === g.kind); boxes.splice(k, 1); if (j >= 0) props.splice(j, 1); } }
   return { ...W, spawns: STARTS, exits: GATES, loot: real };
 }

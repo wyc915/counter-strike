@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { base, type City, ground } from '../core/city';
 import { building, type Mat, Panes } from './buildings';
-import { greens, litter, props, type Yard } from './dressing';
+import { greens, INDOOR, litter, props, type Yard } from './dressing';
 import { Forest } from './forest';
+import { LINING } from './interior';
 import { loadKit, loadWild } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
@@ -18,7 +19,7 @@ export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
 const FOG = 0x060709, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
 
 /** 不投影子的材質 */
-const FLAT = new Set<Mat>(['decal', 'sign', 'rubble', 'paving', 'paint']);
+const FLAT = new Set<Mat>(['decal', 'sign', 'rubble', 'paving', 'paint', 'lining']);
 /** 磨損的路面漆：依世界座標雜訊剝落 */
 function paint() { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.onBeforeCompile = s => { s.uniforms.nz = NOISE2; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=(modelMatrix*vec4(position,1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; uniform sampler2D nz;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float a=texture2D(nz,vQ*.6).b,b=texture2D(nz,vQ*.13+.3).g,c=texture2D(nz,vQ*2.7).r; if(a*.45+b*.35+c*.2<.46)discard; diffuseColor.rgb*=.55+.6*a; }'); }; return m; }
 
@@ -33,6 +34,7 @@ export class CityView {
       metal: surface(t.metal, { ...v, moss: .2, metalness: .4, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.6)*.8;' }), wood: surface(t.wood, { ...v, moss: .2 }), corrug: surface(t.corrug, { ...v, moss: .3, streak: .5 }), shutter: surface(t.shutter, { ...v, moss: .1, streak: .5, metalness: .5, ...ds }), paving: surface(t.paving, { ...v, moss: 0, glsl: 'wet=.55*sm(.63,.71,n1*.5+n2*.5); diffuseColor.rgb*=1.-.4*wet;' }), soil: surface(t.soil, { ...v, moss: 0, glsl: 'wet=.6*sm(.67,.73,n1*.6+n2*.4); diffuseColor.rgb*=.75-.3*wet;' }), trim: surface(t.metal, { ...v, moss: .1, metalness: .35, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.45);' }), rubble: surface(t.rubble, { ...v, moss: .15 }),
       cloth: surface(t.concrete, { ...v, moss: 0, wear: .8, ...ds }), sign: signMaterial(this.time), decal: new THREE.MeshStandardMaterial({ map: dm, vertexColors: true, roughness: .85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       asphalt: surface(t.asphalt, { ...v, moss: 0, glsl: 'wet=.88*sm(.585,.65,n1*.55+n2*.45); diffuseColor.rgb*=1.-.5*wet;' }), paint: paint(),
+      lining: surface(t.concrete, { ...v, wear: 0, moss: 0, streak: .12, glsl: LINING }),
       siding: surface(t.wood, { ...v, wear: .7, moss: .5, streak: .45, glsl: 'if(abs(wn.y)<.5){ float b=fract(vW.y/.19); diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.30,.62)*mix(.34,1.,sm(.0,.16,b))*(1.12-.22*b); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.17,.135)*(.5+n3),sm(.60,.72,n2*.6+n3*.4)*.8); }' }),
     };
     this.near = new Stream(this.root, quality ? 1 : .6); this.far = new Stream(this.root, quality ? 1 : .7);
@@ -43,10 +45,11 @@ export class CityView {
     this.ready = Promise.all([Promise.all([loadKit(), loadWild()]).then(([a, b]) => { const k = { ...a, ...b }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); }), ...wait]).then(() => undefined);
   }
   private dress() {
-    const zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
-    const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick };
+    const inside = new Map<string, Partial<Record<Mat, Mesher>>>(), zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
+    const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick, fine: (x, z, m) => { const k = `${Math.floor(x / 40)},${Math.floor(z / 40)}`; let q = inside.get(k); if (!q) inside.set(k, q = {}); return q[m] ??= new Mesher(); } };
     for (const b of this.city.buildings) building(b, { ...Y, juts: this.juts, pane: (x, z) => at(x, z).p }); props(Y); outskirts(Y); bridges(M); sidewalks(M); markings(M); litter(Y); greens(this.city, this.root);
-    const pm = paneMaterial(this.time); for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, !FLAT.has(m as Mat)); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build([...this.city.buildings.map(b => ({ x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, yaw: b.yaw })), ...blinds(this.city.sheds)]); this.root.updateMatrixWorld(true); const s = new THREE.Sphere(); this.root.traverse(q => { const o = q as THREE.Mesh, im = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || o.material instanceof THREE.ShaderMaterial) return; if (im.isInstancedMesh) { if (!im.boundingSphere) im.computeBoundingSphere(); s.copy(im.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius < 90) this.big.push({ o, x: s.center.x, z: s.center.z, r: s.radius }); });
+    for (const q of inside.values()) for (const [m, g] of Object.entries(q)) this.put(g, m as Mat, false, INDOOR);
+    const pm = paneMaterial(this.time); for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, !FLAT.has(m as Mat)); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build([...this.city.buildings.map(b => ({ x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, yaw: b.yaw })), ...blinds(this.city.sheds)]); this.root.updateMatrixWorld(true); const s = new THREE.Sphere(); this.root.traverse(q => { const o = q as THREE.Mesh, im = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || o.material instanceof THREE.ShaderMaterial) return; if (im.isInstancedMesh) { if (!im.boundingSphere) im.computeBoundingSphere(); s.copy(im.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius < 90) this.big.push({ o, x: s.center.x, z: s.center.z, r: s.radius + (o.userData.reach ?? 165) }); });
   }
   private sky(w: THREE.Scene, view: THREE.Scene) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: MOON }, env: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -62,7 +65,7 @@ export class CityView {
     const es = new THREE.Scene(), em = sky.clone(); em.material = sky.material.clone(); (em.material as THREE.ShaderMaterial).uniforms.env.value = 1; es.add(em); const pm = new THREE.PMREMGenerator(this.r), env = pm.fromScene(es, 0, 1, 2000).texture; pm.dispose(); w.add(sky); w.environment = env; w.environmentIntensity = 1.4; view.environment = env; view.environmentIntensity = 1.1; w.fog = new THREE.FogExp2(FOG, .011);
     const s = this.moon; s.castShadow = true; s.shadow.autoUpdate = false; s.shadow.mapSize.setScalar(this.quality ? 2048 : 1024); Object.assign(s.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 }); s.shadow.bias = -.0005; s.shadow.normalBias = .10; w.add(s, s.target);
   }
-  private put(m: Mesher, mat: Mat, cast = true) { if (!m.i.length) return; const o = new THREE.Mesh(m.geo(), this.mats[mat]); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; if (mat === 'decal') o.renderOrder = 1; this.root.add(o); }
+  private put(m: Mesher, mat: Mat, cast = true, reach = 165) { if (!m.i.length) return; const o = new THREE.Mesh(m.geo(), this.mats[mat]); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; if (mat === 'decal') o.renderOrder = 1; o.userData.reach = reach; this.root.add(o); }
   /** 逃生點：綠色信號煙與火光 */
   private makeFlare() {
     this.flare.add(plume([[0, .1, 0, 1]], this.time, { n: 84, life: 15, rise: 36, r: [.22, 4.6], lean: .16, alpha: .62, tint: [.13, .50, .20], glow: [.42, 1.5, .55], reach: 34, sky: [.085, .105, .12] })); const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .22, 10).rotateZ(1.5), new THREE.MeshStandardMaterial({ color: 0x3b7d42, emissive: 0x3cff60, emissiveIntensity: 14 })); c.position.y = .05; this.root.add(this.glow); const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.5, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58d070, transparent: true, opacity: .35, depthWrite: false })); ring.position.y = .03; this.flare.add(c, ring); this.root.add(this.flare); this.flare.visible = false;
@@ -72,7 +75,7 @@ export class CityView {
   /** 月光陰影框跟著玩家並對齊紋素；月光幾乎不動，每 6 次才重畫一次 */
   update(dt: number, at: THREE.Vector3, yaw = 0) {
     this.time.value += dt; const k = 84 / 2048 * 8; const n = this.frame++; if (n % 6 === 1 || !n) { const x = Math.round(at.x / k) * k, z = Math.round(at.z / k) * k; const y = Math.round(base(at.x, at.z)); this.moon.target.position.set(x, y, z); this.moon.position.set(x, y, z).addScaledVector(MOON, 95); this.moon.shadow.needsUpdate = true; }
-    this.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.near.update(at, this.fwd); this.far.update(at, this.fwd); this.forest.update(at, this.fwd); if (n % 10 === 0 || Math.hypot(at.x - this.seen.x, at.z - this.seen.z) > 8) for (const b of (this.seen.copy(at), this.big)) b.o.visible = Math.hypot(b.x - at.x, b.z - at.z) < b.r + 165; // 霧裡早就看不見的整塊不畫
+    this.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.near.update(at, this.fwd); this.far.update(at, this.fwd); this.forest.update(at, this.fwd); if (n % 10 === 0 || Math.hypot(at.x - this.seen.x, at.z - this.seen.z) > 8) for (const b of (this.seen.copy(at), this.big)) b.o.visible = Math.hypot(b.x - at.x, b.z - at.z) < b.r; // 霧裡早就看不見的整塊不畫
     if (n % 2 === 0) this.night.spots[n >> 1 & 1].shadow.needsUpdate = true; this.night.update(dt, at, this.fwd); for (const f of this.tick) f(at);
   }
 }

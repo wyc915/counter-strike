@@ -4,7 +4,7 @@ import { Mesher } from './mesh';
 import { NEON_COLORS, signUv } from './signs';
 import { local, type Sink } from './local';
 import { gap } from '../core/town';
-type P = [number, number, number]; export type Mat = 'brick' | 'plaster' | 'concrete' | 'panel' | 'dark' | 'metal' | 'wood' | 'corrug' | 'shutter' | 'paving' | 'asphalt' | 'soil' | 'trim' | 'rubble' | 'cloth' | 'sign' | 'decal' | 'paint' | 'siding';
+type P = [number, number, number]; export type Mat = 'brick' | 'plaster' | 'concrete' | 'panel' | 'dark' | 'metal' | 'wood' | 'corrug' | 'shutter' | 'paving' | 'asphalt' | 'soil' | 'trim' | 'rubble' | 'cloth' | 'sign' | 'decal' | 'paint' | 'siding' | 'lining';
 export const FLOOR = 3.4;
 const PAINT: P[][] = [[[1.25, 1.15, 1.08], [.95, .98, 1.02], [1.35, 1.25, 1.05]], [[1, .97, .9], [.85, .9, .88], [1, .9, .82]], [[1, .92, .76], [.80, .90, .84], [1.02, .82, .72], [.82, .88, .96], [1, .98, .92]], [[.9, .92, .95], [.8, .78, .74]]];
 /** 窗後房間的面：每片自帶房間種子、是否亮燈、種類與寬度 */
