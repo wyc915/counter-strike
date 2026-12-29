@@ -3,6 +3,7 @@ import meta from '../assets/humans.json';
 import url from '../assets/humans.bin?url';
 import { bytes } from '../core/bytes';
 import { type Packed, unpack } from './unpack';
+import type { Motion, Rig } from './rig';
 import mapInfo from '../assets/maps.json';
 
 export type Kind = keyof typeof meta.kinds;
@@ -16,8 +17,12 @@ export const worn = (k: Kind, slot: string) => KINDS[k].wear[slot] ?? [];
 export const hidden = (k: Kind) => u8(KINDS[k].hide);
 const TEX_URLS = import.meta.glob('../assets/tex/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, TEX = new Map<string, THREE.Texture>();
 export const photo = (n: string) => TEX.get(n)!;
-export const BONES = meta.bones as string[];
-export const PARENTS = meta.parents as number[];
+/** 尾巴：接在髖部後方，只有四足怪物使用，其他角色縮在髖部 */
+export const TAIL = ['tail1', 'tail2', 'tail3', 'tail4', 'tail5'];
+export const BONES = [...meta.bones as string[], ...TAIL];
+export const PARENTS = [...meta.parents as number[], ...TAIL.map((_, i) => i ? meta.bones.length + i - 1 : 0)];
+/** 沒有尾巴的模型：補上縮在髖部的尾骨 */
+export const tailed = (rest: THREE.Vector3[]) => { while (rest.length < BONES.length) rest.push(rest[0].clone()); return rest; };
 export const boneId = (n: string) => BONES.indexOf(n);
 let data: ArrayBuffer | null = null;
 const EXT_URLS = import.meta.glob('../assets/ext/*.bin', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, EXT = new Map<string, ArrayBuffer>();
@@ -60,9 +65,16 @@ export function maps(name: string, r: THREE.WebGLRenderer, geo: THREE.BufferGeom
 
 const u16 = ([o, n]: number[]) => new Uint16Array(data!, o, n), u8 = ([o, n]: number[]) => new Uint8Array(data!, o, n);
 type V3 = [number, number, number];
-export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 攻擊時張開的角度 */ gape?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; /** 平時手指彎曲程度，預設 .85 */ grip?: number; /** 雙手持長斧 */ axe?: boolean; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
+/** 命中範圍的一段：骨頭 a 到 b 的膠囊（m）；a 與 b 相同時為球，往上 ext、往前 fwd 偏移。limb 為 0 左前（手）、1 右前、2 左後（腿）、3 右後；outer 為斷肢後會消失的那一段 */
+export interface Hit { a: string; b: string; r: number; part: 'head' | 'torso' | 'limb'; ext?: number; fwd?: number; limb?: number; outer?: boolean }
+/** 體型或動作與一般人形不同的怪物，由 src/actors/beasts 各檔提供 */
+export interface Body {
+  /** 擺出整個姿勢並套用到骨架；回傳 false 時改用原本的步態 */ pose?(r: Rig, m: Motion, blend: number): boolean;
+  /** 取代預設的命中範圍 */ hits?: Hit[]; /** 整個身體（含尾巴）到腳下原點的最遠距離（m），用於視野與命中的初步判斷 */ span?: number; /** 某個速度下一個步態週期前進的距離（m） */ stride?(speed: number): number;
+}
+export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 攻擊時張開的角度 */ gape?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; /** 平時手指彎曲程度，預設 .85 */ grip?: number; /** 雙手持長斧 */ axe?: boolean; /** 自訂的身體 */ body?: Body; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
 export function anatomy(kind: Kind): Anatomy {
-  const k = meta.kinds[kind], rest = k.rest.map(a => new THREE.Vector3(...a as V3)), tip = k.tip.map(a => new THREE.Vector3(...a as V3));
+  const k = meta.kinds[kind], rest = tailed(k.rest.map(a => new THREE.Vector3(...a as V3))), tip = tailed(k.tip.map(a => new THREE.Vector3(...a as V3)));
   return { height: k.height, eye: new THREE.Vector3(...k.eyeC as V3), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() };
 }
 /** 位移函式：回傳沿法線的位移（m），或直接改寫頂點 */

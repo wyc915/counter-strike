@@ -2,13 +2,13 @@
 
 來源（皆為 OpenGameArt 的 CC0 作品，各自解壓到同一個目錄下的子目錄）：
   Zombies Sound Pack、Monster Sound Pack Volume 1、80 CC0 creature SFX
-用法：python3 -I tools/monster_sounds.py <存放三包錄音的目錄>
+用法：python3 -I tools/monster_sounds.py <存放三包錄音的目錄> [輸出目錄 [只做哪幾種怪物…]]
 輸出：src/assets/snd/beasts.mp3 與 beasts.json（每段的起點與長度），格式與 guns.* 相同
 
 每種怪物有 idle（閒晃低吟）、alert（發現與追擊）、attack（出手）、hurt（中彈）、die（倒下）。
 做法：變速改變體型感 → 疊上第二、三層錄音 → 喉音顫動與飽和 → 統一響度。
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
 
@@ -68,12 +68,17 @@ beast('brute', [[Z(17, .62), M(9, .5, .3)], [Z(21, .60), C('monster_07', .9, .5)
 beast('axeman', [[C('breath', .50), Z(17, .60, .10, .2)], [C('breath', .44)], [C('breath', .56), Z(18, .55, .08, .3)]], [[C('breath', .62), Z(2, .56, .55, .15)], [C('breath', .55), Z(13, .56, .55, .1)], [Z(10, .54, .7), C('breath', .6, .6)]], [[Z(12, .56), C('breath', .7, .4)], [Z(13, .54), M(9, .5, .3)], [Z(10, .52), M(5, .55, .3)]], [[Z(5, .56)], [Z(4, .54)], [Z(3, .55), M(8, .55, .3)]], [[Z(17, .48), C('breath', .42, .8, .7)], [Z(18, .46), C('breath', .40, .8, .9)]], low=.25, drive=1.7, flutter=.12, crisp=.35, cut=3600)
 beast('tyrant', [[Z(17, .42), M(2, .4, .4, .3)], [Z(18, .40), C('monster_04', .55, .6)], [Z(21, .42), M(1, .4, .3, .4)]], [[M(2, .42), Z(16, .44, .9), C('scream_02', .42, .4, .1)], [M(1, .40), Z(20, .42, .9), M(14, .4, .6, .3)], [M(14, .42), M(3, .4, .8, .15), Z(15, .42, .9)]], [[M(16, .44), Z(12, .46, .8)], [M(15, .42), Z(19, .42, .7)], [M(5, .42), Z(9, .44, .8)]], [[Z(3, .44), M(8, .42, .6)], [Z(6, .42), M(9, .42, .5)], [Z(22, .42)]], [[M(2, .32), Z(16, .34, 1, .3), C('scream_02', .3, .4, .4)], [M(1, .32), Z(17, .32, 1, .4)]], low=.3, drive=2.4, flutter=.2, crisp=1., cut=6500)
 
+# 其他怪物各自一檔，共用上面的工具
+for f in sorted(os.listdir(os.path.join(ROOT, 'tools/voices'))):
+    if f.endswith('.py') and (len(sys.argv) < 4 or f[:-3] in sys.argv[3:]): exec(compile(open(os.path.join(ROOT, 'tools/voices', f)).read(), f, 'exec'))
+if len(sys.argv) > 3: S = {k: v for k, v in S.items() if re.sub(r'\d$', '', k.split('.')[0]) in sys.argv[3:]}
+
 # ── 打包：開頭放對齊脈衝，與 guns.mp3 相同 ──
 gap = int(.06 * SR); lead = np.zeros(int(.2 * SR)); lead[int(.1 * SR)] = .95; parts, at, idx = [lead], len(lead), {}
 for k, v in S.items():
     idx[k] = []
     for x in v: idx[k].append([round(at / SR - .1, 5), round(len(x) / SR, 4)]); parts += [x, np.zeros(gap)]; at += len(x) + gap
-all_ = np.concatenate(parts); out = os.path.join(ROOT, 'src/assets/snd')
+all_ = np.concatenate(parts); out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'src/assets/snd')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '80k', os.path.join(out, 'beasts.mp3')], input=all_.astype(np.float32).tobytes(), check=True)
 json.dump(idx, open(os.path.join(out, 'beasts.json'), 'w'), separators=(',', ':'))
 print(f'{at / SR:.1f}s', os.path.getsize(os.path.join(out, 'beasts.mp3')) // 1024, 'KB')

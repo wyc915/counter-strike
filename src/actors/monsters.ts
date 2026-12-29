@@ -2,6 +2,7 @@ import type { Look, Surf } from './skins';
 import { noise3 } from './skins';
 import { type Anatomy, NOISE } from './body';
 import type { Model } from './imported';
+import { BEASTS } from './beasts';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -155,7 +156,7 @@ export const LOOKS: Record<string, Look> = {
   brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x2b2f2c, false, true); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
   leaper: look(39.6, POUNCE, { attach: spines }),
   bloater: look(27.4, BLOAT, { attach: sacs }),
-  axeman: look(17.3, LUMBER),
+  axeman: look(17.3, LUMBER), ...Object.fromEntries(Object.entries(BEASTS).map(([k, b]) => [k, look(b.seed, b.model, b.extra)])),
   tyrant: look(45.7, HUNTER, { attach: A => [...core(A), ...amber(A)] }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */

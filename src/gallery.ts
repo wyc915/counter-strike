@@ -2,7 +2,7 @@ import { nextSight, SIGHT_NAME, SIGHTS } from './core/sights';
 import { onLang, tr } from './lang';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { animate, STRIDE } from './actors/rig';
+import { animate, cycle } from './actors/rig';
 import type { Armory } from './armory';
 import { type Mood, sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
@@ -75,7 +75,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
 
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
-    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1))); $('loading').hidden = true;
+    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;
       $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = tr('模型載入失敗，請重新整理後再試一次'); });
   }
@@ -146,7 +146,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if ((held || beast) && isOn('slowmo')) dt *= .2;
     if (held) { holdFrame(dt); return; }
     if (range.active) { range.update(dt); r.toneMappingExposure = .5; range.render(r); r.toneMappingExposure = 1; return; }
-    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / (STRIDE[m.gait] * beast.rig.A.height); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; swell(beast); if (beast.type === 'leaper') { const fly = m.style === 4 && act > .55 && act < .92; m.air = THREE.MathUtils.damp(m.air ?? 0, fly ? 1 : 0, 14, dt); } if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
+    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / cycle(beast.rig.A, m); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; swell(beast); if (beast.type === 'leaper') { const fly = m.style === 4 && act > .55 && act < .92; m.air = THREE.MathUtils.damp(m.air ?? 0, fly ? 1 : 0, 14, dt); } if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
     const p = gun.pose; p.explode = Math.abs(p.explode - explode) < .0005 ? explode : damp(p.explode, explode, 8, dt); p.collapsed = damp(p.collapsed, collapse, 10, dt);
     cyc += dt; p.charge = c(cyc, 0, .3) * (1 - c(cyc, .4, .46)); p.bolt = p.charge; if (gun.spec.boltAction) { p.turn = c(cyc, 0, .16) * (1 - c(cyc, .52, .66)); p.bolt = c(cyc, .15, .32) * (1 - c(cyc, .38, .52)); } if (cyc < 1) p.cover = Math.max(p.cover, c(cyc, .02, .1)); else p.cover = damp(p.cover, 0, cyc > 3 ? 6 : 0, dt);
     gun.update(); demo.visible = p.explode > .5; stage.scale.setScalar(gun.show.scale * (1 - p.explode * .28)); stage.position.set(p.explode * -.03, p.explode * .03, 0);

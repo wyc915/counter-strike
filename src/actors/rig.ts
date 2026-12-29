@@ -54,16 +54,18 @@ export class Rig {
   }
 }
 
-export type Gait = 'walk' | 'run' | 'crawl' | 'waddle' | 'stomp' | 'prowl';
+export type Gait = 'walk' | 'run' | 'crawl' | 'waddle' | 'stomp' | 'prowl' | 'quad';
 export interface Motion { /** 凌空撲擊的程度 0–1 */ air?: number; /** 攀在牆上的程度 0–1，抬頭看向牆外 */ hang?: number; /** 摔倒經過秒數，0 為站著 */ down?: number;  gait: Gait; speed: number; phase: number; time: number; /** 0–1 攻擊進度，<0 為未攻擊 */ attack: number; style: number; /** 受擊晃動 */ hit: number; hitDir: number; /** 死亡經過秒數，<0 為存活 */ dead: number; seed: number; look: number; /** 已斷的手腳 */ gone?: number }
 export const newMotion = (gait: Gait, seed: number): Motion => ({ gait, speed: 0, phase: seed % 1, time: seed * 10, attack: -1, style: 0, hit: 0, hitDir: 0, dead: -1, seed, look: 0 });
 /** 每跨一個週期前進的距離（以身高計） */
-export const STRIDE: Record<Gait, number> = { walk: .62, run: 1.65, crawl: .55, waddle: .6, stomp: .95, prowl: 1.15 };
-const DUTY: Record<Gait, number> = { walk: .66, run: .40, crawl: .6, waddle: .68, stomp: .64, prowl: .5 };
-const bump = (x: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, x)));
+export const STRIDE: Record<Gait, number> = { walk: .62, run: 1.65, crawl: .55, waddle: .6, stomp: .95, prowl: 1.15, quad: 1.1 };
+/** 目前步態與速度下，一個週期前進的距離（m） */
+export const cycle = (A: Anatomy, m: Motion) => m.gait !== 'crawl' && A.body?.stride?.(m.speed) || STRIDE[m.gait] * A.height;
+const DUTY: Record<Gait, number> = { walk: .66, run: .40, crawl: .6, waddle: .68, stomp: .64, prowl: .5, quad: .6 };
+export const bump = (x: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, x)));
 
 /** 攻擊的四段節奏（0–1）；傷害在進度 .45 判定，擊出須在此之前到位 */
-function strike(a: number, style = 0) {
+export function strike(a: number, style = 0) {
   if (style === 4 && a >= 0) return { wind: ss(a, 0, .3), blow: 0, thru: 0, step: 0, open: ss(a, .05, .25) }; // 跳躍者：伏低蓄力並嘶吼
   if (style === 3 && a >= 0) return { wind: ss(a, 0, .55), blow: 0, thru: 0, step: ss(a, 0, .4) * .5, open: ss(a, 0, .3) }; // 自爆者：高舉膿囊，全身鼓脹
   if (a < 0) return { wind: 0, blow: 0, thru: 0, step: 0, open: 0 };
@@ -92,11 +94,12 @@ export interface Hands { pitch: number; crouch: number; blade: number; cheek: nu
 /** 右手還在才拿得到斧頭 */
 const armedAxe = (r: Rig, m: Motion) => !!r.A.axe && !((m.gone ?? 0) & 2);
 export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
+  if (!hands && r.A.body?.pose?.(r, m, blend)) return;
   const A = r.A, H = A.height, k = H / 1.75, G = m.gait, moving = Math.min(1, m.speed / .35), ph = m.phase * Math.PI * 2, idle = Math.sin(m.time * 1.7 + m.seed * 9), nz = Math.sin(m.time * 1.1 + m.seed * 5) * .5 + Math.sin(m.time * 2.3 + m.seed) * .5 + (m.style === 3 && m.attack > 0 ? Math.sin(m.time * 62) * 2.2 * m.attack : 0);
   const lame = m.seed % 1 > .5 ? 'L' : 'R', a = m.attack, atk = a >= 0; r.reset();
   if (m.dead >= 0) return die(r, m, blend);
   if (m.down) return die(r, { ...m, dead: Math.min(m.down * 1.7, .86), hitDir: 0 }, blend);
-  if (G === 'crawl') return crawl(r, m, blend); if (G === 'prowl') return prowl(r, m, blend);
+  if (G === 'crawl') return crawl(r, m, blend); if (G === 'prowl' || G === 'quad') return prowl(r, m, blend);
   const hu = hands ? .3 : (A.hunch ?? 1) + (A.axe ? ss(m.speed, 2, 3.4) * .9 : 0), lean = hu * { walk: .16, run: .5, waddle: .17, stomp: .22, crawl: 0 }[G], stoop = hu * { walk: .2, run: .1, waddle: .26, stomp: .30, crawl: 0 }[G], drop = { walk: .035, run: .11, waddle: .055, stomp: .06, crawl: 0 }[G] * k + (hands ? hands.crouch * .42 * k : 0);
   // style：0、1 為右手、左手；2 為雙手（感染者撲抓、巨漢與暴君重砸）
   const { wind, blow, thru, step, open } = strike(a, m.style), spew = atk && m.style === 5, both = m.style > 1 && !spew || G === 'walk' && m.style === 0, slam = G === 'stomp' && both, lead = m.style === 1 ? 'R' : 'L', push = { walk: .20, run: .34, waddle: .05, stomp: .26, crawl: 0 }[G] * k * (1 - moving), sway = { walk: .07, run: .05, waddle: .09, stomp: .06, crawl: 0 }[G];

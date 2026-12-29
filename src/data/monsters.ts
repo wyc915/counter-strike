@@ -1,11 +1,12 @@
 import type { WeaponSpec } from './weapons';
 /** 同一種怪物的不同外觀（LOOKS 的名稱），依編號輪流出現 */
-export const VARIANTS: Partial<Record<MonsterId, string[]>> = { walker: ['walker', 'walker2'], spitter: ['spitter', 'spitter2', 'spitter3'] };
+export const VARIANTS: Partial<Record<MonsterId, string[]>> = { walker: ['walker', 'walker2'], spitter: ['spitter', 'spitter2', 'spitter3'], resident: ['resident', 'resident2'] };
 export const lookOf = (type: MonsterId, id: number) => { const v = VARIANTS[type]; return v ? v[id % v.length] : type; };
 /** 雕塑的兩種噴吐者沿用同一組叫聲 */ export const voiceOf = (look: string) => look.replace(/^spitter\d$/, 'spitter');
-export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'bloater' | 'leaper' | 'brute' | 'axeman' | 'tyrant';
+export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'bloater' | 'leaper' | 'brute' | 'axeman' | 'hound' | 'husk' | 'resident' | 'cow' | 'croc' | 'tyrant' | 'ravager';
 export type Part = 'head' | 'torso' | 'limb' | 'heart';
-export interface MonsterSpec { id: MonsterId; name: string; intro: string; hp: number; speed: number; damage: number; reach: number; /** 攻擊動作秒數 */ attack: number; cooldown: number; radius: number; height: number; /** 護甲部位 */ armor?: Part[]; /** 外部模型作者（CC BY 必須標示） */ credit?: string; tier: '一般' | '菁英' | 'Boss'; weak: string; /** 打斷一隻手、一條腿所需的傷害（佔總生命的比例），0 為不會斷 */ limb: [number, number] }
+/** 每場隨機一隻 */ export const BOSSES: MonsterId[] = ['tyrant', 'ravager'];
+export interface MonsterSpec { /** 四足：斷腿後跛行而不是爬行 */ quad?: boolean; /** 突進：距離範圍（m）、速度（m/s）、間隔秒數 */ rush?: { min: number; max: number; speed: number; wait: number }; /** 揮擊後立刻再接一下的機率 */ combo?: number; id: MonsterId; name: string; intro: string; hp: number; speed: number; damage: number; reach: number; /** 攻擊動作秒數 */ attack: number; cooldown: number; radius: number; height: number; /** 護甲部位 */ armor?: Part[]; /** 外部模型作者（CC BY 必須標示） */ credit?: string; tier: '一般' | '菁英' | 'Boss'; weak: string; /** 打斷一隻手、一條腿所需的傷害（佔總生命的比例），0 為不會斷 */ limb: [number, number] }
 export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   walker: { id: 'walker', limb: [.32, .38], name: '感染者', intro: '數量最多，走得慢但會成群包圍', hp: 100, speed: 1.35, damage: 14, reach: 1.25, attack: 1.1, cooldown: .5, radius: .34, height: 1.75, tier: '一般', weak: '頭部', credit: 'Aiden Studios、Sho 80（CC BY 4.0，經修改）' },
   runner: { id: 'runner', limb: [.35, .40], name: '奔跑者', intro: '發現目標後全速衝刺，血量低', hp: 70, speed: 5.4, damage: 11, reach: 1.3, attack: .7, cooldown: .35, radius: .34, height: 1.90, tier: '一般', weak: '頭部', credit: 'shedmon（CC BY 4.0，經修改）' },
@@ -15,6 +16,12 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   leaper: { id: 'leaper', limb: [.30, .30], name: '跳躍者', intro: '四肢著地，爬上牆面後凌空撲下', hp: 110, speed: 4.3, damage: 15, reach: 1.45, attack: .85, cooldown: .7, radius: .42, height: 2.0, tier: '一般', weak: '頭部；空中打中會摔落，斷腿就跳不起來', credit: 'Fridge（CC BY 4.0，經修改）' },
   brute: { id: 'brute', limb: [.26, .32], name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 1040, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.2, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲', credit: 'ItsKrish7（CC BY 4.0，經修改）' },
   axeman: { id: 'axeman', limb: [.28, .34], name: '持斧工人', intro: '拖著長斧緩緩逼近，靠近後突然加速揮砍', hp: 420, speed: 1.25, damage: 45, reach: 2.25, attack: 1.5, cooldown: .9, radius: .5, height: 2.10, tier: '菁英', weak: '頭部；打斷右手會掉斧頭', credit: '本專案自行雕塑' },
+  resident: { id: 'resident', limb: [.30, .36], name: '殭屍居民', intro: '小鎮原本的居民，滿嘴是血，看到人就撲上來啃咬', hp: 90, speed: 1.6, damage: 13, reach: 1.25, attack: 1.0, cooldown: .5, radius: .34, height: 1.74, tier: '一般', weak: '頭部', credit: '本專案自行雕塑' },
+  hound: { id: 'hound', quad: true, rush: { min: 2.4, max: 6.5, speed: 8.5, wait: 2.5 }, limb: [.40, .40], name: '殭屍犬', intro: '跑得最快，會突然撲咬；身形矮小不好瞄準', hp: 60, speed: 6.2, damage: 12, reach: 1.35, attack: .75, cooldown: .5, radius: .34, height: .82, tier: '一般', weak: '頭部；打斷腿就跑不快', credit: '本專案自行雕塑' },
+  husk: { id: 'husk', rush: { min: 2.2, max: 5, speed: 5.5, wait: 4 }, limb: [.30, .36], name: '蒼白者', intro: '全身潰爛發白，靠近後會猛然前撲抓人', hp: 160, speed: 2.2, damage: 19, reach: 1.45, attack: 1.0, cooldown: .6, radius: .36, height: 1.88, tier: '一般', weak: '頭部', credit: '本專案自行雕塑' },
+  cow: { id: 'cow', quad: true, rush: { min: 4, max: 11, speed: 9, wait: 5 }, limb: [.30, .30], name: '殭屍牛', intro: '平時緩步遊蕩，激怒後低頭直線衝撞', hp: 320, speed: 1.7, damage: 30, reach: 2.0, attack: 1.5, cooldown: 1.2, radius: .62, height: 1.62, tier: '一般', weak: '頭部；衝撞時往旁邊閃', credit: '本專案自行雕塑' },
+  croc: { id: 'croc', quad: true, rush: { min: 2.6, max: 5.5, speed: 7, wait: 4 }, limb: [.32, .32], name: '殭屍鱷', intro: '貼地潛伏，鱗甲很厚，會突然竄出咬合', hp: 380, speed: 1.5, damage: 34, reach: 2.1, attack: 1.2, cooldown: 1, radius: .60, height: .95, armor: ['torso'], tier: '一般', weak: '頭部；背上鱗甲會擋掉小口徑子彈', credit: '本專案自行雕塑' },
+  ravager: { id: 'ravager', rush: { min: 4, max: 13, speed: 8, wait: 6 }, combo: .55, limb: [.12, 0], name: '裂爪', intro: '守在逃生點附近，會高速突進並以巨爪連續揮砍', hp: 7600, speed: 3.0, damage: 44, reach: 2.8, attack: 1.15, cooldown: .8, radius: .6, height: 2.50, tier: 'Boss', weak: '頭部；打斷右手巨爪可減弱攻擊', credit: '本專案自行雕塑' },
   tyrant: { id: 'tyrant', limb: [.10, 0], name: '暴君', intro: '守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液', hp: 8400, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: '本專案自行雕塑' },
 };
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
