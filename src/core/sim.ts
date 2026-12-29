@@ -15,7 +15,7 @@ export interface Player { id: string; name: string; /** 外觀（core/squad.ts�
 export interface Pickup { id: number; kind: 'ammo' | 'med' | 'gun'; gun?: string; x: number; z: number; /** 槍內剩餘彈數，-1 為滿 */ mag: number; /** 槍上的瞄準鏡 */ sight?: Sight }
 export interface Acid { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; /** >0 表示已落地成為酸池，為剩餘秒數 */ pool: number }
 export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: number } | { e: 'kill'; m: number; type: MonsterId; by: string; head: boolean; x: number; z: number } | { e: 'growl' | 'swing' | 'spit' | 'slam' | 'splash' | 'fuse' | 'boom' | 'shriek' | 'land'; type?: MonsterId; x: number; z: number } | { e: 'got'; id: string; p: Pickup } | { e: 'down' | 'up' | 'healed'; id: string } | { e: 'frag'; id: string; /** 空字串表示倒在安全區外 */ by: string; gun: string; head: boolean } | { e: 'over'; won: boolean; /** 對戰模式的優勝者，沒有人存活時為空字串 */ winner?: string } | { e: 'boss'; x: number; z: number };
-export const EXIT_R = 4.5, EXIT_TIME = 12, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
+export const EXIT_R = 4.5, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
 /** 對戰模式撒在路上的槍，每種只有一把；開場身上只有球棒 */
@@ -129,7 +129,7 @@ export class Sim {
       if (live.length) this.monsters = this.monsters.filter(m => m.state === 'dead' || m.id === this.bossId || m.type === 'brute' || live.some(p => Math.hypot(p.x - m.x, p.z - m.z) < 115)); // 落後太遠的收回，改在附近補上
       const cap = Math.min(30, D.count + Math.floor(this.time / 50) + (this.players.size - 1) * 5 + (this.hold > 0 ? 6 : 0) + (hot ? 6 : 0)); for (let k = 0, n = this.monsters.filter(m => m.state !== 'dead' && (m.id === this.bossId || m.type === 'brute' ? live.some(p => Math.hypot(p.x - m.x, p.z - m.z) < 115) : true)).length; k < 3 && n < cap - (k ? 8 : 0); k++, n++) { const p = this.free(26), m = this.add(this.time > 120 && this.R() < (hot ? .1 : .05) ? 'brute' : this.roll(), p.x, p.z); if (this.R() < .6) { m.state = 'chase'; m.t = 0; } } }
     // 逃生：存活者全部待在撤離區才會倒數
-    const inZone = live.filter(p => Math.hypot(p.x - this.exit.x, p.z - this.exit.z) < EXIT_R); if (inZone.length === live.length) { this.hold += dt; if (this.hold >= EXIT_TIME) { this.phase = 'won'; this.events.push({ e: 'over', won: true }); } } else this.hold = Math.max(0, this.hold - dt * 2);
+    const inZone = live.filter(p => Math.hypot(p.x - this.exit.x, p.z - this.exit.z) < EXIT_R); if (inZone.length === live.length) { this.hold += dt; if (this.hold >= D.exit) { this.phase = 'won'; this.events.push({ e: 'over', won: true }); } } else this.hold = Math.max(0, this.hold - dt * 2);
   }
   /** 成員端：套用房主快照 */
   apply(s: Snapshot, me: string) {

@@ -1,6 +1,6 @@
 import { tr } from '../lang';
 import { DIFFICULTY, type Difficulty } from '../data/monsters';
-import { EXIT_TIME, MAX_HP, type Player, type Sim } from '../core/sim';
+import { MAX_HP, type Player, type Sim } from '../core/sim';
 import { outside } from '../core/zone';
 import { sfx } from '../audio';
 const $ = (id: string) => document.getElementById(id)!, el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -9,7 +9,7 @@ export interface HudState { me: Player; sim: Sim; yaw: number; boss: number; inE
 /** 遊戲中的資訊顯示 */
 export class Hud {
   private wounds: { e: HTMLElement; x: number; z: number; t: number }[] = []; private noteT = 0; private bannerT = 0; private beatT = 0; private red = 0; private bile = 0; private drops: { e: HTMLCanvasElement; t: number; life: number; run: number; y: number }[] = [];
-  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', tr(duel ? tr('互相對戰') : DIFFICULTY[d].name) + (code ? '　' + tr('房號 {0}', code) : '')); if (duel) this.banner(tr('活到最後'), tr('身上只有球棒，槍散落在路上，每種只有一把')); else this.banner(tr('前往綠煙撤離'), tr('煙柱下方就是逃生點，待滿 12 秒即可離開')); $('keys').hidden = true; }
+  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', tr(duel ? tr('互相對戰') : DIFFICULTY[d].name) + (code ? '　' + tr('房號 {0}', code) : '')); if (duel) this.banner(tr('活到最後'), tr('身上只有球棒，槍散落在路上，每種只有一把')); else this.banner(tr('前往綠煙撤離'), tr('煙柱下方就是逃生點，待滿 {0} 秒即可離開', DIFFICULTY[d].exit)); $('keys').hidden = true; }
   end() { $('play').hidden = true; $('locker').hidden = $('shelf').hidden = false; $('keys').hidden = false; }
   slots(list: { key: number; name: string; on: boolean }[]) { $('slots').replaceChildren(...list.map(q => { const e = el('li', q.on ? 'on' : ''); e.append(el('kbd', '', String(q.key)), el('span', '', tr(q.name))); return e; })); }
   feed(text: string, mine: boolean) { const f = $('feed'), e = el('li', mine ? 'mine' : '', text); f.append(e); while (f.children.length > 5) f.firstChild!.remove(); setTimeout(() => e.remove(), 6000); }
@@ -39,7 +39,7 @@ export class Hud {
     const half = 200, at = (a: number) => a / 1.31 * half, a = rel(dx, dz), d = Math.hypot(dx, dz), x = Math.max(-half + 14, Math.min(half - 14, at(a))); const m = $('exit-mark'); m.style.transform = `translateX(${x}px)`; m.dataset.side = Math.abs(a) > 1.22 ? (a < 0 ? 'l' : 'r') : ''; const far = Z ? outside(me, Z.next) : 0, zone = !Z || Z.left <= 0 ? '' : '　' + (Z.shrinking ? tr('縮圈中') : tr('{0} 後縮圈', `${Math.floor(Math.ceil(Z.left) / 60)}:${String(Math.ceil(Z.left) % 60).padStart(2, '0')}`)) + (far > 0 && !me.gone ? '　' + tr('距離 {0} m', Math.ceil(far)) : ''); m.hidden = !!Z && (far <= 0 || me.gone); const duel = sim.rules === 'duel', all = [...sim.players.values()]; put('exit-dist', duel ? tr('存活 {0}／{1}', all.filter(p => !p.gone).length, all.length) + zone : `${tr(sim.exit.name)}　${Math.round(d)} m`);
     put('med-n', String(me.med)); $('med').classList.toggle('none', !me.med);
     [...$('dirs').children].forEach((e, i) => { let q = i * Math.PI / 4 + s.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); const h = e as HTMLElement; h.style.transform = `translateX(${at(q)}px) translateX(-50%)`; h.style.opacity = Math.abs(at(q)) < half - 16 ? '' : '0'; });
-    $('hold').hidden = !(sim.hold > 0 || s.inExit) || sim.phase !== 'play'; if (!$('hold').hidden) { put('hold-text', sim.hold > 0 ? tr('撤離倒數 {0} 秒', Math.ceil(EXIT_TIME - sim.hold)) : tr('等待其他隊友進入撤離區')); $('hold').style.setProperty('--v', String(sim.hold / EXIT_TIME)); }
+    $('hold').hidden = !(sim.hold > 0 || s.inExit) || sim.phase !== 'play'; if (!$('hold').hidden) { put('hold-text', sim.hold > 0 ? tr('撤離倒數 {0} 秒', Math.ceil(DIFFICULTY[sim.difficulty].exit - sim.hold)) : tr('等待其他隊友進入撤離區')); $('hold').style.setProperty('--v', String(sim.hold / DIFFICULTY[sim.difficulty].exit)); }
     $('boss').hidden = s.boss < 0; if (s.boss >= 0) $('boss').style.setProperty('--v', String(Math.max(0, s.boss)));
     put('prompt', s.prompt); this.noteT -= dt; $('note-line').style.opacity = this.noteT > 0 ? '1' : '0'; this.bannerT -= dt; $('banner').style.opacity = this.bannerT > 0 ? '1' : '0';
     for (const w of this.wounds) { w.t += dt; w.e.style.transform = `rotate(${rel(w.x - me.x, w.z - me.z)}rad)`; w.e.style.opacity = String(1 - w.t / 1.4); if (w.t > 1.4) w.e.remove(); } this.wounds = this.wounds.filter(w => w.t <= 1.4);
