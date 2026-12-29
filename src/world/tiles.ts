@@ -42,6 +42,8 @@ export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wea
     if (repeat !== 1) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '');
   }; m.customProgramCacheKey = () => `s|${repeat}|${glsl}`; return m;
 }
+/** 樹皮：只有顏色與法線，粗糙度沿用土地的 */
+export const barkTile = (soil: Tile, wait: Promise<unknown>[]): Tile => { const L = new THREE.TextureLoader(), one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one('bark.d'); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one('bark.n'), orm: soil.orm, size: 1 }; };
 /** 表面掃描（Poly Haven，CC0），由 tools/scene_textures.py 打包；r 檔為 AO／粗糙／金屬 */
 const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 export const sceneUrl = (n: string) => URLS[`../assets/scene/${n}.webp`];

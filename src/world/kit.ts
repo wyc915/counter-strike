@@ -2,14 +2,18 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import url from '../assets/scene/props.glb?url';
+import wildUrl from '../assets/scene/wild.glb?url';
 import { bytes } from '../core/bytes';
 export interface Part { g: THREE.BufferGeometry; m: THREE.MeshStandardMaterial }
 export type Kit = Record<string, Part[]>;
 /** 場景模型包（Poly Haven，CC0），由 tools/scene_assets.mjs 打包 */
 let kit: Promise<Kit> | undefined;
 /** 街景與室內靶場共用同一份模型 */
-export const loadKit = () => kit ??= parse();
-async function parse(): Promise<Kit> {
+export const loadKit = () => kit ??= parse(url);
+let wild: Promise<Kit> | undefined;
+/** 城外的自然物與營地用品 */
+export const loadWild = () => wild ??= parse(wildUrl);
+async function parse(url: string): Promise<Kit> {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await bytes(url), ''), out: Kit = {}; scene.updateMatrixWorld(true);
   for (const n of scene.children) { const parts: Part[] = out[n.name] = []; n.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh) return; const m = q.material as THREE.MeshStandardMaterial, g = plain(q.geometry).applyMatrix4(q.matrixWorld); for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4; const ph = m as THREE.MeshPhysicalMaterial; if (ph.transmission) { ph.transmission = 0; ph.thickness = 0; m.transparent = true; m.opacity = .45; } /* transmission 會讓 three 把整個場景多畫一次 */ m.side = m.alphaTest || /wire|weed/.test(m.name) ? THREE.DoubleSide : THREE.FrontSide; if (/wire|weed/.test(m.name)) { m.transparent = false; m.alphaTest = .4; } parts.push({ g, m }); }); }
   return out;

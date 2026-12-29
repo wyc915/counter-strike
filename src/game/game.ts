@@ -2,7 +2,7 @@ import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
 import { listen, sfx } from '../audio';
-import { type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids } from '../core/city';
+import { base, type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { type Load, Weapon } from '../core/weapon';
@@ -46,7 +46,7 @@ export class Game extends Shooter {
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
     addEventListener('keydown', e => { if (!this.playing || e.repeat) return; const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= SLOTS) this.pick(n); else if (n === SLOTS + 1) this.pick(0); if (e.code === 'KeyQ') this.heal(); if (e.code === 'KeyM') { this.map.toggle(); sfx.rustle(0, 2.4); } if (e.code === 'KeyF') { this.torch = !this.torch; sfx.click(); } if (e.code === 'KeyC') this.crouch = !this.crouch; if (e.code === 'KeyE' && this.near?.kind === 'gun' && !this.mateDown()) this.grab(this.near); if (e.code === 'Space') { e.preventDefault(); if (this.grounded) { this.vy = 4.7; this.crouch = false; } } });
   }
-  protected place: Place = { floor: (x, z, y) => { const f = this.solids.floor(x, z, y, .02); return f || ground(x, z); }, wall: (p, d) => { const h = this.solids.ray(p, d); return h && h.t <= 1 ? new THREE.Vector3(...h.n) : null; }, land: (id, p, v) => sfx.drop(id, p.x, p.z, .4 + v * .6) };
+  protected place: Place = { floor: (x, z, y) => { const b = base(x, z), f = this.solids.floor(x, z, y - b, .02); return f ? b + f : ground(x, z); }, wall: (p, d) => { const h = this.solids.ray(p, d); return h && h.t <= 1 ? new THREE.Vector3(...h.n) : null; }, land: (id, p, v) => sfx.drop(id, p.x, p.z, .4 + v * .6) };
   private get playing() { return this.active && this.locked && !!this.me && !this.me.down && !this.me.gone && !this.over; }
   protected get armed() { return this.playing && this.swapT <= 0 && this.healT <= 0; }
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
@@ -85,7 +85,7 @@ export class Game extends Shooter {
       else if (m.t === 'take') S.take(from, num(m.pid, 0, 1e9)); else if (m.t === 'drop' && this.guns.ids.includes(str(m.gun))) S.put(from, str(m.gun), num(m.mag, 0, 999), sightOf(str(m.gun), m.sight)); return; }
     if (m.t === 'snap') { const s = m.s as Snapshot; if (s.time < this.lastSnap && s.phase === 'play') return; this.lastSnap = s.time; S.apply(s, this.me.id); this.dress(); } else if (m.t === 'ev') this.events(m.list as SimEvent[]); else if (m.t === 'shot') { const p = S.players.get(str(m.id, 64)); if (p) this.heard(p, num(m.boom, 0, 3)); }
   }
-  private heard(p: Player, boom: number) { if (!boom) { sfx.whooshAt(p.x, p.z); this.creatures.flash(p.id); return; } const a = new THREE.Vector3(this.cam.position.x, 2.4, this.cam.position.z), h = this.solids.ray(a, new THREE.Vector3(p.x, 2.4, p.z).sub(a)); sfx.far(p.x, p.z, boom, p.gun, !!h && h.t <= 1 && h.box.kind === 'building'); this.creatures.flash(p.id); }
+  private heard(p: Player, boom: number) { if (!boom) { sfx.whooshAt(p.x, p.z); this.creatures.flash(p.id); return; } const a = new THREE.Vector3(this.cam.position.x, base(this.cam.position.x, this.cam.position.z) + 2.4, this.cam.position.z), h = this.solids.ray(a, new THREE.Vector3(p.x, base(p.x, p.z) + 2.4, p.z).sub(a)); sfx.far(p.x, p.z, boom, p.gun, !!h && h.t <= 1 && h.box.kind === 'building'); this.creatures.flash(p.id); }
   private send(m: Msg, fast = false) { this.link.send(m, undefined, fast); }
 
   // ── 裝備 ──
@@ -119,14 +119,14 @@ export class Game extends Shooter {
     const me = this.me, k = this.keys, live = this.playing, p = this.cam.position;
     if (this.swapT > 0) { this.swapT -= dt; if (this.next >= 0 && this.swapT <= .25) { const n = this.next; this.next = -1; this.show(n); } }
     if (this.healT > 0) { if (me.down || me.gone || this.over) this.healT = 0; else if ((this.healT -= dt) <= 0) { if (this.link.host) this.sim.heal(me.id); else this.send({ t: 'heal' }); } }
-    if (me.gone) { const q = this.watched; this.lower = 1; if (q) { const b = 2.6; p.set(damp(p.x, q.x + Math.sin(this.yaw) * b, 9, dt), damp(p.y, q.y + 1.9, 9, dt), damp(p.z, q.z + Math.cos(this.yaw) * b, 9, dt)); } return 0; }
+    if (me.gone) { const q = this.watched; this.lower = 1; if (q) { const b = 2.6; p.set(damp(p.x, q.x + Math.sin(this.yaw) * b, 9, dt), damp(p.y, stand(q.x, q.z, q.y) + 1.9, 9, dt), damp(p.z, q.z + Math.cos(this.yaw) * b, 9, dt)); } return 0; }
     const f = live ? +k.has('KeyW') - +k.has('KeyS') : 0, s = live ? +k.has('KeyD') - +k.has('KeyA') : 0, firing = (this.weapon as unknown as { held: boolean }).held, run = live && f > 0 && k.has('ShiftLeft') && !this.aim && !firing && !this.weapon.reload && !this.crouch;
     const weight = clamp(1.04 - this.spec.weight * .018, .78, 1), sp = (this.crouch ? 1.7 : run ? 5.9 : this.aim ? 1.9 : 3.5) * weight * (f < 0 ? .8 : 1), l = Math.hypot(f, s) || 1, c = Math.cos(this.yaw), n = Math.sin(this.yaw), tx = (s * c - f * n) / l * sp, tz = (-s * n - f * c) / l * sp, floor = this.solids.floor(me.x, me.z, this.feet), air = this.feet > floor + .03, a = air ? 1.5 : 11;
     this.vel.set(damp(this.vel.x, tx, a, dt), damp(this.vel.y, tz, a, dt)); const ox = me.x, oz = me.z, q = { x: me.x + this.vel.x * dt, z: me.z + this.vel.y * dt }; if (!me.down) { this.solids.push(q, .3, this.feet, this.feet + (this.crouch ? 1.2 : 1.75)); this.shove(q); this.solids.push(q, .3, this.feet, this.feet + 1.75); me.x = clamp(q.x, .5 - HALF_X, HALF_X - .5); me.z = clamp(q.z, .5 - HALF_Z, HALF_Z - .5); }
     this.vy -= 14 * dt; this.feet += this.vy * dt; const fl = this.solids.floor(me.x, me.z, Math.max(this.feet, 0) + .02); if (this.feet <= fl) { if (this.vy < -4) sfx.step(me.x, me.z, 'boots', Math.min(2.2, -this.vy * .3)); this.feet = fl; this.vy = 0; }
     const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-4), mv = clamp(real / 3.5, 0, 1.6); if (!air) this.walked += real * dt; if (this.walked > (run ? 2.1 : 1.5)) { this.walked = 0; sfx.step(me.x, me.z, 'boots', this.crouch ? .4 : run ? 1.6 : this.aim ? .6 : 1); }
     this.eye = damp(this.eye, me.down ? .42 : this.crouch ? CROUCH : STAND, me.down ? 5 : 11, dt); this.lower = damp(this.lower, me.down ? 1.6 : this.swapT > 0 || this.healT > 0 ? 1.8 : 0, 12, dt); this.sprint = damp(this.sprint, run && real > 3.8 ? 1 : 0, 9, dt); this.deathCam = damp(this.deathCam, me.down ? 1 : 0, 4, dt); this.hurtKick = damp(this.hurtKick, 0, 9, dt);
-    p.set(me.x, this.feet + ground(me.x, me.z) * (this.feet < .3 ? 1 : 0) + this.eye + Math.sin(this.time * 9) * .012 * mv, me.z); this.casingFloor = this.feet + ground(me.x, me.z) + .008;
+    const sole = stand(me.x, me.z, this.feet); p.set(me.x, sole + this.eye + Math.sin(this.time * 9) * .012 * mv, me.z); this.casingFloor = sole + .008;
     Object.assign(me, { y: this.feet, yaw: this.yaw, pitch: this.pitch, crouch: this.crouch, moving: real, use: live && k.has('KeyE') }); this.use = me.use; return mv;
   }
   /** 淘汰後跟著看的人 */

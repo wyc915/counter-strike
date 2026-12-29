@@ -1,11 +1,15 @@
 // 場景模型打包：Poly Haven（CC0）的 1K glTF → 挑節點、減面、縮貼圖、合併成 src/assets/scene/props.glb
-// 用法：node tools/scene_assets.mjs <來源資料夾>；來源為 github.com/zuujis-cc0/polyhaven-models-* 的 <資產>/1k
+// 用法：node tools/scene_assets.mjs <來源資料夾> [輸出]；輸出檔名含 wild 時打包城外的自然物；來源為 github.com/zuujis-cc0/polyhaven-models-* 的 <資產>/1k
 // 需要（不列入專案相依）：npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions meshoptimizer sharp
 import { Document, NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { clearNodeTransform, dedup, flatten, join, mergeDocuments, meshopt, prune, simplify, textureCompress, transformMesh, unpartition, weld } from '@gltf-transform/functions';
 import { readdirSync, statSync } from 'node:fs'; import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import sharp from 'sharp';
 const [src, out = 'src/assets/scene/props.glb'] = process.argv.slice(2), W = '', F = 'modular_fire_escape_';
 // [輸出名稱, 資產, 節點（空＝整個資產併成一件）, 目標三角形, 貼圖邊長, 丟棄的材質]
-const L = [
+const WILD = [
+  ['fern', 'fern_02', [], 500, 512], ['tuft', 'grass_medium_02', [], 210, 512], ['shrub', 'shrub_03', [], 900, 512], ['stump', 'tree_stump_01', [], 700, 512], ['log', 'dead_tree_trunk', [], 1300, 1024], ['rock_a', 'rock_09', [], 700, 1024], ['rock_b', 'rock_07', [], 800, 1024],
+  ['firepit', 'stone_fire_pit', [], 700, 512], ['milcrate', 'wooden_military_crate', [], 900, 512], ['picnic', 'wooden_picnic_table', [], 900, 512], ['jerry', 'metal_jerrycan_green', [], 500, 256], ['shelf', 'steel_frame_shelves_02', [], 700, 256], ['generator', 'portable_generator', [], 1500, 512],
+];
+const L = out.includes('wild') ? WILD : [
   ['win_l', 'modular_urban_apartments_facade', ['window_centered_large_02'], 420, 1024, /glass/], ['win_s', 'modular_urban_apartments_facade', ['window_centered_small_02'], 300, 1024, /glass/], ['win_d', 'modular_urban_apartments_facade', ['window_centered_double_02'], 560, 1024, /glass/], ['win_p', 'modular_urban_apartments_facade', ['window_centered_large_01'], 460, 1024, /glass/],
   ['door_l', 'modular_urban_apartments_facade', ['door_centered_large_01'], 700, 1024, /glass/], ['door_s', 'modular_urban_apartments_facade', ['door_centered_small_02'], 420, 1024, /glass/], ['crown', 'modular_urban_apartments_facade', ['crown_standard_standard_01'], 260, 512], ['pedestal', 'modular_urban_apartments_facade', ['crown_pier_pedestal_01'], 200, 512],
   ['esc_floor', 'modular_fire_escape', ['platform_middle', 'railing_middle'], 1100, 512], ['esc_stairs', 'modular_fire_escape', ['stairs'], 1100, 512], ['esc_ladder', 'modular_fire_escape', ['ladder_bottom'], 300, 512],

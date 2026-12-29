@@ -1,7 +1,7 @@
 import { HALF_X, HALF_Z, rng } from './city';
 export interface Circle { x: number; z: number; r: number }
 /** 每一段：先等 wait 秒，再用 shrink 秒縮到半徑 r（m）；dps 為這一段在圈外每秒扣的生命 */
-const STAGES = [{ wait: 60, shrink: 45, r: 80, dps: 1.5 }, { wait: 40, shrink: 35, r: 45, dps: 3 }, { wait: 35, shrink: 25, r: 22, dps: 5 }, { wait: 25, shrink: 20, r: 8, dps: 9 }, { wait: 25, shrink: 25, r: 0, dps: 14 }];
+const STAGES = [{ wait: 90, shrink: 75, r: 170, dps: 1.5 }, { wait: 60, shrink: 55, r: 90, dps: 3 }, { wait: 45, shrink: 35, r: 42, dps: 5 }, { wait: 30, shrink: 25, r: 15, dps: 9 }, { wait: 25, shrink: 25, r: 0, dps: 14 }];
 /** 縮完最後一圈的時間（秒） */ export const ZONE_END = STAGES.reduce((t, s) => t + s.wait + s.shrink, 0);
 export interface ZoneNow { now: Circle; next: Circle; stage: number; shrinking: boolean; /** 距離開始縮小（或縮完）的秒數 */ left: number; dps: number }
 /** 對戰模式的安全區：只由種子與時間決定，每個玩家各自計算也會一致。end 為最後縮到的地點 */

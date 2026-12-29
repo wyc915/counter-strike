@@ -11,6 +11,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 瞄準鏡：M4A1、AKM、SCAR 17S 有紅點與全像兩種，KRISS Vector 有全像。掉落時隨機，有三成機率沒有；按 T 切換瞄準鏡與機械瞄具。設定在 `src/core/sights.ts`。Boss 只掉一把槍，狙擊槍與機槍機率各半。
 
+場景 400×440 m：舊城區在中央，四周是森林營地、伐木場、電塔山丘、河岸碼頭、工業倉庫、農田、住宅區與學校、軍方檢查站。地形高度與道路在 `src/core/land.ts`，城外配置在 `src/core/wild.ts`；軍方區槍好但怪物多。
+
 地圖（`src/game/map.ts`）是破舊的手繪圖，刻意只畫出部分街道與房屋。撤離模式會標出自己與隊友，但不標逃生點；對戰模式只標自己與安全區。
 
 急救箱撿起後會存在身上（滿血也能撿），按 Q 花 2 秒使用，回復 45 點生命；使用中不能開槍，再按一次 Q 取消。
@@ -47,6 +49,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
+
+城外素材：`wild.glb`（蕨、草、灌木、石頭、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；樹葉貼圖來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`）。貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
 
 音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與六種怪物各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
 
