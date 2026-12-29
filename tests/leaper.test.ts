@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { makeCity, Nav, Solids } from '../src/core/city';
 import { Sim, type Monster } from '../src/core/sim';
+import { out } from '../src/core/town';
 import { LEAP } from '../src/data/monsters';
 const city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids), E = .5 * .008 * 375 ** 2;
-const room = (gap: number) => { const s = new Sim('normal', 1, city, solids, nav), p = s.join('a', 'A'); s.monsters = []; p.x = -27; p.z = -30; p.safe = 0; const m = s.add('leaper', -27, -30 + gap); m.state = 'chase'; m.yaw = Math.PI; m.mind = 99; return { s, p, m }; };
+/** 一段南北向、寬敞無障礙的路面 */
+const [OX, OZ] = (() => { for (let z = -100; z < 100; z++) for (let x = -80; x < 80; x++) { let ok = true; for (let i = -2; i <= 13 && ok; i++) for (const u of [-1.5, 1.5]) if (solids.push({ x: x + u, z: z + i }, 1.4)) { ok = false; break; } if (ok) return [x, z]; } throw new Error('沒有空地'); })();
+const room = (gap: number) => { const s = new Sim('normal', 1, city, solids, nav), p = s.join('a', 'A'); s.monsters = []; p.x = OX; p.z = OZ; p.safe = 0; const m = s.add('leaper', OX, OZ + gap); m.state = 'chase'; m.yaw = Math.PI; m.mind = 99; return { s, p, m }; };
 const run = (s: Sim, m: Monster, sec: number, stop = () => false) => { const seen: string[] = []; for (let t = 0; t < sec && !stop(); t += 1 / 30) { s.events = []; s.update(1 / 30); seen.push(...s.events.map(e => e.e)); s.monsters = s.monsters.filter(q => q === m); } return seen; };
 /** 找一面夠寬的牆，怪物在牆前 2 m，玩家在牆前 8 m */
-const wall = () => { const { s, p, m } = room(9); for (const b of city.buildings) for (const [x, z, u, v] of [[b.x0, (b.z0 + b.z1) / 2, -1, 0], [b.x1, (b.z0 + b.z1) / 2, 1, 0], [(b.x0 + b.x1) / 2, b.z0, 0, -1], [(b.x0 + b.x1) / 2, b.z1, 0, 1]]) {
+const wall = () => { const { s, p, m } = room(9); for (const b of city.buildings) for (const [x, z, u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([i, j]) => { const c = out(b, i * b.w / 2, j * b.d / 2), n = out({ x: 0, z: 0, yaw: b.yaw }, i, j); return [...c, ...n]; })) {
   const q = { x: x + u * 8, z: z + v * 8 }, o = { ...q }; if (solids.push(o, .5) || !solids.sees(x + u * 1.2, z + v * 1.2, q.x, q.z, .8)) continue; const a = { x: x + u * 2, z: z + v * 2 }; if (solids.push(a, .5)) continue; p.x = q.x; p.z = q.z; m.x = a.x; m.z = a.z; m.yaw = Math.atan2(u, v); m.cd = 9; run(s, m, .1); m.jump!.wait = 0; run(s, m, 3, () => m.act === 1); if (m.act === 1) { const c = { x: 0, z: 0 }; let ok = true; for (let i = 1; i < 10; i++) { c.x = m.x + (p.x - m.x) * i / 10; c.z = m.z + (p.z - m.z) * i / 10; if (solids.push(c, .5, 0, 5)) ok = false; } if (ok) return { s, p, m }; } m.act = 0; m.y = 0; m.state = 'chase'; } throw new Error('找不到牆'); };
 describe('跳躍者', () => {
   it('起跳前嘶吼停頓約 0.6 秒，撲中會受傷', () => { const { s, p, m } = room(8); const a = run(s, m, 3, () => m.state === 'attack'); expect(a).toContain('shriek'); expect(m.style).toBe(4); const x = m.z; run(s, m, .5); expect(m.act).toBe(0); expect(Math.abs(m.z - x)).toBeLessThan(.05); run(s, m, .2, () => m.act === 3); expect(m.act).toBe(3); const e = run(s, m, 2, () => m.act !== 3); expect(e).toContain('land'); expect(p.hp).toBe(100 - LEAP.damage); expect(m.y).toBeLessThan(.05); });

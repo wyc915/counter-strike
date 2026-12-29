@@ -1,17 +1,20 @@
 import * as THREE from 'three';
-import { BRIDGES, dirt, EDGE_X, EDGE_Z, FORDS, HALF_X, HALF_Z, HILL, noise, relief, river, ROAD, tar, WATER } from '../core/land';
+import { BRIDGES, core, dirt, EDGE_X, EDGE_Z, FORDS, HALF_X, HALF_Z, HILL, KERB, lot, noise, relief, river, ROAD, tar, WATER } from '../core/land';
 import type { City } from '../core/city';
+import { AREAS, gap, GRAVES, GREEN, within } from '../core/town';
 import type { Mat } from './buildings';
 import type { Mesher } from './mesh';
 import { NOISE2, sceneUrl, type Tile, type TileName } from './tiles';
 const OUT = 16, STEP = 2, CHUNK = 20;
 /** 森林濃度 0–1：決定落葉地表與地面植物 */
 export const woods = (x: number, z: number) => { const s = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; return Math.max(s(-EDGE_Z + 4, -EDGE_Z - 14, z) * s(118, 96, x), s(-EDGE_X - 2, -EDGE_X - 14, x) * s(118, 60, z)) * (.55 + .45 * s(.25, .5, noise(x / 21 + 9, z / 21))); };
-/** 城外地形：柏油、土路、草地、落葉、田土依遮罩混合，40 m 一塊 */
+/** 裸露程度 0–1：鎮中心後巷、房舍四周與荒地是壓實的碎石泥地；廣場與墓園留著草皮 */
+const WASTE = AREAS.filter(a => a.kind === 'waste'), bare = (x: number, z: number) => { if (within(GREEN, x, z) || gap(GRAVES, x, z) < 0) return 0; const l = lot(x, z), yard = x > 104 && Math.abs(z - 8) < 90 ? .8 : 0; return Math.min(1, Math.max(core(x, z) * .95, yard, l < 2.4 ? .55 * (1 - Math.max(0, l) / 2.4) : 0, ...WASTE.map(a => 1 - Math.max(0, Math.min(1, gap(a, x, z) / 2))))); };
+/** 地形：柏油、土路、草地、落葉、田土依遮罩混合，40 m 一塊 */
 export function terrain(city: City, root: THREE.Group, t: Record<TileName, Tile>, wait: Promise<unknown>[], time: { value: number }, /** 場景環境光；要單獨調亮城外就得掛在材質上 */ env: THREE.Texture | null) {
   const L = new THREE.TextureLoader(), one = (n: string, srgb: boolean) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const x = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
-  // 遮罩：R 離柏油、G 離土路（m）、B 田地、A 森林
-  const W = HALF_X * 2 + OUT * 2, H = HALF_Z * 2 + OUT * 2, px = new Uint16Array(W * H * 4), h = THREE.DataUtils.toHalfFloat; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i + .5 - W / 2, z = j + .5 - H / 2, f = city.fields.reduce((m, q) => Math.max(m, Math.min(1, Math.max(0, Math.min(x - q[0], q[1] - x, z - q[2], q[3] - z) / 1.5))), 0); px.set([h(tar(x, z)), h(dirt(x, z)), h(f), h(woods(x, z))], (j * W + i) * 4); }
+  // 遮罩：R 離柏油、G 離土路（m）、B 田地（負值為裸露泥地）、A 森林
+  const W = HALF_X * 2 + OUT * 2, H = HALF_Z * 2 + OUT * 2, px = new Uint16Array(W * H * 4), h = THREE.DataUtils.toHalfFloat; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i + .5 - W / 2, z = j + .5 - H / 2, f = city.fields.reduce((m, q) => Math.max(m, Math.min(1, Math.max(0, Math.min(x - q[0], q[1] - x, z - q[2], q[3] - z) / 1.5))), 0); px.set([h(tar(x, z)), h(dirt(x, z)), h(f || -bare(x, z)), h(woods(x, z))], (j * W + i) * 4); }
   const mask = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.HalfFloatType); mask.minFilter = mask.magFilter = THREE.LinearFilter; mask.needsUpdate = true;
   const m = new THREE.MeshStandardMaterial({ map: one('grass.d', true), normalMap: one('grass.n', false), roughness: .95, metalness: 0, envMap: env, envMapIntensity: 5.6 }), U = { mask: { value: mask }, leafy: { value: one('forest.d', true) }, soilT: { value: t.soil.map }, roadT: { value: t.asphalt.map }, nz: NOISE2 };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz; vG=normal;');
@@ -20,17 +23,16 @@ export function terrain(city: City, root: THREE.Group, t: Record<TileName, Tile>
         vec3 g=mix(texture2D(map,q/3.1).rgb,texture2D(map,R*q/7.3).rgb,sm(.4,.6,n1)); float lum=dot(g,vec3(.33)); g=mix(g,lum*vec3(1.25,1.02,.62),sm(.42,.66,n2*.5+n1*.5)*.75);
         vec3 f=mix(texture2D(leafy,q/2.6).rgb,texture2D(leafy,R*q/5.9).rgb,sm(.42,.58,n1)); vec3 e=texture2D(soilT,q/3.).rgb*vec3(1.05,.92,.76); float wd=sm(.30,.62,k.a+(n2-.5)*.5); vec3 c=mix(g,f,wd);
         float slope=1.-normalize(vG).y,bank=sm(-.10,-.5,vW.y); c=mix(c,e*(.8+.5*n3),max(sm(.10,.26,slope+n3*.06-.03),bank)); 
-        float row=sin(q.x*3.4+n2*1.2)*.5+.5; c=mix(c,e*mix(.55,1.05,row),k.b*(.75+.25*n3)); flatK=0.;
+        float row=sin(q.x*3.4+n2*1.2)*.5+.5; c=mix(c,e*mix(.55,1.05,row),max(k.b,0.)*(.75+.25*n3)); vec3 gr=mix(e*.82,texture2D(roadT,R*q/2.3).rgb*vec3(1.25,1.17,1.02),sm(.4,.62,n2*.6+n1*.4)*.75); c=mix(c,gr*(.72+.5*n3),sm(.18,.62,-k.b+(n2-.5)*.7)); flatK=0.;
         float dk=1.-sm(-.7,.6,k.g+(n2-.5)*1.5+(n3-.5)*.5); float rut=sm(.35,.0,abs(abs(k.g+1.05)-.28)); c=mix(c,e*(.95-.3*rut+.35*(n3-.5)),dk);
-        float a=1.-sm(-.18,.12,k.r+(n3-.5)*.5*sm(-.8,.4,k.r)+(n2-.55)*.9*sm(-.4,.4,k.r)); vec3 r=texture2D(roadT,q/5.).rgb; vec2 aq=abs(q); float dx=abs(aq.x-27.),dz=abs(aq.y-30.),d2=abs(q.x-150.),d3=abs(q.y-165.); float ln=0.; if(dx<5.&&dz>8.)ln=(1.-sm(.055,.075,dx))*step(.45,fract(q.y/5.)); if(dz<5.&&dx>8.&&d2>7.)ln=(1.-sm(.055,.075,dz))*step(.45,fract(q.x/5.)); if(d2<4.&&dz>7.&&d3>6.&&q.y>-104.)ln=(1.-sm(.055,.075,d2))*step(.45,fract(q.y/5.)); if(d3<4.&&dx>7.&&d2>6.)ln=(1.-sm(.055,.075,d3))*step(.45,fract(q.x/5.));
-        ln=max(ln,(1.-sm(.05,.075,abs(k.r+.45)))*step(6.,min(max(dx,dz),20.))*.8); ln*=sm(.36,.56,n3*.55+n2*.45); r=mix(r,vec3(.33,.32,.28)*(.7+.4*n3),ln*.75); r=mix(r,vec3(.075,.06,.04)*(.6+n3),sm(-1.4,-.1,k.r)*sm(.35,.6,n2+.15*n3)*.85); r*=.78+.4*n1; c=mix(c,r,a); flatK=a;
+        float a=1.-sm(-.18,.12,k.r+(n3-.5)*.5*sm(-.8,.4,k.r)+(n2-.55)*.9*sm(-.4,.4,k.r)); vec3 r=texture2D(roadT,q/5.).rgb; r=mix(r,vec3(.075,.06,.04)*(.6+n3),sm(-1.4,-.1,k.r)*sm(.35,.6,n2+.15*n3)*.85); r*=.78+.4*n1; c=mix(c,r,a); flatK=a;
         wet=a*.8*sm(.60,.67,n1*.55+n2*.45); wet=max(wet,bank*.35*sm(.4,.6,n2)); c*=1.-.45*wet; rgh=mix(.96,.82,a); c*=.84+.3*n1; diffuseColor.rgb*=c; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(rgh,.08,wet);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,max(wet,flatK*.7)));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float k=mix(.1,1.,sm(0.,50.,max(abs(vW.x)-${EDGE_X}.,abs(vW.z)-${EDGE_Z}.))); reflectedLight.indirectDiffuse*=k; reflectedLight.indirectSpecular*=k; } // 和城區馬路的亮度接起來`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=1.-wet*.99;'); };
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(rgh,.08,wet);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,max(wet,flatK*.7)));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n{ float k=mix(.1,1.,sm(0.,50.,max(abs(vW.x)-${EDGE_X}.,abs(vW.z)-${EDGE_Z}.))); reflectedLight.indirectDiffuse*=k; reflectedLight.indirectSpecular*=k; } // 鎮上靠路燈照明，野外留一點天光`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=1.-wet*.99;'); };
   // 網格：各塊共用公式算法線，接縫才會連續
-  const X = HALF_X + OUT, Z = HALF_Z + OUT, Y = (x: number, z: number) => relief(x, z, true) - (Math.abs(x) <= EDGE_X && Math.abs(z) <= EDGE_Z ? .02 : 0), n = CHUNK + 1;
+  const X = HALF_X + OUT, Z = HALF_Z + OUT, Y = (x: number, z: number) => { const k = core(x, z), t = k ? Math.max(0, Math.min(1, (tar(x, z) - 1.8) / 1.6)) : 0; return relief(x, z, true) + (KERB - .01) * k * t; }, n = CHUNK + 1;
   for (let cz = -Z; cz < Z; cz += CHUNK * STEP) for (let cx = -X; cx < X; cx += CHUNK * STEP) { const P = new Float32Array(n * n * 3), N = new Float32Array(n * n * 3), T = new Float32Array(n * n * 2), I: number[] = []; const vx = (i: number) => Math.min(X, cx + i * STEP), vz = (j: number) => Math.min(Z, cz + j * STEP);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = vx(i), z = vz(j), k = j * n + i, e = .8, dx = relief(x + e, z, true) - relief(x - e, z, true), dz = relief(x, z + e, true) - relief(x, z - e, true), l = Math.hypot(dx, 2 * e, dz); P.set([x, Y(x, z), z], k * 3); N.set([-dx / l, 2 * e / l, -dz / l], k * 3); T.set([x / 3.1, -z / 3.1], k * 2); }
-    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) { const x0 = vx(i), x1 = vx(i + 1), z0 = vz(j), z1 = vz(j + 1); if (x1 - x0 < .01 || z1 - z0 < .01 || x0 >= -EDGE_X + 1 && x1 <= EDGE_X - 1 && z0 >= -EDGE_Z && z1 <= EDGE_Z) continue; const a = j * n + i; I.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) { const x0 = vx(i), x1 = vx(i + 1), z0 = vz(j), z1 = vz(j + 1); if (x1 - x0 < .01 || z1 - z0 < .01) continue; const a = j * n + i; I.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
     if (!I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(I); const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.castShadow = Math.hypot(cx + 20 - HILL.x, cz + 20 - HILL.z) < 75; root.add(o); }
   water(root, time);
 }

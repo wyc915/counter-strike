@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { Building } from '../core/city';
 /** 夜間光照：上百盞路燈、霓虹與火桶以「格子查表」計算，每個像素最多算 4 盞；建物遮擋預先算成每盞燈一列的極座標距離圖 */
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; range: number; /** 1 只往下照（路燈），0 四面八方 */ down?: number; /** 0 穩定、1 接觸不良、2 火光、3 霓虹、4 警示閃燈 */ flick?: number }
+/** 會擋光的牆或樓房：中心、半長與方向 */
+export interface Blind { x: number; z: number; hx: number; hz: number; yaw: number }
 const SPAN = 456, CELLS = 256, RAYS = 512, MAX = 1200;
 /** three 會複製 uniform；讓複製回傳自己，所有材質就共用同一份 */
 const share = <T extends { clone(): unknown }>(o: T) => { o.clone = () => o; return o; };
@@ -41,9 +42,10 @@ export class Night {
   add(l: Lamp) { if (this.lamps.length >= MAX) throw new Error('燈光數量超過上限'); return this.lamps.push(l) - 1; }
   set on(v: boolean) { U.night.value.x = +v; }
   /** 算出每盞燈看得到多遠，再把影響最大的 4 盞寫進每一格 */
-  build(buildings: Pick<Building, 'x0' | 'x1' | 'z0' | 'z1'>[]) {
-    this.lamps.forEach((l, i) => { data.set([l.x, l.y, l.z, l.range], i * 4); col.setHex(l.color); this.rgb[i] = [col.r * l.power, col.g * l.power, col.b * l.power]; const near = buildings.filter(b => Math.hypot(Math.max(b.x0 - l.x, 0, l.x - b.x1), Math.max(b.z0 - l.z, 0, l.z - b.z1)) < l.range && !(l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)), v = this.vis[i] = new Float32Array(RAYS);
-      for (let k = 0; k < RAYS; k++) { const a = ((k + .5) / RAYS - .5) * Math.PI * 2, dx = Math.cos(a) || 1e-6, dz = Math.sin(a) || 1e-6; let t = 60; for (const b of near) { const u = (b.x0 - l.x) / dx, w = (b.x1 - l.x) / dx, p = (b.z0 - l.z) / dz, q = (b.z1 - l.z) / dz, lo = Math.max(Math.min(u, w), Math.min(p, q)), hi = Math.min(Math.max(u, w), Math.max(p, q)); if (hi > lo && hi > 0) t = Math.min(t, Math.max(lo, 0)); } v[k] = t; wall[i * RAYS + k] = half(t); } });
+  build(walls: Blind[]) {
+    const B = walls.map(b => ({ ...b, c: Math.cos(b.yaw), s: Math.sin(b.yaw) }));
+    this.lamps.forEach((l, i) => { data.set([l.x, l.y, l.z, l.range], i * 4); col.setHex(l.color); this.rgb[i] = [col.r * l.power, col.g * l.power, col.b * l.power]; const near = B.map(b => { const x = l.x - b.x, z = l.z - b.z; return { b, u: x * b.c - z * b.s, v: x * b.s + z * b.c }; }).filter(({ b, u, v }) => { const p = Math.abs(u) - b.hx, q = Math.abs(v) - b.hz; return Math.hypot(Math.max(0, p), Math.max(0, q)) < l.range && (p >= 0 || q >= 0); }), v = this.vis[i] = new Float32Array(RAYS);
+      for (let k = 0; k < RAYS; k++) { const a = ((k + .5) / RAYS - .5) * Math.PI * 2, dx = Math.cos(a) || 1e-6, dz = Math.sin(a) || 1e-6; let t = 60; for (const { b, u, v } of near) { const du = dx * b.c - dz * b.s || 1e-6, dv = dx * b.s + dz * b.c || 1e-6, p0 = (-b.hx - u) / du, p1 = (b.hx - u) / du, q0 = (-b.hz - v) / dv, q1 = (b.hz - v) / dv, lo = Math.max(Math.min(p0, p1), Math.min(q0, q1)), hi = Math.min(Math.max(p0, p1), Math.max(q0, q1)); if (hi > lo && hi > 0) t = Math.min(t, Math.max(lo, 0)); } v[k] = t; wall[i * RAYS + k] = half(t); } });
     const best = new Float32Array(CELLS * CELLS * 4), S = SPAN / CELLS, id = (v: number) => Math.floor((v / SPAN + .5) * CELLS); grid.fill(0); // 逐燈寫入照得到的格子，每格由強到弱留 4 盞
     this.lamps.forEach((q, n) => { const r = q.range + 2.2; for (let j = Math.max(0, id(q.z - r)); j <= Math.min(CELLS - 1, id(q.z + r)); j++) for (let i = Math.max(0, id(q.x - r)); i <= Math.min(CELLS - 1, id(q.x + r)); i++) { const s = this.reach(n, (i + .5) * S - SPAN / 2, q.y > 9 ? q.y - 6 : 1, (j + .5) * S - SPAN / 2, 2.2), o = (j * CELLS + i) * 4; if (s <= best[o + 3]) continue; let k = 3; while (k > 0 && best[o + k - 1] < s) { best[o + k] = best[o + k - 1]; grid[o + k] = grid[o + k - 1]; k--; } best[o + k] = s; grid[o + k] = n + 1; } });
     U.lampGrid.value.needsUpdate = U.lampWall.value.needsUpdate = true; this.flicker();

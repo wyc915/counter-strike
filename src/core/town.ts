@@ -1,35 +1,68 @@
-import { type City, rng } from './city';
-import { deep, river, WAYS } from './land';
-/** 小鎮新布局草案：彎路、廣場與沿街朝路的房舍 */
-export type V2 = [number, number]; export interface Street { pts: V2[]; w: number; dirt: boolean; name?: string }
-export interface Lot { x: number; z: number; w: number; d: number; yaw: number; kind: 'shop' | 'house' | 'shed' | 'civic'; mark?: string }
-const smooth = (p: V2[]): V2[] => { const o: V2[] = [], g = (i: number) => p[Math.max(0, Math.min(p.length - 1, i))]; for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < 8; k++) { const t = k / 8, [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)], f = (j: 0 | 1) => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3); o.push([f(0), f(1)]); } o.push(p[p.length - 1]); return o; };
-const S = (name: string, w: number, ...pts: V2[]): Street => ({ name, w, dirt: false, pts: smooth(pts) });
+/** 哈洛溪鎮的平面圖：街道、鐵道、廣場、場地與每一棟房舍的位置。純資料，場景、碰撞與地圖共用同一份。單位 m */
+export type V2 = [number, number];
+/** w 為半寬 */
+export interface Street { pts: V2[]; w: number; dirt: boolean; name?: string }
+/** 帶方向的矩形：u 沿長邊、v 為進深；yaw 為繞 y 軸的角度 */
+export interface Rect { x: number; z: number; w: number; d: number; yaw: number }
+export type LotKind = 'shop' | 'house' | 'hall' | 'chapel' | 'school' | 'sheriff' | 'gas' | 'motel' | 'ware' | 'barn' | 'farm' | 'cabin' | 'dock' | 'mill' | 'hut';
+export interface Lot extends Rect { kind: LotKind; /** 正門朝 +v（1）或 -v（-1） */ front: 1 | -1 }
+const smooth = (p: V2[], n = 8): V2[] => { const o: V2[] = [], g = (i: number) => p[Math.max(0, Math.min(p.length - 1, i))]; for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)], f = (j: 0 | 1) => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3); o.push([f(0), f(1)]); } o.push(p[p.length - 1]); return o; };
+/** 局部座標換成世界座標 */
+export const out = (r: { x: number; z: number; yaw: number }, u: number, v: number): V2 => { const c = Math.cos(r.yaw), s = Math.sin(r.yaw); return [r.x + u * c + v * s, r.z - u * s + v * c]; };
+/** 世界座標換成局部座標 */
+export const into = (r: { x: number; z: number; yaw: number }, x: number, z: number): V2 => { const c = Math.cos(r.yaw), s = Math.sin(r.yaw), a = x - r.x, b = z - r.z; return [a * c - b * s, a * s + b * c]; };
+/** 到矩形邊緣的距離，在裡面為負 */
+export const gap = (r: Rect, x: number, z: number) => { const [u, v] = into(r, x, z), a = Math.abs(u) - r.w / 2, b = Math.abs(v) - r.d / 2; return a > 0 && b > 0 ? Math.hypot(a, b) : Math.max(a, b); };
+export const corners = (r: Rect, pad = 0): V2[] => { const a = r.w / 2 + pad, b = r.d / 2 + pad; return [out(r, -a, -b), out(r, a, -b), out(r, a, b), out(r, -a, b)]; };
+const S = (name: string, w: number, ...pts: V2[]): Street => ({ name, w, dirt: false, pts: smooth(pts) }), D = (w: number, ...pts: V2[]): Street => ({ w, dirt: true, pts: smooth(pts, 6) });
+/** 柏油路 */
 export const STREETS: Street[] = [
   S('main', 5, [-34, 224], [-30, 174], [-15, 122], [-9, 72], [-1, 22], [9, -30], [6, -76], [-8, -122], [-24, -166], [-30, -224]),
-  S('river', 5, [-204, -34], [-154, -30], [-110, -25], [-62, -35], [9, -30], [58, -21], [108, -35], [150, -41], [204, -36]),
-  S('church', 5, [-204, 34], [-142, 30], [-100, 37], [-52, 54], [-6, 49], [50, 39], [104, 28], [150, 37], [204, 31]),
+  S('river', 5, [-204, -32], [-172, -30], [-154, -30], [-136, -30], [-110, -25.5], [-62, -35], [9, -30], [58, -21], [108, -35], [150, -41], [204, -36]),
+  S('church', 5, [-204, 32], [-160, 30], [-142, 30], [-124, 30.5], [-100, 37], [-52, 54], [-6, 49], [50, 39], [104, 28], [150, 37], [204, 31]),
   S('oak', 4, [6, -76], [46, -84], [76, -62], [87, -26], [80, 8], [66, 38], [68, 84], [44, 122], [-15, 122]),
   S('mill', 3.5, [-66, -92], [-70, -60], [-62, -35], [-74, 4], [-60, 32], [-52, 54], [-62, 92], [-84, 128]),
   S('rail', 4, [150, -41], [146, -2], [150, 37], [144, 88], [150, 146], [130, 178], [72, 186], [14, 180], [-30, 174]),
   S('maple', 3.5, [44, 122], [60, 152], [72, 186], [76, 224]),
   S('north', 4.5, [46, -84], [60, -128], [44, -176], [36, -224]),
-  S('elm', 3, [-74, 4], [-36, 11], [-1, 22]), S('mill2', 3, [-66, -92], [-34, -84], [6, -76]), S('ridge', 3.5, [108, -35], [104, -76], [122, -100], [150, -99]), S('birch', 3, [-62, 92], [-36, 97], [-10, 84]), S('cedar', 3, [68, 84], [104, 92], [144, 88]), S('court', 3, [-30, 174], [-62, 180], [-82, 170]), S('schoolDrive', 2.2, [116, 140], [134, 143], [149, 141]), S('motelDrive', 2.2, [57, -116], [69, -115]) ];
-/** 刻意留白的場地：停車場、荒地、加油站前場 */ export interface Area { x: number; z: number; w: number; d: number; yaw: number; kind: 'park' | 'waste' | 'pumps' }
+  S('elm', 3, [-74, 4], [-36, 11], [-1, 22]), S('mill2', 3, [-66, -92], [-34, -84], [6, -76]), S('ridge', 3.5, [108, -35], [104, -76], [122, -100], [150, -99]), S('birch', 3, [-62, 92], [-36, 97], [-10, 84]), S('cedar', 3, [68, 84], [104, 92], [144, 88]), S('court', 3, [-30, 174], [-62, 180], [-82, 170]), S('schoolDrive', 2.2, [116, 140], [134, 143], [149, 141]), S('motelDrive', 2.2, [57, -116], [69, -115]), S('gasDrive', 3, [-2, -107], [-13, -110]), S('gasDrive2', 3, [2, -93], [-11, -97]) ];
+/** 土路：林道、山徑、農路 */
+export const TRACKS: Street[] = [
+  D(1.9, [-121, -158], [-92, -164], [-60, -171], [-27, -165], [2, -170], [27, -160], [58, -152], [86, -150], [118, -132], [150, -104]),
+  D(1.9, [-121, -158], [-117, -120], [-121, -76], [-116, -30], [-122, 8], [-117, 30], [-119, 74], [-134, 112], [-135, 140], [-130, 162], [-108, 165]),
+  D(1.7, [-121, -158], [-140, -150], [-158, -155], [-176, -172]), D(1.5, [-134, 112], [-156, 108], [-176, 110], [-189, 104]),
+  D(1.9, [150, -104], [165, -122], [180, -146], [172, -166], [154, -168]), D(2.2, [58, -152], [66, -164], [70, -176]), D(1.8, [-130, 162], [-132, 178], [-133, 196], [-126, 207], [-117, 208]),
+  D(1.8, [-84, 128], [-104, 140], [-108, 158], [-108, 165]) ];
+export const RAIL: V2[] = smooth([[204, -104], [184, -66], [175, -12], [172, 48], [170, 108]]);
+/** 鎮公所廣場 */
+export const GREEN: V2[] = [[24, -13], [62, -8], [60, 22], [20, 26]];
+export const GRAVES: Rect = { x: -36, z: 112, w: 26, d: 17, yaw: -.25 }, WATERTOWER = { x: 96, z: -63 };
+/** 刻意留白的場地：停車場、荒地、加油站前場 */
+export interface Area extends Rect { kind: 'park' | 'waste' | 'pumps' }
 export const AREAS: Area[] = [{ x: 97, z: 137, w: 40, d: 16, yaw: -.16, kind: 'park' }, { x: 71.6, z: -116, w: 28, d: 10, yaw: 1.2, kind: 'park' }, { x: -33, z: 32, w: 36, d: 20, yaw: -.12, kind: 'waste' }, { x: -17, z: -103, w: 16, d: 11, yaw: 1.25, kind: 'pumps' }];
-const [PINE] = [WAYS.filter(w => w.dirt)]; export const TRACKS: Street[] = [...PINE.map(w => ({ pts: w.pts.map(p => [p[0], p[1]] as V2), w: w.w, dirt: true })), { pts: smooth([[-84, 128], [-104, 140], [-108, 158]]), w: 1.8, dirt: true }];
-export const RAIL: V2[] = smooth([[204, -104], [184, -66], [175, -12], [172, 48], [170, 108]]); /** 鎮中心廣場 */ export const GREEN: V2[] = [[24, -13], [62, -8], [60, 22], [20, 26]]; export const GRAVES = { x: -36, z: 112, w: 26, d: 17, yaw: -.25 };
-export const LOTS: Lot[] = [];
-const near = (p: V2[], x: number, z: number) => { let m = 1e9; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], dx = p[i][0] - ax, dz = p[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
-export const corners = (l: { x: number; z: number; w: number; d: number; yaw: number }, pad = 0): V2[] => { const c = Math.cos(l.yaw), s = Math.sin(l.yaw), a = l.w / 2 + pad, b = l.d / 2 + pad; return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => [l.x + u * c + v * s, l.z - u * s + v * c]); };
-const hit = (a: V2[], b: V2[]) => { for (const P of [a, b]) for (let i = 0; i < 4; i++) { const n = [P[(i + 1) % 4][1] - P[i][1], P[i][0] - P[(i + 1) % 4][0]], r = (Q: V2[]) => { const v = Q.map(q => q[0] * n[0] + q[1] * n[1]); return [Math.min(...v), Math.max(...v)]; }, [p, q] = [r(a), r(b)]; if (p[1] < q[0] || q[1] < p[0]) return false; } return true; };
-export const clear = (x: number, z: number, pad: number) => ![...STREETS, ...TRACKS].some(s => near(s.pts, x, z) < s.w + pad) && near(RAIL, x, z) > 2.5 + pad && !AREAS.some(a => { const c = Math.cos(a.yaw), n = Math.sin(a.yaw), u = x - a.x, v = z - a.z; return Math.abs(u * c - v * n) < a.w / 2 + pad && Math.abs(u * n + v * c) < a.d / 2 + pad; });
-export function plan(city: City) {
-  if (LOTS.length) return; const R = rng(1887), fix = (mark: string, kind: Lot['kind'], x: number, z: number, w: number, d: number, yaw = 0) => LOTS.push({ x, z, w, d, yaw, kind, mark });
-  fix('hall', 'civic', 45, 6, 17, 12, -.08); fix('chapel', 'civic', -31, 73, 10, 19, -.18); fix('school', 'civic', 100, 118, 46, 15, -.16); fix('sheriff', 'civic', 20, -44, 15, 11, -.1); fix('gas', 'civic', -27.5, -106.5, 15, 9, 1.25); fix('motel', 'civic', 82, -112, 34, 9, 1.2);
-  fix('', 'shed', 118, -4, 26, 38, .1); fix('', 'shed', 184, 2, 13, 34, -.06); fix('', 'shed', 122, 60, 28, 34, -.13); fix('', 'shed', 166, -78, 22, 18, -.3); fix('', 'shed', 188, 66, 16, 40, .03);
-  for (const s of city.sheds) if (s.x < -96 || s.z < -120) LOTS.push({ x: s.x, z: s.z, w: s.w, d: s.d, yaw: s.x < -96 ? (R() - .5) * .3 : 0, kind: 'shed' });
-  const G = corners({ x: 41, z: 7, w: 41, d: 36, yaw: 0 }), bad = (l: Lot) => { const c = corners(l, .4), pts = [...c, ...c.map((p, i) => [(p[0] + c[(i + 1) % 4][0]) / 2, (p[1] + c[(i + 1) % 4][1]) / 2] as V2), [l.x, l.z] as V2]; return pts.some(([x, z]) => Math.abs(x) > 194 || Math.abs(z) > 212 || !clear(x, z, 1.2) || Math.abs(x - river(z)) < 15 || deep(x, z) || Math.hypot(x - 152, z + 168) < 46 || x > 154 && z > 112 || x > -6 && x < 42 && z > 145 && z < 156 || x > 78 && x < 116 && z > 145 && z < 154 || Math.hypot(x - 96, z + 63) < 7 || x > 152 && x < 176 && z > -34 && z < 16 || city.fields.some(f => x > f[0] - 2 && x < f[1] + 2 && z > f[2] - 2 && z < f[3] + 2)) || AREAS.some(a => hit(corners(a, 1), c)) || hit(c, G) || hit(c, corners(GRAVES, 1)) || LOTS.some(q => hit(corners(q, .2), c)); };
-  for (const s of STREETS) if (s.w > 2.5) for (const side of [-1, 1]) { let run = 4 + R() * 5, at = 0; for (let i = 1; i < s.pts.length; i++) { const [ax, az] = s.pts[i - 1], [bx, bz] = s.pts[i], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l; while (run < at + l) { const t = run - at, X = ax + ux * t, Z = az + uz * t, core = Math.hypot(X - 14, (Z - 2) * .8), town = core < 74, w = town ? 8 + R() * 9 : 9 + R() * 4, d = town ? 10 + R() * 9 : 8 + R() * 3.5, back = town ? 3.2 + (R() < .2 ? R() * 4 : R() * .8) : 6 + R() * 8, o = (s.w + back + d / 2) * side;
-        if (core > 74 && (Math.abs(Z) > 206 || Z < -128) || !town && R() < .22) { run += 9; continue; } const q: Lot = { x: X + ux * w / 2 - uz * o, z: Z + uz * w / 2 + ux * o, w, d, yaw: Math.atan2(-uz, ux) + (R() - .5) * (town ? .05 : .34), kind: town ? 'shop' : 'house' }; if (bad(q)) { run += 2.5; continue; } LOTS.push(q); run += w + (town ? (R() < .25 ? 3 + R() * 6 : .8) : 5 + R() * 13); } at += l; } }
-}
+/** 房舍：x, z, 寬, 深, 方向, 正面, 種類 */
+export const LOTS: Lot[] = ([
+  [45, 6, 17, 12, -0.08, 1, 'hall'], [-31, 73, 10, 19, -0.18, -1, 'chapel'], [100, 118, 46, 15, -0.16, 1, 'school'], [22, -44, 12.6, 11, -0.1, 1, 'sheriff'], [-27.5, -106.5, 15, 9, 1.25, 1, 'gas'], [82, -112, 34, 9, 1.2, -1, 'motel'],
+  [118, -4, 26, 38, 0.1, -1, 'ware'], [184, 2, 13, 34, -0.06, 1, 'ware'], [122, 60, 28, 34, -0.13, -1, 'ware'], [166, -78, 22, 18, -0.3, -1, 'ware'], [188, 66, 16, 40, 0.03, -1, 'ware'], [-122, 145, 14, 24, 0.129, 1, 'barn'],
+  [-124, 198, 10, 11, 0.032, -1, 'farm'], [-188, 98, 7, 6, 0.128, -1, 'cabin'], [-115.5, 4, 11, 20, -0.006, 1, 'dock'], [-183, 1, 7.4, 6.4, 0.106, 1, 'cabin'], [82, -190, 16, 12, 0, 1, 'mill'], [-62, -148, 8, 7, 0, -1, 'cabin'],
+  [-181, -181, 7.4, 6.4, 0.012, 1, 'cabin'], [157.4, -163.2, 4.6, 4.2, 0, 1, 'hut'], [-48.13, 193.76, 12.93, 8.57, 1.346, 1, 'house'], [-50.45, 161.84, 11.77, 11.07, 1.426, 1, 'house'], [-44.19, 140.2, 10.37, 8.41, 1.258, 1, 'house'], [-18.13, 4.99, 9.09, 18.62, 1.333, 1, 'shop'],
+  [-10.5, -6.93, 15.51, 10.34, 1.34, 1, 'shop'], [-4.47, -47.03, 15.3, 11.05, 1.541, 1, 'shop'], [-9.81, -61.42, 10.61, 17.98, 1.657, 1, 'shop'], [-27.27, -123.01, 12.3, 9.59, 1.868, 1, 'house'], [-8.68, 187.82, 9.01, 10.14, 1.456, 1, 'house'], [-8.87, 162.7, 11.49, 9.51, 1.185, -1, 'house'],
+  [4.73, 111.53, 11.6, 11.07, 1.418, -1, 'house'], [7.05, 92.34, 11.22, 11.44, 1.608, -1, 'house'], [6.06, 76.33, 9.56, 13.94, 1.484, -1, 'shop'], [11.63, 31.53, 11.42, 11.67, 1.402, -1, 'shop'], [24.55, -58.64, 14.07, 13.84, 1.609, -1, 'shop'], [18.99, -90.95, 8.78, 14.47, 1.817, -1, 'shop'],
+  [20.34, -112.92, 10.05, 9.86, 2.035, -1, 'house'], [11.03, -130.35, 10.24, 10.17, 2.015, -1, 'house'], [-187.22, -53.51, 10.58, 8.37, -0.035, 1, 'house'], [-105.69, -42.47, 10.83, 10.29, -0.028, 1, 'house'], [-90.97, -45.88, 9.36, 9.31, 0.183, 1, 'house'], [-54.81, -54.33, 9.99, 10.01, 0.075, 1, 'house'],
+  [-29.56, -53.79, 16.97, 16.32, -0.034, 1, 'shop'], [37.64, -40.44, 16.45, 15.12, -0.236, 1, 'shop'], [57.27, -35, 12.89, 11.39, -0.107, 1, 'shop'], [73.12, -38.08, 12.09, 10.89, 0.224, 1, 'shop'], [121.08, -60.54, 10.24, 9.33, 0.031, 1, 'house'], [150.68, -59.77, 9.52, 10.4, -0.044, 1, 'house'],
+  [170.07, -56.64, 9.13, 9.93, 0.026, 1, 'house'], [-185.53, -11.97, 11.26, 10.5, -0.177, -1, 'house'], [-99.69, -3.76, 10.48, 8.98, 0.075, -1, 'house'], [-46.6, -19.43, 14.73, 13.55, -0.015, -1, 'shop'], [-30.37, -17.1, 12.91, 15.8, -0.059, -1, 'shop'], [68.63, -4.35, 9.5, 18.97, 0.093, -1, 'shop'],
+  [-187.77, 11.52, 9.19, 10.8, 0.074, 1, 'house'], [-93.45, 19.65, 11.84, 9.33, -0.349, 1, 'house'], [-178.75, 53.08, 11.58, 11.27, 0.197, -1, 'house'], [-107.32, 52.58, 10.61, 11.45, -0.089, -1, 'house'], [-84.89, 61.66, 9.87, 11.1, -0.342, -1, 'house'], [-66.82, 68.51, 9.09, 10.96, -0.507, -1, 'house'],
+  [10.66, 62.54, 12.19, 14.85, 0.155, -1, 'shop'], [28.24, 62.6, 9.37, 16.72, 0.166, -1, 'shop'], [36.78, 55.58, 8.09, 10, 0.188, -1, 'shop'], [48.84, 57.72, 8.72, 18.91, 0.209, -1, 'shop'], [81.67, 48.02, 14.52, 15.21, 0.231, -1, 'shop'], [98.26, 51.77, 11.71, 11.33, 0.217, -1, 'house'],
+  [32.14, -100.15, 10.47, 17.9, 0.201, 1, 'shop'], [87.6, -83.17, 11.15, 9.51, -0.717, 1, 'house'], [96.17, 1.2, 9.18, 10.76, -1.822, 1, 'shop'], [94.51, 13.28, 11.87, 16, -1.859, 1, 'shop'], [83.56, 65.82, 16.89, 13, -1.436, 1, 'shop'], [63.58, 129.09, 10.8, 8.72, -2.26, 1, 'house'],
+  [38.82, -69.55, 9.52, 13.78, 0.2, -1, 'shop'], [52.44, -62.27, 12.74, 8.6, -0.261, -1, 'house'], [62.9, -52.03, 10.22, 9.51, -0.799, -1, 'house'], [48.84, 74.62, 11.39, 11.28, -1.372, -1, 'house'], [44.96, 90.96, 11.1, 11.03, -1.846, -1, 'house'], [39.94, 107.18, 9.31, 8.33, -2.399, -1, 'house'],
+  [17.79, 106.16, 9.32, 8.03, -3.226, -1, 'house'], [-51.91, -67.68, 12.08, 11.19, -1.581, 1, 'house'], [-48.97, -4.96, 10.19, 9.74, -1.799, 1, 'house'], [-56.1, 125.7, 11.45, 10.42, -2.118, 1, 'house'], [-82.56, -83.02, 11.97, 9.88, -1.874, -1, 'house'], [-78.89, 78.68, 10.24, 10.01, -1.908, -1, 'house'],
+  [-84.24, 99.8, 10.57, 8.91, -2.27, -1, 'house'], [160.18, 82.94, 9.76, 8.47, -1.513, 1, 'house'], [144.02, 196.35, 12.48, 10.22, -2.436, 1, 'house'], [115.61, 203.96, 12.98, 10.25, -2.964, 1, 'house'], [95, 204.24, 10.05, 10.54, -3.2, 1, 'house'], [53.46, 205.35, 10.31, 8.33, 2.987, 1, 'house'],
+  [37.11, 205.2, 9.06, 9.42, 2.892, 1, 'house'], [5.83, 194.8, 9.7, 8.27, 3.187, 1, 'house'], [127.43, 101.09, 11.31, 9.85, -1.38, -1, 'house'], [132.21, 124.01, 11.36, 9.43, -1.235, -1, 'house'], [131.82, 153.48, 11.55, 8.15, -1.763, -1, 'house'], [121.32, 163.09, 9.56, 8.39, -2.39, -1, 'house'],
+  [106.29, 167.07, 12.28, 8.78, -2.971, -1, 'house'], [90.11, 169.99, 11.41, 8.91, -2.996, -1, 'house'], [39.19, 169.29, 12.42, 8.01, 2.935, -1, 'house'], [22.1, 165.4, 9.73, 9.68, 3.012, -1, 'house'], [38.2, -124.27, 11.41, 8.76, 1.362, 1, 'house'], [-34.69, -1.47, 12.25, 10.97, -0.189, 1, 'shop'],
+  [-49.91, -104.39, 10.89, 9.35, -0.419, 1, 'house'], [100.84, -102.85, 9.51, 9.58, 0.985, 1, 'house'], [117.1, -73.17, 12.53, 8.17, 1.684, -1, 'house'], [127.55, -86.69, 11.4, 10.62, 1.025, -1, 'house'], [138.1, -79.18, 10.79, 8.99, -0.196, -1, 'house'], [-46.02, 82.66, 10.13, 8.13, -0.379, 1, 'house'],
+  [99.12, 76.62, 9.96, 11.03, -0.218, 1, 'house'], [80.86, 101.76, 11.33, 9, -0.191, -1, 'house'], [-64.39, 194.48, 11.97, 8.81, -3.099, 1, 'house'], [-64.59, 160.39, 11.15, 9.03, -2.912, -1, 'house']
+] as [number, number, number, number, number, 1 | -1, LotKind][]).map(([x, z, w, d, yaw, front, kind]) => ({ x, z, w, d, yaw, front, kind }));
+/** 折線上每隔 step 公尺一點：座標與前進方向 */
+export function walk(p: V2[], step: number, start = step / 2) { const o: { x: number; z: number; ux: number; uz: number }[] = []; let at = 0, t = start; for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l; for (; t < at + l; t += step) o.push({ x: ax + ux * (t - at), z: az + uz * (t - at), ux, uz }); at += l; } return o; }
+/** 多邊形內部 */
+export const within = (p: V2[], x: number, z: number) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };

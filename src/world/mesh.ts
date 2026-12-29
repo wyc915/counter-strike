@@ -21,6 +21,8 @@ export class Mesher {
   }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); g.computeBoundingSphere(); return g; }
 }
+/** 把模型依位置與方向併入另一個網格 */
+export function stamp(a: Mesher, b: Mesher, x: number, y: number, z: number, yaw = 0, t = 1, s = 1) { const c = Math.cos(yaw), n = Math.sin(yaw), k = b.count; for (let i = 0; i < a.p.length; i += 3) { const X = a.p[i] * s, Z = a.p[i + 2] * s, u = a.n[i], w = a.n[i + 2]; b.p.push(x + X * c + Z * n, y + a.p[i + 1] * s, z - X * n + Z * c); b.n.push(u * c + w * n, a.n[i + 1], -u * n + w * c); b.c.push(a.c[i] * t, a.c[i + 1] * t, a.c[i + 2] * t); } for (const u of a.u) b.u.push(u); for (const i of a.i) b.i.push(k + i); }
 /** 平滑法線，但保留大於 deg 的折角 */
 export function crease(g: THREE.BufferGeometry, deg = 40) {
   const q = g.index ? g.toNonIndexed() : g, p = q.attributes.position, n = p.count, F: THREE.Vector3[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), map = new Map<string, number[]>(), N = new Float32Array(n * 3), lim = Math.cos(deg * Math.PI / 180);
