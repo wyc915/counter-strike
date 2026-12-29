@@ -9,7 +9,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 操作：WASD 移動、Shift 衝刺、空白跳、C 蹲、左鍵射擊、右鍵瞄準、R 換彈、B 切換單發／全自動、滾輪或 1–4 換槍、5 球棒、E 撿槍與救援、Q 使用急救箱、M 大地圖、F 手電筒。左上角有小地圖。
 
-瞄準鏡：M4A1、AKM、SCAR 17S 有紅點與全像兩種，KRISS Vector 有全像。掉落時隨機，M4A1、AKM、Vector 有三成機率沒有，SCAR 17S 一定有；按 T 切換瞄準鏡與機械瞄具。設定在 `src/core/sights.ts`。Boss 只掉一把槍，狙擊槍與機槍機率各半。
+瞄準鏡：M4A1、AKM、SCAR 17S 有紅點與全像兩種，KRISS Vector 有全像。掉落時隨機，有三成機率沒有；按 T 切換瞄準鏡與機械瞄具。設定在 `src/core/sights.ts`。Boss 只掉一把槍，狙擊槍與機槍機率各半。
 
 地圖（`src/game/map.ts`）是破舊的手繪圖，刻意只畫出部分街道與房屋。撤離模式會標出自己與隊友，但不標逃生點；對戰模式只標自己與安全區。
 
