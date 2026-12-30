@@ -33,6 +33,10 @@ export function pose(s: GunState, p: Pose): Action {
     p.bolt = cyc < 1 ? 1 - Math.sin(Math.PI * cyc) * (ready || cyc < .5 ? 1 : 0) : ready; if (!ready && cyc >= .5) p.bolt = 0; p.charge = 0;
     if (A) { p.lid = track(A.lid!, rt); p.rounds = r!.empty && rt < A.fresh ? 0 : rt < A.fresh ? s.mag : 200; if (r!.empty) { p.charge = track(A.charge!, rt); p.bolt = track(A.bolt!, rt); } else p.bolt = 1; } else { p.lid = 0; p.rounds = s.mag; } p.feed = r ? 1 : Math.min(1, boltT / .058);
   }
+  if (S.wheel) { // 左輪：扣一次扳機彈巢轉一格，擊錘同時起落；打過的彈殼留在膛內，換彈時才一起退掉
+    const shots = S.magSize - s.mag; p.spin = r ? shots : shots && shots - 1 + reach(boltT / .11); p.bolt = r ? 0 : Math.sin(Math.PI * Math.min(1, boltT / .10)); p.lid = A ? track(A.lid!, rt) : 0; p.eject = A ? track(A.push!, rt) : 0;
+    p.cases = !A || rt < A.eject! || rt > A.fresh; if (A && rt > A.fresh) p.spin = 0;
+  }
   if (S.boltAction) {
     if (!A) { p.bolt = C?.bolt ?? 0; p.turn = C?.turn ?? 0; p.lid = 0; p.feed = 1; }
     if (r && !A) { const T = single(S, r), k = (x: number, a: number, b: number) => reach((x - a) / (b - a)), o = T.c >= 0 ? T.c : -1;

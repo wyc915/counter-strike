@@ -20,7 +20,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 多人玩法由房主在房間裡選：
 
 - **一起撤離**：合作對抗怪物，抵達逃生點。
-- **互相對戰**（至少 2 人）：沒有怪物，各自在遠處出生，開場只有球棒；15 種槍各一把隨機散落在路上，另有 60 盒子彈與 20 個急救箱。倒下即淘汰並掉落身上的裝備，活到最後的人獲勝。安全區分 5 段縮小，開場 60 秒後開始，5 分 35 秒縮到 0；圈外每秒扣 1.5 到 14 點生命，越後面扣越多。規則在 `src/core/sim.ts`（`Rules`）與 `src/core/zone.ts`。
+- **互相對戰**（至少 2 人）：沒有怪物，各自在遠處出生，開場只有球棒；18 種槍各一把隨機散落在路上，另有 60 盒子彈與 20 個急救箱。倒下即淘汰並掉落身上的裝備，活到最後的人獲勝。安全區分 5 段縮小，開場 60 秒後開始，5 分 35 秒縮到 0；圈外每秒扣 1.5 到 14 點生命，越後面扣越多。規則在 `src/core/sim.ts`（`Rules`）與 `src/core/zone.ts`。
 
 多人：建立房間後把 5 碼房號給朋友。遊戲資料由玩家之間以 WebRTC 直連；交換連線資訊預設使用 PeerJS 公用伺服器，可用環境變數 `VITE_PEER_HOST`、`VITE_PEER_PORT`、`VITE_PEER_PATH` 改成自架。本機測試可用兩個分頁開 `/?net=tab`。
 
@@ -69,7 +69,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 怪物的陳舊與髒汙（褪色、霉斑、積垢、泥、乾血、灰）是共用的一層，寫在 `src/actors/imported.ts` 的 `aged`，各怪物的份量在 `src/actors/monsters.ts` 的 `age`；改完要重新烘焙。
 
-槍聲與換彈聲（`src/assets/snd/`）：真槍錄音，來自 The Free Firearm Sound Library（CC0，GitHub 鏡像 `buddingmonkey/FreeFirearmsSFXLibrary`），由 `python3 -I tools/gun_sounds.py <Master Tracks 目錄>` 混音打包；庫中沒有的槍以同口徑或相近槍枝代替（Glock 17→Walther PPQ、MP5→Carl Gustav M45、M249→AR-15、870→Benelli Nova／Winchester Model 12、Desert Eagle→1911 加步槍、M82A1→.30-06 降頻；SCAR 17S、AUG、Groza、Vector、AWM、Kar98k、MG3 也是由相近槍枝混音調高低）。其餘音效由程式合成。
+槍聲與換彈聲（`src/assets/snd/`）：真槍錄音，來自 The Free Firearm Sound Library（CC0，GitHub 鏡像 `buddingmonkey/FreeFirearmsSFXLibrary`），由 `python3 -I tools/gun_sounds.py <Master Tracks 目錄>` 混音打包；庫中沒有的槍以同口徑或相近槍枝代替（Glock 17→Walther PPQ、MP5→Carl Gustav M45、M249→AR-15、870→Benelli Nova／Winchester Model 12、Desert Eagle→1911 加步槍、M82A1→.30-06 降頻；SCAR 17S、AUG、Groza、Vector、AWM、Kar98k、MG3 也是由相近槍枝混音調高低；M10、P90 與 Stakeout 沒有另外打包，由 `src/audio.ts` 的 `KIN` 借用 Glock 17、MP5、870 等錄音調整音高）。其餘音效由程式合成。
 
 音樂（`src/assets/music/`）：皆為 OpenGameArt 的 CC0 作品。主畫面「Tragic ambient main menu」、遊戲中「Post Apocalyptic Wastelands」（Juhani Junkala）、首領戰「Boss Fight」（Snabisch）。由 `python3 -I tools/music.py <原檔目錄>` 做成無縫循環；切換規則在 `src/music.ts` 與 `src/game/game.ts` 的 `hunted`。
 
@@ -85,7 +85,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 遊戲中的選單：Esc 或 Tab 開啟，再按一次返回。左邊是自己的角色（可拖曳旋轉），右邊是身上的武器，依種類排列、同種類由弱到強，點一下就換到手上；單人時遊戲會暫停，連線時不會。程式在 `src/game/camp.ts`。瀏覽器規定按 Esc 後約 1 秒內不能重新鎖定滑鼠，所以返回後第一次按鍵或點擊才會鎖住。
 
-試射場：廢棄室內靶場，鋼靶由近到遠排成一直線（5、10、15、25、50、75、100、150、200 m），命中後顯示距離、偏離靶心、速度與動能。15 把槍都能直接換，滾輪依序切換、1–7 選種類（7 為球棒）（重按換同類下一把）；Tab 或 Esc 開啟選槍畫面，可點選任一把或返回槍枝選單。備彈不限。起點身後有全身鏡，可檢查握槍與換彈：V 隱藏手上的槍，C 依序切換 8 種外觀；Tab 或 Esc 的畫面也能直接點選角色，會記住上次選的。選單大頭照由 `node tools/portraits.mjs` 產生。
+試射場：廢棄室內靶場，鋼靶由近到遠排成一直線（5、10、15、25、50、75、100、150、200 m），命中後顯示距離、偏離靶心、速度與動能。18 把槍都能直接換，滾輪依序切換、1–7 選種類（7 為球棒）（重按換同類下一把）；Tab 或 Esc 開啟選槍畫面，可點選任一把或返回槍枝選單。備彈不限。起點身後有全身鏡，可檢查握槍與換彈：V 隱藏手上的槍，C 依序切換 8 種外觀；Tab 或 Esc 的畫面也能直接點選角色，會記住上次選的。選單大頭照由 `node tools/portraits.mjs` 產生。
 
 檢視握槍與動作：主選單「槍枝與怪物展示間」→ 選槍 →「握持與動作」，可射擊、換彈、拖曳換彈進度、慢動作與切換第一人稱；怪物分頁可看走動、攻擊、倒地。
 

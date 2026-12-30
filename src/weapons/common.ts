@@ -24,6 +24,16 @@ export function round45(m: GunMats, live = true) {
   const p = new Part(m); p.add('brass', lathe([[0, 5.6], [.4, 6.09], [1.2, 6.09], [1.5, 5.1], [2.6, 5.1], [3.4, 6.04], [22.8, 6]], 26));
   if (live) p.add('copper', lathe([[22, 5.74], [24.5, 5.74], [28, 4.9], [31, 3], [32.2, 1.2], [32.4, .4]], 26)); return p.done();
 }
+/** .38 Special 158 gr 圓頭鉛彈，全長 39 mm，有凸緣 */
+export function round38(m: GunMats, live = true) {
+  const p = new Part(m); p.add('brass', lathe([[0, 5.1], [.3, 5.5], [1.2, 5.5], [1.6, 4.82], [29, 4.8], [29.3, 4.6]], 26)).add('copper', lathe([[-.05, 2.2], [.1, 2.2]], 16));
+  if (live) p.add('lead', lathe([[28.6, 4.54], [31, 4.54], [34, 4.1], [37, 2.9], [38.6, 1.5], [39, .5]], 26)); return p.done();
+}
+/** 5.7×28 mm SS190，全長 40.5 mm */
+export function round57(m: GunMats, live = true) {
+  const p = new Part(m); p.add('brass', lathe([[0, 3.5], [.3, 3.97], [1.1, 3.97], [1.4, 3.3], [2.4, 3.3], [3, 3.97], [21.6, 3.9], [24.4, 3.2], [28.8, 3.18]], 20));
+  if (live) p.add('copper', lathe([[28, 2.84], [31, 2.84], [36, 1.9]], 18)).add('dark', lathe([[36, 1.9], [39, .95], [40.5, .3]], 18)); return p.done();
+}
 /** 夾住皮卡汀尼導軌的底座；y 為導軌頂面 */
 export const clamp = (x0: number, x1: number, y: number, top: number, w = 14) => alongX(poly([[-w, y - 8.5, 1.5], [-w, y + 2, 3], [-w + 4, y + top, 2], [w - 4, y + top, 2], [w, y + 2, 3], [w, y - 8.5, 1.5], [10.8, y - 8.5, .5], [10.8, y + .2], [-10.8, y + .2], [-10.8, y - 8.5, .5]]), x0, x1, .9, 3);
 /** 摺疊式機械瞄具：axis 為瞄準線高度，front 為準星（含護翼），否則為覘孔 */

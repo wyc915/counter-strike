@@ -9,7 +9,15 @@ type Bank = { buf: AudioBuffer; base: number };
 let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, cue: GainNode, song: GainNode, indoor = false, bank: Bank | null = null, beasts: Bank | null = null;
 const CLIPS = index as unknown as Record<string, [number, number][]>, CRIES = beastIndex as unknown as Record<string, [number, number][]>, lastTake: Record<string, number> = {};
 /** 各槍的相對響度；槍口能量越大越響，經削波後聽感是更厚而不是破音 */
-const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
+const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, m10: 1.5, p90: 1.5, stakeout: 2.8, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
+/** 沒有自己錄音的槍：借用構造相近的槍並調整音高；動作聲可逐項指定來源 */
+const KIN: Record<string, { from: string; rate: number; acts?: Record<string, [string, number]> }> = {
+  m10: { from: 'glock17', rate: .86, acts: { release: ['kar98k.index', 1.25], rackBack: ['m249.lidOpen', 1.35], rackGo: ['kar98k.rackGo', 1.2], slap: ['deagle.seat', 1.3], index: ['rem870.index', 1.3], seat: ['kar98k.seat', 1.2], dry: ['deagle.dry', 1.1] } },
+  p90: { from: 'mp5a3', rate: 1.12, acts: { release: ['aug.release', 1.1], seat: ['aug.seat', 1.08] } },
+  stakeout: { from: 'rem870', rate: .93 },
+};
+/** 某個音效實際播放的錄音與速度；沒有則為 null */
+export function take(name: string): [string, number] | null { if (CLIPS[name]) return [name, 1]; const [id, act] = name.split('.'), k = KIN[id]; if (!k) return null; const [n, r] = act ? k.acts?.[act] ?? [`${k.from}.${act}`, k.rate] : [k.from, k.rate]; return CLIPS[n] ? [n, r] : null; }
 let data: Promise<ArrayBuffer> | null = null, cries: Promise<ArrayBuffer> | null = null;
 /** 先下載音效檔；解碼要等使用者第一次點擊 */
 export const fetchSounds = () => data ??= bytes(url);
@@ -21,7 +29,7 @@ async function decode(c: BaseAudioContext, file: () => Promise<ArrayBuffer>): Pr
 }
 /** 播放一段錄音，回傳音量節點；同名多段時不連續重複 */
 function clip(name: string, t: number, vol: number, to: AudioNode, rate = 1, spread = .012): GainNode | null {
-  const cry = !CLIPS[name], v = CLIPS[name] ?? CRIES[name], from = cry ? beasts : bank; if (!v || !from || !ctx) return null; let i = Math.floor(Math.random() * v.length); if (v.length > 1 && i === lastTake[name]) i = (i + 1) % v.length; lastTake[name] = i;
+  const own = take(name); if (own) { name = own[0]; rate *= own[1]; } const cry = !own, v = CLIPS[name] ?? CRIES[name], from = cry ? beasts : bank; if (!v || !from || !ctx) return null; let i = Math.floor(Math.random() * v.length); if (v.length > 1 && i === lastTake[name]) i = (i + 1) % v.length; lastTake[name] = i;
   const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = from.buf; s.playbackRate.value = rate * (1 + (Math.random() - .5) * 2 * spread); g.gain.value = vol; s.connect(g).connect(to); s.start(t, from.base + v[i][0], v[i][1]); s.onended = () => g.disconnect(); return g;
 }
 function noise(c: AudioContext, s: number) { const b = c.createBuffer(1, c.sampleRate * s, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
@@ -99,12 +107,12 @@ export const sfx = {
   room(on: boolean) { indoor = on; },
   /** 自己開槍：全音量，並短暫壓低其他聲音（震耳後的耳鳴感） */
   gun(id: string, size = 1) {
-    if (!ctx) return; const t = ctx.currentTime + .001; if (!bank || !CLIPS[id]) { sfx.shot(size); return; }
+    if (!ctx) return; const t = ctx.currentTime + .001; if (!bank || !take(id)) { sfx.shot(size); return; }
     if (tailOf) { tailOf.gain.setTargetAtTime(tailOf.gain.value * .4, t + .05, .05); } tailOf = clip(id, t, LOUD[id] ?? 2, loud); if (indoor) clip(id, t, .5 + .3 * size, hall);
     const d = duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.28, t, .004); d.setTargetAtTime(1, t + .22, .25 + .2 * size);
   },
   /** 槍械動作聲；沒有錄音時回傳 false */
-  mech(id: string, act: string, vol = 1, d = 0) { if (!ctx) return false; return !!clip(CLIPS[`${id}.${act}`] ? `${id}.${act}` : act, ctx.currentTime + d, vol * 1.05, out, 1, .02); },
+  mech(id: string, act: string, vol = 1, d = 0) { if (!ctx) return false; return !!clip(take(`${id}.${act}`) ? `${id}.${act}` : act, ctx.currentTime + d, vol * 1.05, out, 1, .02); },
   /** 彈殼或鏈節落地，kind 為 brass.* */
   drop: (kind: string, x: number, z: number, v = 1) => near(x, z, 2.2, t => { clip(kind, t, .42 * v, out, 1, .07); }),
   /** size：1 為步槍彈，手槍約 .55（錄音尚未載入時使用） */

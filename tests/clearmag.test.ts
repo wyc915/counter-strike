@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import { newPose } from '../src/weapons/kit';
 import { pose } from '../src/action';
-import { AUG, DEAGLE } from '../src/data/weapons';
+import { AUG, DEAGLE, M10, P90 } from '../src/data/weapons';
 
 const ctx = new Proxy({}, { get: () => () => ({}), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
-const { buildAUG } = await import('../src/weapons/aug');
+const { buildAUG } = await import('../src/weapons/aug'), { buildP90 } = await import('../src/weapons/p90'), { buildM10 } = await import('../src/weapons/m10');
 const count = (o: THREE.Object3D) => (o.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[]).map(m => m.count);
 it('AUG 透明彈匣：每射一發，裡面就少一發子彈', () => {
   const g = buildAUG(); expect(count(g.root)).toEqual([30, 30, 30]); const y: number[] = [];
@@ -19,3 +19,13 @@ it('AUG 霧面彈匣：外殼不透明，影子跟著子彈一起變少並往上
 });
 it('AUG 複製品的彈匣各自獨立', () => { const g = buildAUG(), c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(count(c)).toEqual([7, 7, 7]); expect(count(g.root)).toEqual([30, 30, 30]); });
 it('不透明彈匣只顯示彈匣口的兩發', () => { const p = newPose(); pose({ S: DEAGLE, r: null, boltT: 9, mag: 6, reserve: 0, rounds: 7, held: false }, p); expect(p.rounds).toBe(2); });
+it('P90 透明彈匣：每射一發少一發，托彈板往槍口反方向推，彈簧不會超出彈匣', () => {
+  const g = buildP90(), x: number[] = []; for (let mag = 50; mag >= 0; mag--) { pose({ S: P90, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(new Set(count(g.root))).toEqual(new Set([mag])); x.push(g.root.getObjectByName('follower')!.position.x); }
+  for (let i = 1; i < x.length; i++) expect(x[i]).toBeLessThan(x[i - 1]);
+  const c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(new Set(count(c))).toEqual(new Set([7])); expect(new Set(count(g.root))).toEqual(new Set([0]));
+}, 30000);
+it('M10 彈巢：每射一發轉 60 度、留一個空彈殼；退殼後膛室清空，裝彈後六發全滿', () => {
+  const g = buildM10(), c = g.parts.cylinder, n = (k: string) => c.getObjectsByProperty('name', k).filter(o => o.visible).length, st = (mag: number, t = -1) => { pose({ S: M10, r: t < 0 ? null : { t: t * M10.reloadEmpty, dur: M10.reloadEmpty, empty: true, n: 6, loaded: 0 }, boltT: 9, mag, reserve: 60, rounds: mag, held: false }, g.pose); g.update(); };
+  for (let mag = 6; mag >= 0; mag--) { st(mag); expect([n('live'), n('spent')]).toEqual([mag, 6 - mag]); expect(c.rotation.x).toBeCloseTo((6 - mag) * Math.PI / 3); }
+  st(0, .2); expect(g.pose.lid).toBe(1); expect(n('spent')).toBe(6); st(0, .40); expect([n('live'), n('spent')]).toEqual([0, 0]); st(0, .74); expect([n('live'), n('spent')]).toEqual([6, 0]); st(0, 1); expect(g.pose.lid).toBe(0);
+}, 30000);

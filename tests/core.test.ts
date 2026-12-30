@@ -91,6 +91,6 @@ test('槍枝選單：同種類由弱到強', async () => {
   const { gunPower } = await import('../src/data/monsters'), W = await import('../src/data/weapons'), { ARSENAL_SPECS } = await import('./specs');
   const row = (k: string) => ARSENAL_SPECS.filter(s => s.kind === k).sort((a, b) => gunPower(a) - gunPower(b)).map(s => s.id);
   expect(W.GUN_KINDS.flatMap(row)).toHaveLength(ARSENAL_SPECS.length);
-  expect(row('手槍')).toEqual(['glock17', 'deagle']); expect(row('突擊步槍')).toEqual(['groza', 'm4a1', 'aug', 'akm', 'scarl']);
-  expect(row('狙擊步槍')).toEqual(['kar98k', 'awm', 'm82a1']); expect(row('機槍')).toEqual(['m249', 'mg3']); expect(row('衝鋒槍')).toEqual(['mp5a3', 'vector']);
+  expect(row('手槍')).toEqual(['m10', 'glock17', 'deagle']); expect(row('突擊步槍')).toEqual(['groza', 'm4a1', 'aug', 'akm', 'scarl']);
+  expect(row('狙擊步槍')).toEqual(['kar98k', 'awm', 'm82a1']); expect(row('機槍')).toEqual(['m249', 'mg3']); expect(row('衝鋒槍')).toEqual(['p90', 'mp5a3', 'vector']);
 });

@@ -5,7 +5,7 @@ import { SQUAD } from './actors/squad';
 import * as THREE from 'three';
 import { step, zeroAngle } from './core/ballistics';
 import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
-import type { Reload, Weapon } from './core/weapon';
+import { chambers, type Reload, type Weapon } from './core/weapon';
 import type { FireMode, WeaponSpec } from './data/weapons';
 import type { Gun } from './weapons/kit';
 import { STRIKE_AT } from './core/melee';
@@ -99,8 +99,8 @@ export abstract class Shooter {
     this.flying.forEach((s, i) => { const link = !!gun.link && i % 2 === 1; s.id = link ? 'link' : S.caliber; s.o.clear(); s.o.visible = false; const c = link ? gun.link!() : gun.round(false); c.position.x -= link ? 17 : S.casing / 2; s.o.add(c); }); }
     this.ads = 0; for (const m of ['semi', 'auto'] as const) $(`hud-${m}`).hidden = S.melee || !S.modes.includes(m); $('hud-key').hidden = S.modes.length < 2;
     $('keys').textContent = [...(S.melee ? [tr('左鍵揮擊')] : [tr('左鍵射擊'), tr('右鍵瞄準'), tr('R 換彈')]), ...(S.modes.length > 1 ? [tr('B 切換單發／全自動')] : []), ...(SIGHTS[S.id] ? [tr('T 切換瞄具')] : []), tr('Shift 屏息'), tr('WASD 移動')].join('　');
-    this.active = true; this.weapon = weapon; this.ejectT = this.pumpT = 0; this.boltT = 9; this.lastT = 0; this.force.clear(); this.drift.clear(); this.force.kick([.1, .35, .1, 2.2, -.5, -1.6]); this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); this.dress(); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0, fold: 1 }); this.hud(); }
-  private stow() { this.tossed?.o.removeFromParent(); this.tossed = null; this.weapon.trigger(false); this.weapon.reload = null; this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, fold: 0, magVisible: true, rounds: this.spec.clearMag ? this.spec.magSize : 2, charge: 0, turn: 0, feed: 1, optic: this.wasOptic }); }
+    this.active = true; this.weapon = weapon; this.ejectT = this.pumpT = 0; this.boltT = 9; this.lastT = 0; this.force.clear(); this.drift.clear(); this.force.kick([.1, .35, .1, 2.2, -.5, -1.6]); this.kick = new RecoilSpring(S); this.wasOptic = this.gun.pose.optic; this.sway.add(this.gun.root); this.gun.root.position.set(0, 0, 0); this.gun.root.rotation.set(0, Math.PI / 2, 0); this.arms?.equip(gun); this.dress(); Object.assign(this.gun.pose, { explode: 0, collapsed: 0, cover: 0, bolt: 0, lid: 0, fold: 1, spin: 0, eject: 0, cases: true }); this.hud(); }
+  private stow() { this.tossed?.o.removeFromParent(); this.tossed = null; this.weapon.trigger(false); this.weapon.reload = null; this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, fold: 0, magVisible: true, rounds: this.spec.clearMag ? this.spec.magSize : 2, charge: 0, turn: 0, feed: 1, spin: 0, eject: 0, cases: true, optic: this.wasOptic }); }
   exit() { showScope(0); this.active = false; this.locked = false; this.aim = false; this.stow(); }
 
   /** 打開選單：放開扳機、退出瞄準，按著的鍵也不算數 */
@@ -117,7 +117,7 @@ export abstract class Shooter {
     for (let i = 0; i < (S.pellets?.n ?? 1); i++) this.bullets.push({ p: from.clone(), v: i ? dir(Math.random() * 6.283, Math.sqrt(Math.random()) * spread) : dir(a, q), t: 0, o: this.cam.position.clone(), bc: S.bcG7, mass: S.pellets?.mass ?? S.bulletMass, pellet: !!S.pellets }); this.onFire();
     this.kick.shot((ADS_CONTROL + hip * .25) * still, Math.random()); this.shove0(hip);
     this.boltT = 0; this.gun.pose.cover = 1; this.flash.fire(); this.blast(dir(a, q).normalize());
-    sfx.gun(S.id, S.boom ?? (S.stocked ? 1 : .55)); this.ejectT = S.pump ? .34 : S.boltAction ? (this.weapon.rounds > 0 ? S.boltAction * .48 : 0) : 1e-6;
+    sfx.gun(S.id, S.boom ?? (S.stocked ? 1 : .55)); this.ejectT = S.wheel ? 0 : S.pump ? .34 : S.boltAction ? (this.weapon.rounds > 0 ? S.boltAction * .48 : 0) : 1e-6;
   }
   /** 擊發瞬間推動槍身：後退為主，手槍另有槍口翻轉；瞄準時只保留沿槍管方向的力 */
   private shove0(hip: number) {
@@ -176,7 +176,7 @@ export abstract class Shooter {
     this.sway.position.set(inv * (hip[0] + bx) + m[0] + D[0] * sw + F[0] - spr * .045 + this.lower * .05 + idle * inv, -THREE.MathUtils.lerp(S.sightHeight, this.sightY, a) - inv * hip[1] + by * (inv + a * .12) + m[1] + D[1] * sw + F[1] - trip * .010 + breathe * inv - spr * .055 - this.lower * .16, eyeX - inv * hip[2] + F[2] + m[2] + spr * .035);
     this.sway.rotation.set(m[3] + D[3] * sw + F[3] + this.kick.heat * .05 * inv - this.lower * .45 - spr * (S.stocked ? .22 : -.10) + Math.sin(ph * 2) * .006 * bob * inv + breathe * 1.8 * inv, inv * .03 + m[4] + D[4] * sw + F[4] + this.lower * .5 + spr * (S.stocked ? .72 : .16) + Math.cos(ph) * .010 * bob * inv, m[5] + D[5] * sw + F[5] - inv * .035 - trip * .05 + this.lower * .25 + spr * (S.stocked ? .30 : .10) + Math.cos(ph) * .012 * bob * inv);
     if (A) { // 分鏡：聲音與衝擊
-      if (A.eject !== undefined && this.lastT < A.eject && rt >= A.eject && r!.empty) this.eject();
+      if (A.eject !== undefined && this.lastT < A.eject && rt >= A.eject && (r!.empty || S.wheel)) for (let i = S.wheel ? S.magSize : 1; i; i--) this.eject();
       if (A.drop !== undefined && this.lastT < A.drop && rt >= A.drop) this.toss(r!.empty);
       for (const h of A.hits) if (this.lastT < h.t && rt >= h.t) { sound(S.id, h.s); const v = impulse(h); this.force.kick(v, 1 / Math.sqrt(heavy)); this.jolt.kick([0, 0, 0, v[3] * .055 - v[1] * .12, v[4] * .05, v[5] * .05]); } this.lastT = rt;
     }
@@ -216,8 +216,8 @@ export abstract class Shooter {
   render(r: THREE.WebGLRenderer) { r.autoClear = false; r.clear(); const e = r.toneMappingExposure; r.toneMappingExposure = e * this.exposure; this.drawWorld(r); r.toneMappingExposure = e; if (!this.scoped) { r.clearDepth(); r.render(this.viewScene, this.viewCam); } r.autoClear = true; }
   /** 展示間的握持檢視：沿用遊戲中的動作邏輯，由外部相機觀看 */
   demo(dt: number, act: { fire: boolean; aim: boolean }) { this.keys.clear(); this.locked = true; this.aim = act.aim; this.weapon.trigger(act.fire); this.update(dt); this.locked = false; showScope(0); }
-  demoReload(empty: boolean) { const w = this.weapon, S = this.spec; w.trigger(false); w.reload = null; w.reserve = 999; w.mag = empty ? 0 : Math.floor(S.magSize / 2); w.chambered = !empty && !S.openBolt; this.on(w.startReload()); }
-  demoRefill() { const w = this.weapon; w.reload = null; w.mag = this.spec.magSize; w.chambered = !this.spec.openBolt; w.reserve = 999; }
+  demoReload(empty: boolean) { const w = this.weapon, S = this.spec; w.trigger(false); w.reload = null; w.reserve = 999; w.mag = empty ? 0 : Math.floor(S.magSize / 2); w.chambered = !empty && chambers(S); this.on(w.startReload()); }
+  demoRefill() { const w = this.weapon; w.reload = null; w.mag = this.spec.magSize; w.chambered = chambers(this.spec); w.reserve = 999; }
   /** 展示間的射擊：接著打彈匣裡剩下的，打完才換新彈匣。回傳是否真的開了槍 */
   demoFire() { const w = this.weapon; if (w.reload) this.demoRefill(); if (!this.spec.melee && !w.rounds) { this.demoReload(true); return false; } w.reserve = 999; return true; }
   get reloading() { return this.weapon.reload; }

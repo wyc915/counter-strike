@@ -76,16 +76,16 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   let want = '';
   function selectBeast(id: MonsterId) { hold(false); want = id;
     const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1))); $('loading').hidden = true;
-      $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+      $('name').textContent = tr(S.name); $('name').classList.remove('long'); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十三種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = tr('模型載入失敗，請重新整理後再試一次'); });
   }
   function select(id: string) {
     const was = held; hold(false); want = id; $('loading').hidden = true;
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
     gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
-    const S = gun.spec; $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+    const S = gun.spec; $('name').textContent = tr(S.name); $('name').classList.toggle('long', S.name.length > 14); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
     explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); showSight(); $('stock').hidden = !gun.options.stock;
-    $('cycle').textContent = 'slide' in gun.info ? tr('拉動滑套') : S.pump ? tr('推拉護木') : tr('拉動槍機'); $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
+    $('cycle').textContent = 'slide' in gun.info ? tr('拉動滑套') : S.pump ? tr('推拉護木') : S.wheel ? tr('扳動擊錘') : tr('拉動槍機'); $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', tr(p.name)); $('labels').append(s); return { id: pid, s }; });
   }

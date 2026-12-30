@@ -6,8 +6,8 @@ import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
 /** 所有動畫由這幾個值決定，0–1 為主 */
-export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; /** 目前裝的瞄準鏡 */ optic: Sight; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number }
-export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: '', magVisible: true, rounds: 2, lid: 0, fold: 0, feed: 1, turn: 0 });
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; /** 目前裝的瞄準鏡 */ optic: Sight; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number; /** 左輪：彈巢轉過幾格、退殼桿推到底的程度、膛內有沒有彈殼 */ spin: number; eject: number; cases: boolean }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: '', magVisible: true, rounds: 2, lid: 0, fold: 0, feed: 1, turn: 0, spin: 0, eject: 0, cases: true });
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;

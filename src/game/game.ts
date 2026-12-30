@@ -5,7 +5,7 @@ import { type Mood, listen, sfx } from '../audio';
 import { base, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
-import { type Load, Weapon } from '../core/weapon';
+import { chambers, type Load, Weapon } from '../core/weapon';
 import { able } from '../core/limbs';
 import { type Difficulty, MONSTERS, lookOf, type Part, voiceOf } from '../data/monsters';
 import type { Link, Msg } from '../net';
@@ -121,7 +121,7 @@ export class Game extends Shooter {
     sfx.pick(); if (p.kind === 'med') { this.hudx.note(tr('收下急救箱，按 Q 使用')); return; }
     if (p.kind === 'ammo') { if (this.slots.length < 2) { this.spare = Math.min(8, this.spare + 1); this.hudx.note(tr('收下子彈，拿到槍就能用')); return; } for (const s of this.slots.slice(1)) { const n = this.supply(s.w); s.w.reserve = Math.min(s.w.reserve + n, Math.max(n * 8, s.w.reserve)); } this.hudx.note(tr('各槍彈藥 +1 個彈匣')); this.hud(); return; }
     const id = p.gun!, sight = p.sight ?? '', S = this.guns.get(id).spec, own = this.slots.find(s => s.id === id), left = p.mag < 0 ? S.magSize : p.mag; if (own) { own.w.reserve += left + this.supply(own.w); const add = !own.sight && !!p.sight; if (add) { own.sight = p.sight!; own.down = false; if (own === this.slots[this.slot]) this.mount(); } this.hudx.note(add ? tr('{0} 彈藥補充，裝上{1}', S.name, tr(SIGHT_NAME[own.sight])) : tr('{0} 彈藥補充', S.name)); this.hud(); return; }
-    const w = new Weapon(S, this.stash.get(id) ?? this.supply({ spec: S } as Weapon) * (3 + this.spare)); this.spare = 0; if (p.mag >= 0) { w.chambered = !S.openBolt && p.mag > 0; w.mag = Math.min(S.magSize, p.mag - (w.chambered ? 1 : 0)); }
+    const w = new Weapon(S, this.stash.get(id) ?? this.supply({ spec: S } as Weapon) * (3 + this.spare)); this.spare = 0; if (p.mag >= 0) { w.chambered = chambers(S) && p.mag > 0; w.mag = Math.min(S.magSize, p.mag - (w.chambered ? 1 : 0)); }
     if (this.slots.length <= SLOTS) this.slots.push({ id, w, sight, down: false }); else { const k = this.slot || this.last, o = this.slots[k]; this.stash.set(o.id, o.w.reserve); if (this.link.host) this.sim.put(this.me.id, o.id, o.w.rounds, o.sight); else this.send({ t: 'drop', gun: o.id, mag: o.w.rounds, sight: o.sight }); this.slots[k] = { id, w, sight, down: false }; this.hudx.note(tr('換上 {0}', this.label(id, sight))); this.next = -1; this.swapT = .25; this.show(k); return; }
     this.hudx.note(tr('撿到 {0}', this.label(id, sight))); this.pick(this.slots.length - 1);
   }

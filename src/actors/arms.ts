@@ -23,6 +23,9 @@ export const HOLD: Record<string, Hold> = {
   aug: { half: 16, trig: [-6, -42], support: [158, -84], charge: [118, 14, -27], part: 'charge', hook: true, vert: true, bull: true },
   groza: { half: 15, trig: [113, -37], support: [233, -56], charge: [-81, 19, 27], part: 'carrier', vert: true, bull: true },
   vector: { half: 17, trig: [-176, -8], support: [120, -23], charge: [22, 21, -25], part: 'charge', hook: true },
+  m10: { half: 15, trig: [10, -54], support: [0, 0], pistol: true, charge: [0, 0, 0] },
+  p90: { half: 24, trig: [90, -36], support: [131, -84], charge: [183, -6, -36], part: 'charge', hook: true, vert: true },
+  stakeout: { half: 16, trig: [-196, -52], support: [121, -46], charge: [0, 0, 0], pump: true },
   kar98k: { half: 17, trig: [-194, -76], support: [120, -36], charge: [-217, -42, 38], part: 'bolt', straight: true },
   awm: { half: 22, trig: [-42, -80], support: [212, -59], charge: [-43, -44, 47], part: 'bolt' },
   mg3: { half: 16, trig: [-92, -57], support: [262, -26], charge: [-20, 6, 40], part: 'charge', lid: [-90, 46, -20], belt: [50, 30, -44] },
@@ -42,11 +45,11 @@ const THUMB: Record<string, number[][]> = {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ss = THREE.MathUtils.smoothstep, { clamp, lerp } = THREE.MathUtils;
 const REST_L: HandAt = { a: 'support', b: 'support', k: 0, arc: 0 }, REST_R: HandAt = { a: 'R', b: 'R', k: 0, arc: 0 };
 /** 不貼合槍身的手勢：掌指、近節、遠節的彎曲度 */
-const LOOSE: Record<string, number[]> = { slap: [.05, .12, .10], slapUp: [.02, .10, .10], load: [.55, .80, .45], push: [.42, .62, .38], dip: [.60, .85, .50], belt: [.25, .40, .30], pouch: [.25, .45, .30], pouchR: [.30, .50, .35], release: [.10, .18, .12], clip: [.85, 1.15, .6], round: [.55, .80, .45] };
+const LOOSE: Record<string, number[]> = { slap: [.05, .12, .10], slapUp: [.02, .10, .10], load: [.55, .80, .45], push: [.42, .62, .38], dip: [.60, .85, .50], belt: [.25, .40, .30], pouch: [.25, .45, .30], pouchR: [.30, .50, .35], release: [.10, .18, .12], clip: [.85, 1.15, .6], rod: [.10, .22, .16], round: [.55, .80, .45] };
 /** 由右手執行的握點 */
 const RIGHT = new Set(['R', 'rack', 'pouchR', 'clip', 'round']);
 type Side = 'L' | 'R';
-interface Grip { p: THREE.Vector3; q: THREE.Quaternion; c: number[]; /** 拇指三節的方向 */ thumb: THREE.Vector3[]; follow?: 'magazine' | 'forend' | 'charge' | 'lid' }
+interface Grip { p: THREE.Vector3; q: THREE.Quaternion; c: number[]; /** 拇指三節的方向 */ thumb: THREE.Vector3[]; follow?: 'magazine' | 'forend' | 'charge' | 'lid' | 'cylinder' | 'ejector' }
 /** 角色空間 ↔ 槍身空間：角色 +z = 槍口 +x，角色 +x（左）= 槍身 −z */
 const toChar = (v: THREE.Vector3) => V(-v.z, v.y, v.x);
 /** 掌指關節在指蹼後方約 1 公分；自己與隊友的手都要套用，同一組彎曲角才會得到同樣的手形 */
@@ -133,7 +136,13 @@ export class Arms {
       g.support = H.melee ? settle(this.grip('L', V(.42, -.88, .10), V(-.08, .06, .99), V(sx, sy, -30), 'palm', V(.7, -.5, .4)), 'L') : H.pistol ? this.grip('L', V(.90, -.28, .33), V(-.33, .10, .94), V(tx - 34, ty - 30, -H.half - 23), 'palm', [V(.90, .30, .10), V(.98, .02, .15), V(.99, -.10, .12)])
         : H.vert ? settle(this.grip('L', V(.86, .10, .46), V(-.46, 0, .88), V(sx - 8, sy, -24), 'palm', [V(.80, .46, .12), V(.94, .14, .28), V(.92, -.10, .36)]), 'L') // 握住直立前握把
         : settle(this.grip('L', V(.80, .10, .58), V(-.10, .95, .28), V(sx, sy - 22, 0), 'palm', [V(.93, .32, -.06), V(.99, .08, .02), V(.99, -.10, .06)], H.pump ? 'forend' : undefined), 'L'); // 掌心朝上由下方托住，掌骨順著前臂往前；四指包到右側，拇指貼左側
-      if (!mb.isEmpty() && id !== 'kar98k') { const lo = mb.min.clone().applyMatrix4(inv), hi = mb.max.clone().applyMatrix4(inv), x0 = Math.min(lo.x, hi.x) * 1000, x1 = Math.max(lo.x, hi.x) * 1000, y0 = Math.min(lo.y, hi.y) * 1000, z0 = Math.min(lo.z, hi.z) * 1000, zc = (lo.z + hi.z) * 500;
+      if (id === 'm10') { // 左輪：左手由左側包住彈巢甩出與合上、掌心往後拍退殼桿、由後方送入裝彈器
+        g.wheel = settle(this.grip('L', V(.50, .66, .56), V(-.16, -.40, .90), V(14, -26, -30), 'palm', [V(-.30, .80, .30), V(-.35, .80, .50), V(-.30, .55, .78)], 'cylinder'), 'L', 'cylinder', .02, .05); g.rod = this.grip('L', V(-.12, .86, .50), V(-.98, -.12, .05), V(112, -14, 2), 'palm', V(-.10, .55, -.82), 'ejector');
+        g.bring = settle(this.grip('L', V(.66, .20, .72), V(-.02, .92, .38), V(-20, -36, -10), 'palm', V(.62, .62, -.48), 'magazine'), 'L', 'magazine'); g.pouch = this.grip('L', V(.30, -.93, .10), V(-.10, .05, 1), V(-150, -420, -120), 'palm', V(.85, -.30, .40));
+      } else if (id === 'p90') { // 頂置彈匣：手掌由左側貼住尾端，四指越過頂面扣住右側
+        const over = (x: number) => settle(this.grip('L', V(.40, .66, .63), V(.06, -.70, .71), V(x + 28, 52, -34), 'palm', [V(-.62, .70, .30), V(-.62, .62, .48), V(-.45, .45, .77)], 'magazine'), 'L', 'magazine'); g.mag = over(-36); g.bring = over(-30); g.seat = settle(this.grip('L', V(.58, .30, .76), V(.02, -.94, .36), V(-52, 66, -16), 'palm', V(.88, .10, -.20), 'magazine'), 'L', 'magazine');
+        g.pouch = this.grip('L', V(.30, -.93, .10), V(-.10, .05, 1), V(-90, -400, -130), 'palm', V(.85, -.30, .40));
+      } else if (!mb.isEmpty() && id !== 'kar98k') { const lo = mb.min.clone().applyMatrix4(inv), hi = mb.max.clone().applyMatrix4(inv), x0 = Math.min(lo.x, hi.x) * 1000, x1 = Math.max(lo.x, hi.x) * 1000, y0 = Math.min(lo.y, hi.y) * 1000, z0 = Math.min(lo.z, hi.z) * 1000, zc = (lo.z + hi.z) * 500;
         const m = solids.filter(s => s.part === 'magazine'), hit = (y: number, q: 1 | -1) => { let best = NaN; for (const s of m) { const o = V(q * 3, y / 1000, zc / 1000).applyMatrix4(s.m), e = V(0, y / 1000, zc / 1000).applyMatrix4(s.m), h = s.bvh.raycastFirst(new THREE.Ray(o, e.sub(o).normalize()), THREE.DoubleSide); if (h) { const x = h.point.applyMatrix4(s.m.clone().invert()).x * 1000; if (!(q * best > q * x)) best = x; } } return Number.isNaN(best) ? (q > 0 ? x1 : x0) : best; };
         /** 某高度的彈匣中心 */ const mid = (y: number) => (hit(y, 1) + hit(y, -1)) / 2, tall = Math.min(y0 + 200, sy - 10) - y0, box = !!H.lid, yg = y0 + (H.pistol ? 6 : Math.min(52, Math.max(22, tall * .4))), xb = mid(y0 + 14), mc = V((x0 + x1) / 2, y0, zc);
         if (box) { g.mag = settle(this.grip('L', V(.82, .16, .55), V(-.10, .12, .98), V(mc.x + 14, y0 + 62, z0 - 20), 'palm', V(.45, .85, .30), 'magazine'), 'L', 'magazine'); g.bring = settle(this.grip('L', V(.62, .12, .77), V(-.05, .98, .12), V(mc.x, y0 - 20, zc - 16), 'palm', V(.30, .75, -.55), 'magazine'), 'L', 'magazine'); g.seat = settle(this.grip('L', V(.80, .02, .60), V(-.02, .99, .10), V(mc.x - 14, y0 - 20, zc - 8), 'palm', V(.40, .70, -.55), 'magazine'), 'L', 'magazine'); }
@@ -240,6 +249,7 @@ export class Arms {
   }
   private delta(gun: Gun, f: Grip['follow']): { d: THREE.Vector3; r: number; c: THREE.Vector3; roll?: number; at?: THREE.Vector3 } | null {
     if (f === 'magazine' || f === 'forend' || f === 'lid') { const o = gun.parts[f], h = o.userData.home as THREE.Vector3; const press = f === 'magazine' && gun.spec.clipReload && gun.pose.lid > .5 ? gun.pose.feed * (gun.pose.rounds < 5 ? 26 : 46) : 0; return { d: toChar(o.position.clone().sub(h).add(V(0, -press)).multiplyScalar(.001)), r: f === 'forend' ? 0 : o.rotation.z, c: toChar(h.clone().multiplyScalar(.001)) }; }
+    if (f === 'cylinder' || f === 'ejector') { const o = gun.parts[f]; return { d: toChar(o.position.clone().sub(o.userData.home as THREE.Vector3).multiplyScalar(.001)), r: 0, c: V() }; }
     if (f === 'charge') { const H = HOLD[gun.spec.id], o = gun.parts[H.part ?? (gun.parts.slide ? 'slide' : 'bolt')]; if (!o) return null; const h = o.userData.home as THREE.Vector3;
       if (gun.spec.boltAction) { const k0 = V(...H.charge), k1 = k0.clone().applyEuler(o.rotation).add(o.position).sub(h); return { d: toChar(k1.sub(k0).multiplyScalar(.001)), r: 0, c: V(), roll: o.rotation.x * .5, at: toChar(k0.multiplyScalar(.001)) }; } // 手跟著拉柄球走，並隨拉柄抬起翻腕
       return { d: toChar(o.position.clone().sub(h).multiplyScalar(.001)), r: 0, c: V() }; }
