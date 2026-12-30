@@ -45,17 +45,37 @@ export function flipSight(mats: GunMats, x: number, y: number, axis: number, fro
   g.add(new Part(mats).add('anodized', clamp(x - 13, x + 13, y, 5), ...[1, -1].map(s => box(x - 6, x + 6, y + 3, y + 10, s > 0 ? 7.8 : -11, s > 0 ? 11 : -7.8, 1))).add('steel', pin(x, py, 1.9, -12, 12)).done(), flip);
   return { g, flip };
 }
-/** 隔著霧面外殼看到的彈簧：一條折線，每段是一片邊緣模糊的亮條，伸長時只有間距變寬、粗細不變 */
-export function coilShade(cap: number) {
-  const W = 32, d = new Uint8Array(W * W * 4); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = Math.min(i + .5, W - i - .5) / 3, y = Math.abs((j + .5) / W - .5) * 2; d.set([164, 160, 150, 255 * .86 * Math.min(1, x) * Math.exp(-y * y * 3.6) * Math.min(1, (1 - y) * 4)], (j * W + i) * 4); }
-  const t = new THREE.DataTexture(d, W, W); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: .6, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cap);
-  m.name = 'coil'; m.count = 0; m.renderOrder = 2; m.frustumCulled = false; return m;
+/** 霧面彈匣：裡面是真的立體零件，隔著外殼看進去。離外殼越遠、越靠近輪廓邊緣就越融進霧色，所以邊緣柔和又保有立體感。
+ *  零件都要用 InstancedMesh 放在彈匣座標（mm）；mid、half 為內腔的中心與半尺寸，deep 為看得進去的深度，fog 為霧色 */
+export function frosted(mid: number[], half: number[], deep: number, fog: number) {
+  const v = (a: number[]) => `vec3(${a.map(x => x.toFixed(2)).join(',')})`, c = new THREE.Color(fog);
+  const inside = (color: number, metalness = .35, roughness = .45) => {
+    const m = new THREE.MeshStandardMaterial({ color, metalness, roughness });
+    m.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMag; varying vec3 vEye;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vMag=(instanceMatrix*vec4(position,1.)).xyz; vEye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMag; varying vec3 vEye;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 q=vMag-${v(mid)}, e=vEye-${v(mid)}, r=q-e, w=(-sign(r)*${v(half)}-e)/(sign(r)*max(abs(r),vec3(1e-4)));
+          float t=clamp(max(w.x,max(w.y,w.z)),0.,1.), far=(1.-t)*length(r), k=1.;
+          if(all(lessThan(abs(q),${v(half)}+.6))) k=exp(-far/${deep.toFixed(1)})*smoothstep(.05,.8,abs(dot(normal,normalize(vViewPosition))));
+          diffuseColor.rgb=mix(vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)}),diffuseColor.rgb,k); metalnessFactor*=k; roughnessFactor=mix(.7,roughnessFactor,k); normal=normalize(mix(normalize(vViewPosition),normal,.35+.65*k)); }`);
+    }; m.customProgramCacheKey = () => `frost${mid}|${half}|${deep}|${fog}`; return m;
+  };
+  /** 外殼：內壁不透明，外層只有一層薄霧 */
+  const shell = (g: THREE.BufferGeometry, haze: number) => { const o = { color: fog, roughness: .62, metalness: 0 }, back = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...o, side: THREE.BackSide })), front = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...o, transparent: true, opacity: haze, depthWrite: false })); back.name = 'back'; front.name = 'haze'; front.castShadow = true; front.renderOrder = 2; return [back, front]; };
+  return { inside, shell };
 }
-/** 從第 i 段起畫 n 段折線；at(k) 為第 k 個轉折點，up 為外殼那一面的法線，keep 可略過看不到的段。回傳下一段的編號 */
-export function coilRun(m: THREE.InstancedMesh, i: number, n: number, thick: number, up: THREE.Vector3, at: (k: number) => THREE.Vector3, keep: (p: THREE.Vector3) => boolean = () => true) {
-  const M = new THREE.Matrix4(); for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1), c = a.clone().add(b).multiplyScalar(.5); if (!keep(c)) continue; const x = b.sub(a), y = up.clone().cross(x).normalize().multiplyScalar(thick); x.setLength(x.length() + thick * .5); m.setMatrixAt(i++, M.makeBasis(x, y, up).setPosition(c)); }
-  m.count = i; m.instanceMatrix.needsUpdate = true; return i;
+/** 彈匣裡的子彈各零件的顏色：照原材質，彈殼與彈頭稍微加亮，隔著霧面才分得出來 */
+export const tint = (c: THREE.Mesh, mats: GunMats) => c.material === mats.brass ? 0xd09a3c : c.material === mats.copper ? 0xb4683a : (c.material as THREE.MeshStandardMaterial).color.getHex();
+const RING = 12, UP = new THREE.Vector3(0, 1, 0);
+/** 彈匣彈簧：一條鋼線繞成長圓形線圈，一小段一小段接起來，伸縮時鋼線粗細不變 */
+export function magSpring(turns: number, wire: number, mat: THREE.Material) { const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(wire, wire, 1, 8), mat, turns * RING); m.name = 'coil'; m.frustumCulled = false; return m; }
+/** 擺好彈簧。a、b 為線圈長、短邊的半徑；at(t, u, w) 把軸向進度 t（0–1）與線圈平面上的 u、w 換成彈匣座標 */
+export function setSpring(m: THREE.InstancedMesh, a: number, b: number, at: (t: number, u: number, w: number) => THREE.Vector3) {
+  const ring = [...Array(RING)].map((_, i) => { const s = i < RING / 2 ? 1 : -1, r = (i % (RING / 2)) / (RING / 2 - 1) * P - P / 2; return [s * (a - b + b * Math.cos(r)), s * b * Math.sin(r)]; });
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), n = m.count, pt = (k: number) => { const [u, w] = ring[k % RING]; return at(k / n, u, w); };
+  for (let k = 0, p0 = pt(0); k < n; k++) { const p1 = pt(k + 1), d = p1.clone().sub(p0), l = d.length(); m.setMatrixAt(k, M.compose(p0.clone().add(p1).multiplyScalar(.5), q.setFromUnitVectors(UP, d.divideScalar(l)), new THREE.Vector3(1, l + .3, 1))); p0 = p1; }
+  m.instanceMatrix.needsUpdate = true;
 }
 /** 目鏡看得穿：眼睛靠近鏡軸時先寫入深度，擋住瞄具內部與槍身，露出已畫好的場景；要與手上的槍一起在場景之後畫。r 為半徑，x 要在實體鏡片後方一點 */
 export function seeThrough(x: number, y: number, r: number) {

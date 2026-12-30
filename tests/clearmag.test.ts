@@ -12,15 +12,18 @@ it('AUG 透明彈匣：每射一發，裡面就少一發子彈', () => {
   for (let mag = 30; mag >= 0; mag--) { pose({ S: AUG, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(count(g.root)).toEqual([mag, mag, mag]); y.push(g.root.getObjectByName('follower')!.position.y); }
   for (let i = 1; i < y.length; i++) expect(y[i]).toBeGreaterThan(y[i - 1]); // 托彈板跟著往上推
 });
-it('AUG 霧面彈匣：外殼不透明，影子跟著子彈一起變少並往上移', () => {
-  const g = buildAUG(), m = g.parts.magazine, s = m.getObjectByName('ghosts') as THREE.InstancedMesh, r = m.getObjectByName('rounds') as THREE.InstancedMesh, a = new THREE.Matrix4(), b = new THREE.Matrix4();
-  for (const n of [30, 24, 18, 12, 11, 3, 0, 30]) { g.load!(m, n); expect(s.count).toBe(Math.max(0, n - 11)); for (let i = 0; i < s.count; i++) { s.getMatrixAt(i, a); r.getMatrixAt(i + 11, b); expect(a.elements[12]).toBeCloseTo(b.elements[12]); expect(a.elements[13]).toBeCloseTo(b.elements[13]); expect(a.elements[0]).toBeCloseTo(b.elements[0]); expect(Math.sign(a.elements[10])).toBe(Math.sign(b.elements[14])); } } // 靠哪一側，哪一側就較清楚
-  m.traverse(o => { const q = (o as THREE.Mesh).material as THREE.Material | undefined; if (o.name === 'rounds') expect(q!.transparent).toBe(false); });
-});
+it('霧面彈匣：彈簧是一條連續的立體線圈，從托彈板一路接到匣底，不超出內腔', () => {
+  for (const [g, half, axis] of [[buildAUG(), [42, 59, 11.4], 1], [buildP90(), [122, 10, 22], 0]] as const) for (const n of [2, 15, 28]) {
+    const m = g.parts.magazine; g.load!(m, n); const c = m.getObjectByName('coil') as THREE.InstancedMesh, M = new THREE.Matrix4(), end = (k: number, s: number) => { c.getMatrixAt(k, M); const e = M.elements, l = Math.hypot(e[4], e[5], e[6]), u = (l - .3) / l; return new THREE.Vector3(e[12] + e[4] * s * u / 2, e[13] + e[5] * s * u / 2, e[14] + e[6] * s * u / 2); };
+    for (let k = 1; k < c.count; k++) expect(end(k, -1).distanceTo(end(k - 1, 1))).toBeLessThan(.01); // 每一小段首尾相接
+    const all = [...Array(c.count)].flatMap((_, k) => [end(k, -1), end(k, 1)]), span = (i: number) => { const v = all.map(p => p.getComponent(i)); return Math.max(...v) - Math.min(...v); }; for (const i of [0, 1, 2]) if (i !== axis) expect(span(i)).toBeLessThan(half[i] * 2); expect(span(2)).toBeGreaterThan(12);
+    const f = m.getObjectByName('follower')!.position.getComponent(axis), near = Math.min(...all.map(p => Math.abs(p.getComponent(axis) - f))); expect(near).toBeLessThan(10);
+  }
+}, 30000);
 it('AUG 複製品的彈匣各自獨立', () => { const g = buildAUG(), c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(count(c)).toEqual([7, 7, 7]); expect(count(g.root)).toEqual([30, 30, 30]); });
 it('不透明彈匣只顯示彈匣口的兩發', () => { const p = newPose(); pose({ S: DEAGLE, r: null, boltT: 9, mag: 6, reserve: 0, rounds: 7, held: false }, p); expect(p.rounds).toBe(2); });
 it('P90 霧面彈匣：每射一發少一發，托彈板往槍口反方向推，彈簧不會超出彈匣', () => {
-  const g = buildP90(), x: number[] = []; for (let mag = 50; mag >= 0; mag--) { pose({ S: P90, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(new Set(count(g.root))).toEqual(new Set([mag])); const shade = (k: string) => (g.root.getObjectByName(k) as THREE.InstancedMesh).count; expect([shade('dots'), shade('near') + shade('far')]).toEqual([mag, mag]); x.push(g.root.getObjectByName('follower')!.position.x); }
+  const g = buildP90(), x: number[] = []; for (let mag = 50; mag >= 0; mag--) { pose({ S: P90, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(new Set(count(g.root))).toEqual(new Set([mag])); x.push(g.root.getObjectByName('follower')!.position.x); }
   for (let i = 1; i < x.length; i++) expect(x[i]).toBeLessThan(x[i - 1]);
   const c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(new Set(count(c))).toEqual(new Set([7])); expect(new Set(count(g.root))).toEqual(new Set([0]));
 }, 30000);
@@ -35,7 +38,7 @@ it('霧面彈匣：射擊後子彈、托彈板被彈簧推一格，連發時在�
     const before = at(n + 1, 9), t = [0, .03, .06, .09, .12, .2].map(b => at(n, b)), after = at(n, 9); expect(t[0]).toBeCloseTo(before); expect(t[5]).toBeCloseTo(after);
     for (let i = 1; i < t.length; i++) expect(Math.abs(t[i] - after)).toBeLessThanOrEqual(Math.abs(t[i - 1] - after)); expect(Math.abs(t[2] - after)).toBeGreaterThan(.1);
     expect(at(n, 60 / S.rpm, 2)).toBeCloseTo(after); expect(at(0, 0, 1, 0)).toBeCloseTo(at(0, 9)); // 連發趕得上；最後一發打完沒有東西可推
-    const coil = g.parts.magazine.getObjectByName('coil') as THREE.InstancedMesh, m = new THREE.Matrix4(), gap = (mag: number) => { at(mag, 9); coil.getMatrixAt(coil.count - 2, m); const a = m.elements[axis === 'x' ? 12 : 13]; coil.getMatrixAt(coil.count - 1, m); return Math.abs(m.elements[axis === 'x' ? 12 : 13] - a); };
-    expect(gap(2)).toBeGreaterThan(gap(S.magSize / 2)); expect(gap(S.magSize / 2)).toBeGreaterThan(gap(S.magSize - 2));
+    const i = axis === 'x' ? 0 : 1, coil = g.parts.magazine.getObjectByName('coil') as THREE.InstancedMesh, m = new THREE.Matrix4(), long = (mag: number) => { at(mag, 9); const v = [...Array(coil.count)].map((_, k) => { coil.getMatrixAt(k, m); return m.elements[12 + i]; }); return Math.max(...v) - Math.min(...v); };
+    expect(long(2)).toBeGreaterThan(long(S.magSize / 2) + 20); expect(long(S.magSize / 2)).toBeGreaterThan(long(S.magSize - 2) + 20);
   }
 }, 30000);
