@@ -1,4 +1,5 @@
 import url from './assets/snd/guns.mp3?url';
+import type { Surf } from './world/skin';
 import { bytes } from './core/bytes';
 import index from './assets/snd/guns.json';
 import beastUrl from './assets/snd/beasts.mp3?url';
@@ -147,7 +148,16 @@ export const sfx = {
   /** 撲擊落地或摔落 */ land: (x: number, z: number) => near(x, z, 10, t => { tone(t, 120, 42, .14, .7); burst(t, .10, .7, 'lowpass', 900, 160); burst(t + .03, .12, .22, 'bandpass', 2000, 900, 1.2); }),
   /** 膿囊鼓脹：越來越高的咕嚕聲與嘶吼 */ fuse: (x: number, z: number) => near(x, z, 16, t => { if (!clip('bloater.alert', t, 2, out, 1.2, .04)) throat(t, 105, .8, 1.1, 720); for (let i = 0; i < 12; i++) tone(t + i * .062, 190 + i * 46, 330 + i * 70, .05, .16 + i * .018, 'triangle'); burst(t, .8, .30, 'bandpass', 500, 3200, 1.4); }),
   /** 膿囊爆炸：低頻衝擊、撕裂與血肉落地 */ boom: (x: number, z: number) => near(x, z, 34, t => { tone(t, 120, 24, .65, 1.6); burst(t, .02, 1.5, 'highpass', 2200, 1200); burst(t, .55, 1.5, 'lowpass', 2600, 90); burst(t + .02, .30, .8, 'bandpass', 1300, 260, .8); burst(t + .10, 1.3, .32, 'lowpass', 700, 80); for (let i = 0; i < 11; i++) burst(t + .35 + Math.random() * .9, .05, .22, 'lowpass', 900 + Math.random() * 1200, 200); }),
-  flesh: (x: number, z: number) => near(x, z, 14, t => { burst(t, .06, .8, 'lowpass', 1600, 260); tone(t, 150, 60, .07, .5); }), wall: (x: number, z: number) => near(x, z, 10, t => { burst(t, .05, .5, 'bandpass', 2600, 900, 1); burst(t + .05, .22, .12, 'highpass', 2500, 1200); }), /** 別人開槍：近處聽到槍本身，越遠高頻越少、回音越重；blocked 為中間隔著建築 */
+  flesh: (x: number, z: number) => near(x, z, 14, t => { burst(t, .06, .8, 'lowpass', 1600, 260); tone(t, 150, 60, .07, .5); }),
+  /** 子彈打在不同表面：石材碎裂、木板悶裂、鐵板鏘響（偶爾跳彈）、玻璃清脆、布料與橡膠悶噗、泥土沉悶 */
+  impact: (surf: Surf, x: number, z: number, v = 1) => near(x, z, surf === 'metal' || surf === 'glass' ? 13 : 10, t => { const k = .92 + Math.random() * .16;
+    if (surf === 'wood') { tone(t, 330 * k, 150, .07, .55 * v, 'triangle'); tone(t, 760 * k, 520, .035, .28 * v, 'triangle'); burst(t, .045, .75 * v, 'bandpass', 1500 * k, 700, 1.4); burst(t + .012, .10, .22 * v, 'bandpass', 3200, 1500, 1); }
+    else if (surf === 'metal') { burst(t, .018, .7 * v, 'highpass', 3800, 2600); [620, 1410, 2270, 3650, 5100].forEach((f, i) => tone(t, f * k, f * k * .985, .30 / (i * .55 + 1), .30 * v / (i * .7 + 1), i ? 'sine' : 'triangle')); if (Math.random() < .22) { tone(t + .03, 3400 * k, 1100, .42, .10 * v); burst(t + .03, .34, .10 * v, 'bandpass', 4200, 1500, 9); } }
+    else if (surf === 'glass') { burst(t, .03, .8 * v, 'highpass', 5200, 3600); for (let i = 0; i < 7; i++) tone(t + .01 + Math.random() * .16, 2600 + Math.random() * 4200, 2500 + Math.random() * 3000, .05 + Math.random() * .10, .10 * v); burst(t + .04, .22, .20 * v, 'highpass', 6500, 5000); }
+    else if (surf === 'soft') { burst(t, .055, .75 * v, 'lowpass', 900 * k, 220); tone(t, 170 * k, 80, .06, .4 * v); }
+    else if (surf === 'soil') { burst(t, .08, .75 * v, 'lowpass', 1300 * k, 260); burst(t + .03, .16, .12 * v, 'bandpass', 2400, 1200, .8); }
+    else { burst(t, .05, .6 * v, 'bandpass', 2600 * k, 900, 1); tone(t, 260 * k, 120, .035, .3 * v, 'triangle'); burst(t + .05, .22, .14 * v, 'highpass', 2500, 1200); } }),
+  /** 別人開槍：近處聽到槍本身，越遠高頻越少、回音越重；blocked 為中間隔著建築 */
   far: (x: number, z: number, size = 1, id = '', blocked = false) => near(x, z, 60, t => {
     const c = ctx!, d = Math.hypot(x - ear.x, z - ear.z), m = distant(d, blocked), lp = c.createBiquadFilter(), wet = c.createGain(), v = 1.5 * (.6 + size * .4) * m.vol; lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.value = m.cut; wet.gain.value = m.wet; lp.connect(out); lp.connect(wet).connect(verb);
     const a = m.close > .05 && clip(id, t, v * m.close, lp), b = m.away > .05 && clip(size > 1.2 ? 'far.heavy' : size < .7 ? 'far.pistol' : 'far.rifle', t, v * m.away, lp); if (a || b) return;

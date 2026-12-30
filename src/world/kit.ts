@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import url from '../assets/scene/props.glb?url';
 import wildUrl from '../assets/scene/wild.glb?url';
 import floraUrl from '../assets/scene/flora.glb?url';
+import carsUrl from '../assets/scene/cars.glb?url';
 import { bytes } from '../core/bytes';
 export interface Part { g: THREE.BufferGeometry; m: THREE.MeshStandardMaterial }
 export type Kit = Record<string, Part[]>;
@@ -17,6 +18,9 @@ export const loadWild = () => wild ??= parse(wildUrl);
 let flora: Promise<Kit> | undefined;
 /** 地被植物，由 tools/flora.mjs 打包；每個造型一件，名稱為種類加編號 */
 export const loadFlora = () => flora ??= parse(floraUrl);
+let cars: Promise<Kit> | undefined;
+/** 車輛，由 tools/cars.mjs 打包；名稱加 _far 的是遠景版 */
+export const loadCars = () => cars ??= parse(carsUrl);
 /** 立面模組寬 3 m，原點在右緣；擺放時一律以中心對位 */
 export const MODULE_X = 1.5, FACADE = /^(win_|door_|crown)/;
 async function parse(url: string): Promise<Kit> {

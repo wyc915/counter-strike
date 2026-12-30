@@ -51,6 +51,26 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 
+車輛模型（皆為 CC BY 4.0，須保留作者標示）：
+
+| 車輛 | 原作 | 作者 | 授權 | 修改內容 |
+|---|---|---|---|---|
+| 四門轎車（方頭） | [Negotiator '80](https://sketchfab.com/3d-models/negotiator-80-low-poly-model-892b2684fb37442299bfad9222cf331c) | Daniel Zhabotinsky | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 旅行車 | [Fairheaven SW '84](https://sketchfab.com/3d-models/fairheaven-sw-84-low-poly-model-aa0becb6e854422596cac6b21bf79787) | Daniel Zhabotinsky | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 木紋旅行車 | [American 80s Station Wagon](https://sketchfab.com/3d-models/american-80s-station-wagon-low-poly-model-680e4ad1090f4e738bbd46e618f3a01f) | Daniel Zhabotinsky | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 四門轎車（圓頭） | [88 American Sedan](https://sketchfab.com/3d-models/88-american-sedan-low-poly-model-8509a7f82665442592627940b7a1cfab) | Daniel Zhabotinsky | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 燒毀的車（兩款） | [Burned-out Cars](https://sketchfab.com/3d-models/burned-out-cars-701066df6b914fd08318524c7ccd96a7) | Renafox | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖、壓暗 |
+| 警車 | [Free Burned Police Cars](https://sketchfab.com/3d-models/free-burned-police-cars-ad16f7085cb047b494997cf9efed5059) | Renafox | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 廂型車 | [Graffiti Van Template](https://sketchfab.com/3d-models/graffiti-van-template-4173eae412ce49d68edaa543dd92b0c2) | Renafox | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 撞毀的轎車 | [Crashed Abandoned Car](https://sketchfab.com/3d-models/crashed-abandoned-car-game-ready-66ef51a84c9843dda53bf0b4b9020011) | Rashad Ibrahimli | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 撞毀的皮卡 | [Crashed Abandoned Truck](https://sketchfab.com/3d-models/crashed-abandoned-truck-game-ready-1e9afcb999814bcfa2ea27b22df14059) | Rashad Ibrahimli | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 送貨車 | [van realistic abandoned PBR low poly](https://sketchfab.com/3d-models/van-realistic-abandoned-pbr-low-poly-e6d6f69a2bf748789f60066ffa9371a6) | mortalityrexotable | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖 |
+| 校車、市區公車 | [School Bus](https://sketchfab.com/3d-models/school-bus-a959ee8ce17d434f9fdbc93cad199a21) | Macaroni | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、合併貼圖、重新上色 |
+
+由 `node tools/cars.mjs <來源資料夾>` 打包成 `src/assets/scene/cars.glb`（近景與遠景各一份）；車款與碰撞尺寸在 `src/core/cars.ts`，車漆、鏽斑、灰塵與玻璃裂痕在 `src/world/vehicles.ts` 即時疊上。蓋布的車來自 Poly Haven（CC0）。
+
+彈孔與命中音效：子彈先對碰撞盒找到物件，再由 `src/world/skin.ts` 對看得見的網格求落點與材質，分成石材、木頭、金屬、玻璃、軟物、泥土六種，彈孔樣式在 `src/world/effects.ts`，塵煙與碎屑在 `src/game/impact.ts`，聲音是 `src/audio.ts` 的 `impact`。新增場景材質時要在 `cityview.ts` 的 `SURF` 或 `surfOf` 補上種類，否則子彈會穿過或判成石材。
+
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
 
 地被植物：`flora.glb`（蕨、蕁麻、蒲公英、毛茛、酸模、莎草、草叢、灌木、石楠、苔石、枯枝、樹皮，共 12 種 40 個造型）來自 Poly Haven（CC0，GitHub `zuujis-cc0/polyhaven-models-nature*`），由 `node tools/flora.mjs <來源資料夾>` 去背、減面並打包；哪裡長什麼寫在 `src/world/forest.ts` 的 `grows()`。

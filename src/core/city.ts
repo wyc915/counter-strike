@@ -7,6 +7,7 @@ export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed:
 export interface Spot { x: number; z: number; yaw: number; name: string }
 export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires']; drives: Outskirts['drives'] }
 
+import { carOf, CARS } from './cars';
 import { base, depth, HALF_X, HALF_Z } from './land';
 import { gap, type Rect } from './town';
 import type { Trade } from './shops';
@@ -28,6 +29,8 @@ const FIXED = new Set<Box['kind']>(['building', 'shed', 'roof', 'wall', 'rail', 
 export function makeCity(seed = 7): City {
   const W = settle(rng(seed * 97 + 11), SIZE), { props, boxes } = W, heart = W.sheds.map(s => ({ x: s.x, z: s.z }));
   /** 房舍內部的格子中心 */ const rooms = W.sheds.flatMap(s => { const o: { x: number; z: number }[] = [], r = Math.ceil(Math.hypot(s.w, s.d) / 2); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const x = Math.floor(s.x) + i + .5, z = Math.floor(s.z) + j + .5; if (gap(s, x, z) < 0) o.push({ x, z }); } return o; });
+  // 車輛的碰撞範圍依車款而定
+  { const own = new Map<string, readonly number[]>(props.flatMap(p => { const c = carOf(p.kind, p.seed); return c ? [[`${p.kind},${p.x},${p.z}`, CARS[c]] as [string, readonly number[]]] : []; })); for (const b of boxes) { const c = own.get(`${b.kind},${b.x},${b.z}`); if (c) { b.hx = c[0]; b.hz = c[1]; b.y1 = b.y0 + c[2]; } } }
   // 雜物若圍死補給、逃生點或房舍，就由近到遠移走
   let real = W.loot; for (let n = 0; n < 24; n++) { const nav = new Nav(new Solids(boxes)), f = nav.field(STARTS[0].x, STARTS[0].z), bad = [...STARTS, ...GATES, ...W.loot, ...W.arms, ...heart].filter(q => { const c = nav.snap(q.x, q.z); return c < 0 || f[c] === 65535; }); if (n < 6) bad.push(...rooms.filter(q => { const c = nav.cell(q.x, q.z); return nav.open[c] && f[c] === 65535; })); if (!bad.length) break; if (n === 23) { real = W.loot.filter(l => !bad.includes(l)); break; }
     for (const q of bad) { let k = -1; const far = (b: Box) => Math.hypot(b.x - q.x, b.z - q.z); for (let i = 0; i < boxes.length; i++) if (!FIXED.has(boxes[i].kind) && far(boxes[i]) < 9 && (k < 0 || far(boxes[i]) < far(boxes[k]))) k = i; if (k < 0) continue; const g = boxes[k], j = props.findIndex(o => o.x === g.x && o.z === g.z && o.kind === g.kind); boxes.splice(k, 1); if (j >= 0) props.splice(j, 1); } }
@@ -51,9 +54,9 @@ export class Solids {
   /** 腳下支撐面高度 */
   floor(x: number, z: number, feet: number, r = .2) { let y = 0, g: number | undefined; for (const b of this.near(x, z)) { const t = b.base === undefined ? b.y1 : b.y1 + b.base - (g ??= base(x, z)); if (t > feet + .36 || t <= y) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.hx + r && Math.abs(dx * s + dz * c) < b.hz + r) y = t; } return y; }
   /** 線段與方塊最近交點，t 為 0–1；y 為世界高度 */
-  ray(a: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }, minH = 0): { t: number; box: Box; n: [number, number, number] } | null {
+  ray(a: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }, minH = 0, skip?: ReadonlySet<Box>): { t: number; box: Box; n: [number, number, number] } | null {
     let best: { t: number; box: Box; n: [number, number, number] } | null = null; this.seen.clear(); const L = Math.hypot(d.x, d.z), n = Math.max(1, Math.ceil(L / 4));
-    for (let i = 0; i <= n; i++) { const X = a.x + d.x * i / n, Z = a.z + d.z * i / n; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { if ((u || v) && L < .5) continue; for (const b of this.near(X + u * 2.1, Z + v * 2.1)) { if (this.seen.has(b)) continue; this.seen.add(b); if (b.y1 < minH) continue;
+    for (let i = 0; i <= n; i++) { const X = a.x + d.x * i / n, Z = a.z + d.z * i / n; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { if ((u || v) && L < .5) continue; for (const b of this.near(X + u * 2.1, Z + v * 2.1)) { if (this.seen.has(b)) continue; this.seen.add(b); if (b.y1 < minH || skip?.has(b)) continue;
       const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = a.x - b.x, dz = a.z - b.z, o = [dx * c - dz * s, a.y - (b.base ?? 0) - (b.y0 + b.y1) / 2, dx * s + dz * c], e = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], h = [b.hx, (b.y1 - b.y0) / 2, b.hz]; let t0 = 0, t1 = best?.t ?? 1, ax = -1, ok = true;
       for (let k = 0; k < 3 && ok; k++) { if (Math.abs(e[k]) < 1e-9) { if (Math.abs(o[k]) > h[k]) ok = false; continue; } const inv = 1 / e[k]; let p = (-h[k] - o[k]) * inv, q = (h[k] - o[k]) * inv; if (p > q) [p, q] = [q, p]; if (p > t0) { t0 = p; ax = k; } if (q < t1) t1 = q; if (t0 > t1) ok = false; }
       if (ok && ax >= 0) { const m = -Math.sign(e[ax]); best = { t: t0, box: b, n: ax === 1 ? [0, m, 0] : ax === 0 ? [m * c, 0, -m * s] : [m * s, 0, m * c] }; } } } }

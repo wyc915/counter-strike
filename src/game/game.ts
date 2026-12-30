@@ -2,7 +2,7 @@ import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
 import { type Mood, listen, sfx } from '../audio';
-import { base, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
+import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { chambers, type Load, Weapon } from '../core/weapon';
@@ -24,8 +24,10 @@ import { ZoneWall } from '../world/zonewall';
 import { Decals, Items } from '../world/effects';
 import { Hud } from './hud';
 import { Camp } from './camp';
+import { FACE, footing, guess, resolve, STRUCTURE, type Struck } from './impact';
 import { MapView } from './map';
 
+/** 這一步沒有打到東西 */ const FAR = 1e9;
 const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, /** 可帶的槍數，球棒另計 */ SLOTS = 4, TICK = 1 / 15, /** 使用急救箱的秒數 */ HEAL_T = 2, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
 /** 檢查其他玩家傳來的換彈狀態 */
 function loadOf(v: unknown): Load { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, r = Array.isArray(o.r) ? o.r : null, dur = r ? num(r[1], 0, 60) : 0; return { r: r && dur > .1 ? [num(r[0], 0, dur), dur, num(r[2], 0, 3), num(r[3], 0, 999), num(r[4], 0, 999)] : null, mag: num(o.mag, 0, 999), ch: num(o.ch, 0, 1) }; }
@@ -35,7 +37,7 @@ interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
 export class Game extends Shooter {
-  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
+  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(420, 2); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; /** 第 0 格固定是球棒，其餘為槍 */ private slots: Slot[] = []; /** 還沒有槍時撿到的子彈份數 */ private spare = 0; private last = 1; private slot = 0; private stash = new Map<string, number>();
   private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0; /** >0 為使用急救箱的剩餘秒數 */ private healT = 0; private sentRev = -1; private sentT = 0; private winner = ''; private wall = new ZoneWall(); private map = new MapView(this.city); private stage = -1; private burnT = 0;
   private camp: Camp; private frameT = 0;
@@ -154,24 +156,31 @@ export class Game extends Shooter {
   protected on(evs: string[]) { super.on(evs); const w = this.weapon; if (evs.includes('dry') && !w.reserve && !w.rounds) this.hudx.note(tr('沒有子彈了，按 {0} 換球棒', SLOTS + 1)); }
   /** 揮棒命中：由準星往兩側掃出多條短射線，越靠近準星越優先，一棒最多打到兩個 */
   protected smash() {
-    if (!this.playing) return; const o = this.cam.position, S = this.sim, duel = S.rules === 'duel', seen = new Set<number | string>(), b = (v: THREE.Vector3): Bullet => ({ p: o.clone(), v, t: 0, o, bc: .1, mass: .9, pellet: false, first: true }) as Bullet; let wall = null as { p: THREE.Vector3; n: THREE.Vector3; d: THREE.Vector3; k: string } | null, first = true;
+    if (!this.playing) return; const o = this.cam.position, S = this.sim, duel = S.rules === 'duel', seen = new Set<number | string>(), b = (v: THREE.Vector3): Bullet => ({ p: o.clone(), v, t: 0, o, bc: .1, mass: .9, pellet: false, first: true }) as Bullet; let wall = null as { p: THREE.Vector3; n: THREE.Vector3; d: THREE.Vector3; k: Struck } | null, first = true;
     for (const yaw of [0, .15, -.15, .3, -.3, .48, -.48]) for (const pitch of [0, -.2, .15, -.42, -.68]) {
       const d = new THREE.Vector3(0, 0, -REACH).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).applyQuaternion(this.cam.quaternion), w = this.solids.ray(o, d), t = w && w.t <= 1 ? w.t : 1, end = o.clone().addScaledVector(d, t), v = d.clone().normalize().multiplyScalar(12);
-      if (first) { first = false; if (t < 1) wall = { p: end, n: new THREE.Vector3(...w!.n), d: v, k: w!.box.kind }; } if (seen.size > 1) break;
+      if (first) { first = false; const q = this.strikes(o, d, 1); if (q && q.t < 1.1) wall = { p: o.clone().addScaledVector(d, q.t), n: q.n, d: v, k: q }; } if (seen.size > 1) break;
       const h = this.creatures.trace(o, end, seen as Set<number>), m = h && S.monsters.find(q => q.id === h.id); if (h) seen.add(h.id); if (h && m && m.state !== 'dead') { sfx.thwack(h.p.x, h.p.z, MONSTERS[m.type].armor?.includes(h.part)); this.strike(h, 1, b(v), m.type, true); }
       const q = duel && this.creatures.traceMate(o, end, seen as Set<string>); if (q) { seen.add(q.id); sfx.thwack(q.p.x, q.p.z); this.wound(q, 1, b(v), true); }
     }
-    if (seen.size) this.force.kick([.1, .04, .30, .6, -.9, .4]); else if (wall) { const metal = ['car', 'van', 'bus', 'container', 'dumpster', 'lamp', 'pump', 'canopy', 'fence'].includes(wall.k); sfx.thwack(wall.p.x, wall.p.z, true); this.puff(wall.p.clone().addScaledVector(wall.n, .05), metal ? 0x8a7a66 : 0x9a9284, .12, .3); if (metal) this.chip(wall.p, wall.d, wall.n, 5, true); this.force.kick([.15, .05, .5, 1.0, -1.6, .8]); }
+    if (seen.size) this.force.kick([.1, .04, .30, .6, -.9, .4]); else if (wall) { const { surf } = wall.k, F = FACE[surf]; sfx.thwack(wall.p.x, wall.p.z, surf !== 'soft' && surf !== 'soil'); sfx.impact(surf, wall.p.x, wall.p.z, .5); this.puff(wall.p.clone().addScaledVector(wall.n, .05), F.dust, .12, .3); if (surf === 'metal' || surf === 'wood') this.chip(wall.p, wall.d, wall.n, 5, surf === 'metal'); this.force.kick([.15, .05, .5, 1.0, -1.6, .8]); }
   }
   protected onFire() { if (this.spec.melee) { if (this.link.host) { this.sim.noise(this.me.x, this.me.z, 5, this.me.id); this.send({ t: 'shot', id: this.me.id, boom: 0 }, true); } else this.send({ t: 'shot', r: 5, boom: 0 }, true); return; } this.shotN++; const boom = this.spec.boom ?? (this.spec.stocked ? 1 : .55), r = 26 + 34 * boom; if (this.link.host) { this.sim.noise(this.me.x, this.me.z, r, this.me.id); this.send({ t: 'shot', id: this.me.id, boom }, true); } else this.send({ t: 'shot', r, boom }, true); }
+  /** 子彈這一步打到的表面。先用碰撞盒找到物件，再對它看得見的網格求落點與材質；桌腳之間、引擎蓋上方這類空隙會穿過去。real 為 false 時只知道打在碰撞盒上（例如太遠沒畫出模型），不留彈孔 */
+  private strikes(p: THREE.Vector3, d: THREE.Vector3, limit: number): Struck | null {
+    const L = d.length(); if (L < 1e-6) return null; const u = d.clone().divideScalar(L), skip = new Set<Box>();
+    for (let k = 0; k < 6; k++) { const w = this.solids.ray(p, d, 0, skip); if (!w || w.t >= limit) return null; const firm = STRUCTURE.has(w.box.kind), at = w.t * L, back = Math.min(at, .45), q = this.view.skin.touch(p.clone().addScaledVector(u, at - back), u, back + (firm ? .5 : 2 * Math.hypot(w.box.hx, w.box.hz) + .2));
+      if (q) return { t: (at - back + q.t) / L, n: q.n, surf: resolve(q.surf, w.box.kind), real: true, kind: w.box.kind }; if (firm) return { t: w.t, n: new THREE.Vector3(...w.n), surf: guess(w.box.kind), real: false, kind: w.box.kind }; skip.add(w.box); }
+    return null;
+  }
   protected collide(b: Bullet, p0: THREE.Vector3) {
-    const d = b.p.clone().sub(p0), w = this.solids.ray(p0, d), g = ground(b.p.x, b.p.z), tg = b.p.y <= g && d.y < 0 ? clamp((p0.y - g) / -d.y, 0, 1) : 2, tw = Math.min(w?.t ?? 2, tg), end = tw <= 1 ? p0.clone().addScaledVector(d, tw) : b.p;
+    const d = b.p.clone().sub(p0), g = ground(b.p.x, b.p.z), tg = b.p.y <= g && d.y < 0 ? clamp((p0.y - g) / -d.y, 0, 1) : FAR, w = this.strikes(p0, d, tg), tw = Math.min(w?.t ?? FAR, tg), end = tw < FAR ? p0.clone().addScaledVector(d, tw) : b.p;
     if (p0.y > WATER && end.y < WATER) { const u = (p0.y - WATER) / (p0.y - end.y), x = p0.x + (end.x - p0.x) * u, z = p0.z + (end.z - p0.z) * u; if (depth(x, z) > 0) { const v = b.pellet ? .5 : b.mass > .03 ? 1.5 : 1; ripple(x, z, .7 + v * .5); this.wet(x, z, Math.round(16 * v), 2.4 + 1.4 * v, .55); if (!b.pellet || Math.random() < .3) sfx.plop(x, z, v); } }
     const h = this.creatures.trace(p0, end, b.hits); if (h) { const v = b.v.length(), e = .5 * b.mass * v * v, m = this.sim.monsters.find(q => q.id === h.id); (b.hits ??= new Set()).add(h.id); if (m && m.state !== 'dead') this.strike(h, e, b, m.type);
       const hard = m && MONSTERS[m.type].armor?.includes(h.part); if (e < 900 || hard && e < 6000 || b.pellet) return true; b.v.multiplyScalar(.7); }
     if (this.sim.rules === 'duel') { const q = this.creatures.traceMate(p0, end, b.struck); if (q) { const v = b.v.length(), e = .5 * b.mass * v * v; (b.struck ??= new Set()).add(q.id); this.wound(q, e, b); if (e < 900 || b.pellet) return true; b.v.multiplyScalar(.7); } }
-    if (tw > 1) return Math.abs(b.p.x) > 400 || Math.abs(b.p.z) > 400 || b.p.y > 300; if (end.y < WATER - .04 && depth(end.x, end.z) > 0) return true; const k = tg <= (w?.t ?? 2) ? 'ground' : w!.box.kind, far = end.distanceTo(this.cam.position), n = k === 'ground' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...w!.n), metal = ['car', 'van', 'bus', 'container', 'dumpster', 'lamp', 'pump', 'canopy', 'fence'].includes(k), at = end.clone().addScaledVector(n, .06);
-    if (['ground', 'building', 'container', 'bus'].includes(k)) this.decals.hole(end, n, (b.pellet ? .08 : .12) * (b.mass > .03 ? 2.2 : 1)); this.puff(at, metal ? 0xd8b070 : k === 'sandbag' ? 0xa08a5c : 0x9a9284, (metal ? .1 : .22) + Math.min(far * .004, .3), metal ? .2 : .7); this.chip(end, b.v, n, metal ? (b.pellet ? 6 : 16) : b.pellet ? 2 : 6, metal); if (far < 40 && Math.random() < (b.pellet ? .25 : 1)) sfx.wall(end.x, end.z); return true;
+    if (tw === FAR) return Math.abs(b.p.x) > 400 || Math.abs(b.p.z) > 400 || b.p.y > 300; if (end.y < WATER - .04 && depth(end.x, end.z) > 0) return true; const u = d.clone().normalize(), land = tg <= (w?.t ?? FAR), /* 屋內地板與人行道有自己的網格，比地形略高 */ flr = land && this.view.skin.touch(end.clone().addScaledVector(u, -.6), u, 1), far = end.distanceTo(this.cam.position), n = !land ? w!.n : flr ? flr.n : new THREE.Vector3(0, 1, 0), surf = !land ? w!.surf : flr ? resolve(flr.surf, 'shed') : footing(end.x, end.z); if (flr) end.addScaledVector(u, flr.t - .6); const F = FACE[surf], cal = (b.pellet ? .7 : 1) * (b.mass > .03 ? 1.9 : 1);
+    if (land || w!.real) this.decals.mark(end, n, surf, cal); this.puff(end.clone().addScaledVector(n, .06), F.dust, F.puff + Math.min(far * .004, .3), surf === 'metal' ? .2 : .7); this.chip(end, b.v, n, Math.ceil(F.chips * (b.pellet ? .4 : 1)), surf === 'metal'); if (far < 45 && Math.random() < (b.pellet ? .3 : 1)) sfx.impact(surf, end.x, end.z, b.pellet ? .6 : 1); return true;
   }
   /** 對戰模式打中其他玩家 */
   private wound(h: { id: string; part: Part; p: THREE.Vector3 }, energy: number, b: Bullet, bat = false) {
@@ -181,7 +190,7 @@ export class Game extends Shooter {
   private strike(h: { id: number; part: Part; limb: number; p: THREE.Vector3 }, energy: number, b: Bullet, type: keyof typeof MONSTERS, bat = false) {
     if (!b.first) { b.first = true; this.hitN++; } const dir = b.v.clone().normalize(); if (this.link.host) this.sim.hit(this.me.id, h.id, energy, h.part, dir.x, dir.z, bat, h.limb); else this.send({ t: 'hit', id: h.id, energy, part: h.part, dx: dir.x, dz: dir.z, bat, limb: h.limb });
     if (h.part === 'head') sfx.head(MONSTERS[type].armor?.includes('head'));
-    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.wall(h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } 
+    const plate = MONSTERS[type].armor?.includes(h.part) && energy < 2000; this.puff(h.p.clone().addScaledVector(dir, -.05), plate ? 0xd8b070 : 0x4a0606, plate ? .1 : .16, .1); if (plate) { this.chip(h.p, b.v, dir.clone().negate(), 14, true); sfx.impact('metal', h.p.x, h.p.z); } else { sfx.flesh(h.p.x, h.p.z); if (!b.pellet || Math.random() < .3) this.decals.splat(h.p.x + dir.x * (.5 + Math.random()), h.p.z + dir.z * (.5 + Math.random()), .12 + Math.random() * .3); } 
   }
 
   /** 目前該放的配樂：首領追上來時換成戰鬥曲，倒下或甩開 10 秒後恢復；分出勝負後安靜 */

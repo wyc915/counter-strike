@@ -6,7 +6,7 @@ import { Forest } from './forest';
 import { setClock } from './flow';
 import { driftwood, water } from './water';
 import { LINING } from './interior';
-import { loadFlora, loadKit, loadWild } from './kit';
+import { loadFlora, loadCars, loadKit, loadWild } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
 import { blinds, outskirts } from './outskirts';
@@ -15,6 +15,8 @@ import { markings, sidewalks } from './paving';
 import { paneMaterial, signMaterial } from './signs';
 import { Stream } from './stream';
 import { bridges, terrain } from './terrain';
+import { Skin, type Skinned } from './skin';
+import { CARS, weathered } from './vehicles';
 import { makeTiles, NOISE2, sceneUrl, surface } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
@@ -35,9 +37,14 @@ const FLAT = new Set<Mat>(['decal', 'sign', 'rubble', 'paving', 'paint', 'lining
 /** 磨損的路面漆：依世界座標雜訊剝落 */
 function paint() { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.onBeforeCompile = s => { s.uniforms.nz = NOISE2; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=(modelMatrix*vec4(position,1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; uniform sampler2D nz;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float a=texture2D(nz,vQ*.6).b,b=texture2D(nz,vQ*.13+.3).g,c=texture2D(nz,vQ*2.7).r; if(a*.45+b*.35+c*.2<.46)discard; diffuseColor.rgb*=.55+.6*a; }'); }; return m; }
 
+/** 各材質被子彈打到時算哪一種；沒列的（貼花、標線）子彈直接穿過 */
+const SURF: Partial<Record<Mat, Skinned>> = { brick: 'stone', plaster: 'stone', concrete: 'stone', panel: 'stone', lining: 'stone', rubble: 'stone', asphalt: 'stone', paving: 'stone', metal: 'metal', corrug: 'metal', shutter: 'metal', sign: 'metal', trim: 'trim', wood: 'wood', siding: 'wood', cloth: 'soft', soil: 'soil', dark: 'soft' };
+/** 場景模型與其他材質，由名稱判斷 */
+export function surfOf(m: THREE.Material): Skinned | undefined { const s = m as THREE.MeshStandardMaterial; if (m instanceof THREE.ShaderMaterial || m.alphaTest > 0 || m.transparent && !m.depthWrite) return; if (m.transparent && !/utility|aircon/.test(m.name) || /pane|glass/i.test(m.name) || m instanceof THREE.MeshBasicMaterial) return 'glass'; if (!s.isMeshStandardMaterial) return; const n = m.name;
+  return /sofa|trashbag|cardboard|tyre|cloth|covered|plastic/i.test(n) ? 'soft' : /wood|crate|stump|trunk/i.test(n) ? 'wood' : /rock|stone|barrier|concrete|facade/i.test(n) ? 'stone' : /veh_|metal|steel|barrel|hydrant|utility|lamp|fence|jerry|generator|aircon|shutter|escape|can_/i.test(n) ? 'metal' : 'stone'; }
 /** 雨後的深夜小鎮：幾何分區合併，重複模型交給 Stream，光源交給 Night */
 export class CityView {
-  readonly root = new THREE.Group(); readonly moon = new THREE.DirectionalLight(0x9db8e8, .62); readonly night = new Night(); readonly juts: { x: number; z: number; r: number }[] = []; readonly ready: Promise<void>;
+  readonly root = new THREE.Group(); /** 子彈打到的實際表面 */ readonly skin: Skin; readonly moon = new THREE.DirectionalLight(0x9db8e8, .62); readonly night = new Night(); readonly juts: { x: number; z: number; r: number }[] = []; readonly ready: Promise<void>;
   private mats: Record<Mat, THREE.Material>; private tiles: ReturnType<typeof makeTiles>; private flare = new THREE.Group(); /** 一直留在場景裡，避免燈數改變而重編所有著色器 */ private glow = new THREE.PointLight(0x58ff7a, 0, 18); private time = { value: 0 }; private near: Stream; private far: Stream; private forest: Forest; /** 上次整理遠近時的位置 */ private seen = new THREE.Vector3(1e6, 0, 0); /** 會依距離隱藏的大塊網格 */ private big: { o: THREE.Object3D; x: number; z: number; r: number }[] = []; private tick: ((at: THREE.Vector3) => void)[] = []; private fwd = new THREE.Vector3(0, 0, 1); private frame = 0;
   constructor(private r: THREE.WebGLRenderer, readonly city: City, scene: THREE.Scene, view: THREE.Scene, private quality = 1) {
     const wait: Promise<unknown>[] = [], t = this.tiles = makeTiles(r, wait), v = { vertexColors: true }, ds = { side: THREE.DoubleSide }, L = new THREE.TextureLoader(); let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const dm = L.load(sceneUrl('decals'), () => ok(), undefined, () => ok()); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;
@@ -49,19 +56,21 @@ export class CityView {
       lining: surface(t.concrete, { ...v, wear: 0, moss: 0, streak: .12, glsl: LINING }),
       siding: surface(t.wood, { ...v, wear: .7, moss: .5, streak: .45, glsl: 'if(abs(wn.y)<.5){ float b=fract(vW.y/.19); diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.30,.62)*mix(.34,1.,sm(.0,.16,b))*(1.12-.22*b); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.17,.135)*(.5+n3),sm(.60,.72,n2*.6+n3*.4)*.8); }' }),
     };
+    const kinds = new Map<THREE.Material, Skinned | undefined>((Object.entries(this.mats) as [Mat, THREE.Material][]).map(([k, m]) => [m, SURF[k]])); this.skin = new Skin(this.root, m => { if (!kinds.has(m)) kinds.set(m, surfOf(m)); return kinds.get(m); });
     this.near = new Stream(this.root, quality ? 1 : .6); this.far = new Stream(this.root, quality ? 1 : .7);
     this.near.kinds(['win_l', 'win_s', 'win_d'], 46, 260, false); this.near.kinds(['door_l', 'door_s'], 60, 60); this.near.kinds(['aircon', 'bulkhead'], 50, 60); this.near.kinds(['bag'], 34, 70, true); this.near.kinds(['carton', 'tyre', 'chair'], 34, 50, true); this.near.kinds(['tin', 'jug'], 20, 50); this.near.kinds(['weed'], 30, 110);
     this.far.kinds(['crown'], 75, 220); this.far.kinds(['esc_floor', 'esc_stairs', 'esc_ladder'], 85, 60, true); this.far.kinds(['block', 'covered_car', 'fence', 'post_lamp', 'chest'], 95, 70, true); this.far.kinds(['drum_r', 'drum_b', 'bin', 'utility_a', 'utility_b', 'hydrant', 'sofa', 'stove', 'carton', 'tyre'], 62, 50, true);
+    this.near.kinds(CARS, 44, 14, true); this.far.kinds(CARS.map(n => `${n}_far`), 165, 34, true, quality ? 41 : 24);
     this.far.kinds(['milcrate', 'jerry', 'generator', 'picnic', 'log', 'stump', 'rock_b', 'firepit'], 80, 60, true); this.far.kinds(['shelf'], 32, 44);
     this.sky(scene, view); terrain(this.city, this.root, t, wait, scene.environment); water(this.root, this.time, quality); this.forest = new Forest(r, city, this.root, t.soil, wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
-    this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora()]).then(([a, b, c]) => { const k = { ...a, ...b, ...c }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); driftwood(this.root, k, quality); }), ...wait]).then(() => undefined);
+    this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora(), loadCars()]).then(([a, b, c, d]) => { const k = { ...a, ...b, ...c, ...weathered(d) }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); driftwood(this.root, k, quality); }), ...wait]).then(() => { const go = () => { if (this.skin.warm()) setTimeout(go, 4); }; go(); });
   }
   private dress() {
     const inside = new Map<string, Partial<Record<Mat, Mesher>>>(), zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
     const Y: Yard = { city: this.city, night: this.night, near: this.near, far: this.far, root: this.root, mats: this.mats, tiles: this.tiles, time: this.time, M, tick: this.tick, pane: (x, z) => at(x, z).p, fine: (x, z, m) => { const k = `${Math.floor(x / 40)},${Math.floor(z / 40)}`; let q = inside.get(k); if (!q) inside.set(k, q = {}); return q[m] ??= new Mesher(); } };
     for (const b of this.city.buildings) building(b, { ...Y, juts: this.juts, }); props(Y); outskirts(Y); bridges(M); sidewalks(M); markings(M); litter(Y); greens(this.city, this.root);
     for (const q of inside.values()) for (const [m, g] of Object.entries(q)) this.put(g, m as Mat, false, INDOOR);
-    const pm = paneMaterial(this.time); for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, !FLAT.has(m as Mat)); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build([...this.city.buildings.filter(b => !b.open).map(b => ({ x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, yaw: b.yaw })), ...blinds(this.city.sheds)]); this.root.updateMatrixWorld(true); const s = new THREE.Sphere(); this.root.traverse(q => { const o = q as THREE.Mesh, im = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || o.material instanceof THREE.ShaderMaterial) return; if (im.isInstancedMesh) { if (!im.boundingSphere) im.computeBoundingSphere(); s.copy(im.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius < 90) this.big.push({ o, x: s.center.x, z: s.center.z, r: s.radius + (o.userData.reach ?? 165) }); });
+    const pm = paneMaterial(this.time); pm.name = 'pane'; for (const q of zones.values()) { for (const [m, g] of Object.entries(q.m)) this.put(g, m as Mat, !FLAT.has(m as Mat)); if (q.p.i.length) { const o = new THREE.Mesh(q.p.geo(), pm); o.receiveShadow = true; this.root.add(o); } } this.night.build([...this.city.buildings.filter(b => !b.open).map(b => ({ x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, yaw: b.yaw })), ...blinds(this.city.sheds)]); this.root.updateMatrixWorld(true); const s = new THREE.Sphere(); this.root.traverse(q => { const o = q as THREE.Mesh, im = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || o.material instanceof THREE.ShaderMaterial) return; if (im.isInstancedMesh) { if (!im.boundingSphere) im.computeBoundingSphere(); s.copy(im.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius < 90) this.big.push({ o, x: s.center.x, z: s.center.z, r: s.radius + (o.userData.reach ?? 165) }); });
   }
   private sky(w: THREE.Scene, view: THREE.Scene) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: DISK }, env: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
