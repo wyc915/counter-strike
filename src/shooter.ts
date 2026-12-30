@@ -160,7 +160,7 @@ export abstract class Shooter {
     this.kick.update(dt); this.force.update(dt); this.jolt.update(dt);
     const hold = k.has('ShiftLeft') ? .15 : 1, br = .0011 * hold;
     this.cam.rotation.set(Math.min(1.5, this.pitch + this.kick.y) + Math.sin(this.time * 1.5) * br + this.jolt.x[3], this.yaw + this.kick.x + Math.cos(this.time * .9) * br * .8 + this.jolt.x[4], this.jolt.x[5]);
-    const zoom = this.spec.scope && a > .92; this.cam.fov = zoom ? scopeFov(this.spec.scope!) : 70 - a * 24; showScope(zoom ? this.spec.scope! : 0, clamp(-this.look.x * .004, -1, 1), clamp(-this.look.y * .004, -1, 1)); this.scoped = !!zoom; this.cam.updateProjectionMatrix(); this.viewCam.fov = 58 - a * 20; this.viewCam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    const zoom = this.spec.scope && a > .92; this.cam.fov = zoom ? scopeFov(this.spec.scope!) : 70 - a * 24; showScope(zoom ? this.spec.scope! : 0); this.scoped = !!zoom; this.cam.updateProjectionMatrix(); this.viewCam.fov = 58 - a * 20; this.viewCam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.rig.position.copy(this.cam.position); this.rig.quaternion.copy(this.cam.quaternion); this.viewCam.position.copy(this.cam.position); this.viewCam.quaternion.copy(this.cam.quaternion);
     this.on(w.update(this.locked ? dt : 0)); // 相機更新後才擊發，子彈才會朝這一幀的瞄準方向
     // 槍身位置：腰射與瞄準之間內插；瞄準時瞄線對齊畫面中心
