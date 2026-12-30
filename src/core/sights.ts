@@ -1,7 +1,7 @@
 /** 瞄準鏡：空字串為機械瞄具 */
 export type Sight = '' | 'dot' | 'holo';
 /** 各槍能裝的瞄準鏡，第一個為主要配備；沒列出的槍不能裝 */
-export const SIGHTS: Record<string, Sight[]> = { m4a1: ['dot', 'holo'], akm: ['dot', 'holo'], scarl: ['holo', 'dot'], vector: ['holo'] };
+export const SIGHTS: Record<string, Sight[]> = { m4a1: ['dot', 'holo'], akm: ['dot', 'holo'], scarl: ['holo', 'dot'], vector: ['holo', 'dot'] };
 /** 沒有瞄準鏡的機率 */
 const NONE = .3;
 /** 掉落的槍裝什麼瞄準鏡：由場次種子與物品編號決定，不動用場地的亂數順序 */

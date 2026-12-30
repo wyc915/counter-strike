@@ -6,7 +6,7 @@ import { assemble, mark, newPose, Part, pebbles, round50ae, sym, type Gun, type 
 
 /** Desert Eagle Mark XIX .50 AE：依正側面照描出輪廓。原點為槍管軸線；槍管 152 mm、全長 273 mm。 */
 const INFO: Record<string, PartInfo> = {
-  barrel: { name: '固定式槍管', note: '152 mm，上方有鏡座溝槽', explode: [50, 34, 0] },
+  barrel: { name: '固定式槍管', note: '152 mm，銀色不鏽鋼，上方有鏡座溝槽', explode: [50, 34, 0] },
   slide: { name: '滑套', note: '兩側長臂包住槍管下方', explode: [-14, 34, 0] },
   bolt: { name: '迴轉槍機', note: '多凸筍閉鎖，像步槍', explode: [-14, 74, 0] },
   piston: { name: '活塞與復進簧', note: '導氣式，火藥氣體推動短活塞', explode: [56, 0, 0] },
@@ -20,7 +20,7 @@ const P = Math.PI, T = 10 * P / 180, TRAVEL = 46;
 
 export function buildDeagle(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.steel.color.set(0x26282b); mats.steel.roughness = .46; mats.steel.metalness = .55; mats.rubber.color.set(0x15171a);
+  mats.steel.color.set(0x17181a); mats.steel.roughness = .46; mats.steel.metalness = .55; /* 銀色槍管 */ mats.magazine.color.set(0xc4c7ca); mats.magazine.roughness = .3; mats.magazine.metalness = .8; mats.rubber.color.set(0x15171a);
 
   // ── 槍管 ── 後段為圓弧、前段為梯形截面，槍口呈尖弧
   const bodySec = sym([[15.6, -2.4], [15.4, -1, 3], [10.6, 8.8, 1.4], [8, 9.4, .6], [8, 13.9, .8]]), noseSec = sym([[8, -28, 5], [13, -25, 5], [15.7, -19, 3], [15.7, -8, 4], [10.6, 8.8, 1.4], [8, 9.4, .6], [8, 14.4, .8]]);
@@ -31,8 +31,8 @@ export function buildDeagle(): Gun {
   const slots: Geo[] = []; for (let i = 0; i < 8; i++) { const x = 38 + i * 10.9; slots.push(plate(poly([[x, 12.2], [x, 20], [x + 5.4, 20], [x + 5.4, 12.2]]), 40, 0)); } brl = cut(brl, ...slots);
   nose = cut(nose, rod(110, 170, 6.35, .1, 40)); nose = cut(nose, rod(149.4, 170, 7.6, 1, 40));
   const front = plate(poly([[132.6, 13], [132.6, 15, .5], [140.4, 20, 2], [143.4, 20, 2], [144.4, 17.6, 1], [144.4, 13]]), 3.4, .5);
-  G.barrel = part().add('steel', brl, nose, breech, front).add('dark', rod(20, 146, 6.3, .1, 20)).done();
-  G.barrel.add(mark(['.50AE'], 13, 4, 136.5, -15.4, -15.8, true, 90));
+  G.barrel = part().add('magazine', brl, nose, breech).add('steel', front).add('dark', rod(20, 146, 6.3, .1, 20)).done();
+  G.barrel.add(mark(['.50AE'], 13, 4, 136.5, -15.4, -15.8, true, 90, '#26282b'));
 
   // ── 滑套 ── 後段罩住槍機，兩側長臂托住槍管下方
   const slSec = sym([[15.8, -21.6, .8], [15.8, -4, 6], [12.4, 10, 4], [9.4, 16, 2.4]]);

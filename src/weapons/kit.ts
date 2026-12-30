@@ -11,7 +11,7 @@ export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0,
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;
-  round(live: boolean): THREE.Group; /** 彈鏈的單一鏈節 */ link?(): THREE.Group;
+  round(live: boolean): THREE.Group; /** 彈鏈的單一鏈節 */ link?(): THREE.Group; /** 透明彈匣：讓 mag（本槍或複製品的彈匣）裡剩 n 發 */ load?(mag: THREE.Object3D, n: number): void;
   /** 展示間：放大倍率與擺放中心（mm） */
   show: { scale: number; center: [number, number]; round: [number, number] };
   /** 第一人稱：瞄準時眼睛在槍身座標的 x（m）、腰射偏移（m）、瞄準時槍口上跳程度 */

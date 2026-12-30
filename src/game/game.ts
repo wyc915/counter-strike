@@ -29,7 +29,7 @@ const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STA
 /** 檢查其他玩家傳來的換彈狀態 */
 function loadOf(v: unknown): Load { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, r = Array.isArray(o.r) ? o.r : null, dur = r ? num(r[1], 0, 60) : 0; return { r: r && dur > .1 ? [num(r[0], 0, dur), dur, num(r[2], 0, 3), num(r[3], 0, 999), num(r[4], 0, 999)] : null, mag: num(o.mag, 0, 999), ch: num(o.ch, 0, 1) }; }
 const partOf = (v: unknown) => (['head', 'torso', 'limb', 'heart'].includes(v as string) ? v : 'limb') as Part;
-export interface GunSource { get(id: string): Gun; model(id: string, sight?: Sight): THREE.Object3D | undefined; ids: string[]; /** 含球棒 */ all: string[] }
+export interface GunSource { get(id: string): Gun; model(id: string, sight?: Sight, mag?: number): THREE.Object3D | undefined; ids: string[]; /** 含球棒 */ all: string[] }
 interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 */ down: boolean }
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
@@ -42,7 +42,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s) => guns.model(id, s)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s, n) => guns.model(id, s, n)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };

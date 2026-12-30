@@ -50,7 +50,8 @@ class MateGun {
     const st = this.st, L = p.load; st.boltT += dt; if (st.r) st.r.t = Math.min(st.r.t + dt, st.r.dur);
     if (L && L !== this.src) { this.src = L; st.mag = L.mag; st.rounds = L.mag + L.ch; const q = L.r;
       if (!q) st.r = null; else { const [t, dur, f, n, loaded] = q, o = st.r; st.r = { t: o && o.dur === dur && Math.abs(o.t - t) < .3 ? o.t + (t - o.t) * .15 : t, dur, empty: !!(f & 1), clip: !!(f & 2), n, loaded }; st.reserve = n - loaded; } } // 時間在本地推進，封包只做微調，動作才不會一格一格跳
-    if (!alive) st.r = null; const S = st.S, r = st.r, tail = S.boltAction ?? (S.pump ? .62 : .12), now = !!S.melee || !!r || st.boltT < tail; this.on = now || this.busy; this.busy = now; this.rate = this.on ? THREE.MathUtils.damp(this.rate, 600, 12, dt) : 16; // 開始時由平滑漸漸變成緊跟，手才不會慢半拍而脫離彈匣；中斷時平滑收回
+    if (!alive) st.r = null; if (!st.r && this.mag) this.gun.load?.(this.mag, st.mag); // 透明彈匣沒在動作時也要對上剩餘彈數
+    const S = st.S, r = st.r, tail = S.boltAction ?? (S.pump ? .62 : .12), now = !!S.melee || !!r || st.boltT < tail; this.on = now || this.busy; this.busy = now; this.rate = this.on ? THREE.MathUtils.damp(this.rate, 600, 12, dt) : 16; // 開始時由平滑漸漸變成緊跟，手才不會慢半拍而脫離彈匣；中斷時平滑收回
     this.low = r ? THREE.MathUtils.smoothstep(r.t, 0, .28) * (1 - THREE.MathUtils.smoothstep(r.t, r.dur - .3, r.dur)) : 0;
     // 聲音：與第一人稱同一時刻
     const w = this.was, fresh = r && (!w.r || r.t < w.t - .2), t0 = fresh ? r.t < .4 ? 0 : r.t : w.t;
@@ -69,8 +70,8 @@ class MateGun {
     const q = new THREE.Quaternion(), p = new THREE.Vector3(), aim = aimPlace(R, stance, pitch * (1 - low * .6)); q.copy(aim.q); p.copy(g.spec.melee ? R.at('chest') : aim.p).add((g.spec.melee ? new THREE.Vector3(-m[0], m[1], -m[2]) : new THREE.Vector3(-m[0] + LOW[0] * low, m[1] * .5 + LOW[1] * low, -m[2] * .4 + LOW[2] * low)).applyQuaternion(q)); q.multiply(e);
     const hq = R.quat(R.id('hips')), hp = R.at('hips'), at = (x: number) => new THREE.Vector3(x, .085, .125).applyQuaternion(hq).add(hp), shell = r && st.S.pump && g.pose.magVisible ? shellInHand(st.S, r) : 0;
     const rel = stance.act(R, p, q, g, T.L, T.R, { L: at(.125), R: at(-.135) }, shell); this.rel.p.copy(rel.p); this.rel.q.copy(rel.q);
-    for (const [a, b] of this.pairs) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.visible = a.visible; }
-    Object.assign(g.pose, keep); this.pairs.forEach(([a], i) => { a.position.copy(old[i][0]); a.quaternion.copy(old[i][1]); a.visible = old[i][2]; });
+    for (const [a, b] of this.pairs) { b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.visible = a.visible; } if (g.load && this.mag) g.load(this.mag, g.pose.rounds);
+    Object.assign(g.pose, keep); g.load?.(g.parts.magazine, keep.rounds); this.pairs.forEach(([a], i) => { a.position.copy(old[i][0]); a.quaternion.copy(old[i][1]); a.visible = old[i][2]; });
   }
 }
 /** 換彈時槍身放低的位移（右、上、前，m） */
