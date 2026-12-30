@@ -2,6 +2,7 @@ import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
 import { type Mood, listen, sfx } from '../audio';
+import { indoors } from '../core/rooms';
 import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
@@ -11,7 +12,8 @@ import { type Difficulty, MONSTERS, lookOf, type Part, voiceOf } from '../data/m
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter, sound } from '../shooter';
 import type { Gun } from '../weapons/kit';
-import { CityView, MOON } from '../world/cityview';
+import { CityView } from '../world/cityview';
+import { type Hour, SUN } from '../world/daylight';
 import { Blast, type Place } from '../fx';
 import { Post } from '../render/post';
 import { Creatures } from '../world/creatures';
@@ -28,7 +30,7 @@ import { FACE, footing, guess, resolve, STRUCTURE, type Struck } from './impact'
 import { MapView } from './map';
 
 /** 這一步沒有打到東西 */ const FAR = 1e9;
-const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, /** 可帶的槍數，球棒另計 */ SLOTS = 4, TICK = 1 / 15, /** 使用急救箱的秒數 */ HEAL_T = 2, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
+const MOONLIT = new THREE.Color(.10, .13, .19), DAYLIT = new THREE.Color(.42, .42, .48), SUNLIT = new THREE.Color(2.6, 1.85, 1.15), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, /** 可帶的槍數，球棒另計 */ SLOTS = 4, TICK = 1 / 15, /** 使用急救箱的秒數 */ HEAL_T = 2, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
 /** 檢查其他玩家傳來的換彈狀態 */
 function loadOf(v: unknown): Load { const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, r = Array.isArray(o.r) ? o.r : null, dur = r ? num(r[1], 0, 60) : 0; return { r: r && dur > .1 ? [num(r[0], 0, dur), dur, num(r[2], 0, 3), num(r[3], 0, 999), num(r[4], 0, 999)] : null, mag: num(o.mag, 0, 999), ch: num(o.ch, 0, 1) }; }
 const partOf = (v: unknown) => (['head', 'torso', 'limb', 'heart'].includes(v as string) ? v : 'limb') as Part;
@@ -37,7 +39,7 @@ interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
 export class Game extends Shooter {
-  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(420, 2); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
+  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); readonly view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(420, 2); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; /** 第 0 格固定是球棒，其餘為槍 */ private slots: Slot[] = []; /** 還沒有槍時撿到的子彈份數 */ private spare = 0; private last = 1; private slot = 0; private stash = new Map<string, number>();
   private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0; /** >0 為使用急救箱的剩餘秒數 */ private healT = 0; private sentRev = -1; private sentT = 0; private winner = ''; private wall = new ZoneWall(); private map = new MapView(this.city); private stage = -1; private burnT = 0;
   private camp: Camp; private frameT = 0;
@@ -46,7 +48,7 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s, n) => guns.model(id, s, n)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s, n) => guns.model(id, s, n)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality, this.view.moon); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.camp = new Camp(r, (id, s) => guns.model(id, s), () => guns.all.map(id => guns.get(id).spec)); this.camp.onPick = i => this.swap(i);
     this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
@@ -57,6 +59,7 @@ export class Game extends Shooter {
   protected place: Place = { floor: (x, z, y) => { const b = base(x, z), f = this.solids.floor(x, z, y - b, .02); return f ? b + f : ground(x, z); }, wall: (p, d) => { const h = this.solids.ray(p, d); return h && h.t <= 1 ? new THREE.Vector3(...h.n) : null; }, land: (id, p, v) => sfx.drop(id, p.x, p.z, .4 + v * .6) };
   private get playing() { return this.active && this.locked && !!this.me && !this.me.down && !this.me.gone && !this.over; }
   protected get armed() { return this.playing && this.swapT <= 0 && this.healT <= 0; }
+  /** 清晨時玩家是否站在陽光下 */ private shine = { t: 0, on: 0, sky: 1 };
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
   get backdrop() { return { cam: this.cam, view: this.view, render: (r: THREE.WebGLRenderer) => this.post.render(r, this.world, this.cam) }; }
   /** 平行編譯著色器；完成前不畫，避免整頁凍住 */ warming = false;
@@ -66,14 +69,14 @@ export class Game extends Shooter {
   shot(r: THREE.WebGLRenderer) { this.view.update(.016, this.cam.position, this.cam.rotation.y); r.toneMappingExposure = 1; this.view.night.spots.forEach(q => { q.shadow.needsUpdate = true; }); this.view.moon.shadow.needsUpdate = true; this.post.render(r, this.world, this.cam); }
   /** 第一人稱模型沿用所在位置的燈光；手電筒的反光也照亮手邊 */
   private relight(dt: number, p: THREE.Vector3) {
-    const N = this.view.night, c = this.litTo, d = this.litDir; N.sample(p, d, c); const y = c.r * .3 + c.g * .6 + c.b * .1; d.addScaledVector(MOON, .25).normalize(); c.multiplyScalar(1.3).add(MOONLIT); this.lit.lerp(c, 1 - Math.exp(-7 * dt)); const m = Math.max(this.lit.r, this.lit.g, this.lit.b, .001); this.viewSun.color.copy(this.lit).multiplyScalar(1 / m); this.viewSun.intensity = m * 2; this.viewSun.position.lerp(d.multiplyScalar(5), 1 - Math.exp(-7 * dt));
-    this.viewSky.color.setRGB(.55 + this.lit.r * .5, .62 + this.lit.g * .5, .8 + this.lit.b * .5); this.viewSky.groundColor.setRGB(.30, .24, .18); this.viewSky.intensity = .55 + (this.torch ? .45 : 0) + Math.min(1, y * .12); this.ambient = Math.min(1, .05 + y * .05); N.torch.set(clamp(this.look.x * .0012, -.09, .09), clamp(-this.look.y * .0012, -.09, .09), this.torch && !this.me.down ? 150 : 0);
+    const N = this.view.night, c = this.litTo, d = this.litDir; N.sample(p, d, c); const y = c.r * .3 + c.g * .6 + c.b * .1; if (this.view.hour === 'dawn') { /* 站在陽光下，手上的槍也要被照亮；屋裡或牆影中只剩天光 */ if ((this.shine.t -= dt) <= 0) { this.shine.t = .15; this.shine.on = this.solids.ray(p, { x: SUN.x * 60, y: SUN.y * 60, z: SUN.z * 60 }) ? 0 : 1; this.shine.sky = this.city.sheds.some(s => Math.abs(s.x - p.x) < 30 && indoors(s, p.x, p.z)) ? .3 : 1; } const k = this.shine.on; d.multiplyScalar(k ? .02 : .4).addScaledVector(SUN, k ? 1 : .3).normalize(); c.multiplyScalar(1.3).add(DAYLIT.clone().multiplyScalar(this.shine.sky)); if (k) c.add(SUNLIT); } else { d.addScaledVector(this.view.aim, .25).normalize(); c.multiplyScalar(1.3).add(MOONLIT); } this.lit.lerp(c, 1 - Math.exp(-7 * dt)); const m = Math.max(this.lit.r, this.lit.g, this.lit.b, .001); this.viewSun.color.copy(this.lit).multiplyScalar(1 / m); this.viewSun.intensity = m * 2; this.viewSun.position.lerp(d.multiplyScalar(5), 1 - Math.exp(-7 * dt));
+    this.viewSky.color.setRGB(.55 + this.lit.r * .5, .62 + this.lit.g * .5, .8 + this.lit.b * .5); this.viewSky.groundColor.setRGB(.30, .24, .18); this.viewSky.intensity = .55 + (this.torch ? .45 : 0) + Math.min(1, y * .12); this.ambient = this.view.hour === 'dawn' ? .45 + .4 * this.shine.on * this.shine.sky : Math.min(1, .05 + y * .05); N.torch.set(clamp(this.look.x * .0012, -.09, .09), clamp(-this.look.y * .0012, -.09, .09), this.torch && !this.me.down ? 150 : 0);
   }
   /** 預先建好怪物外觀，避免進場後才卡頓 */
   async *preload(): AsyncGenerator<string> { for (const n of Creatures.names) { await this.creatures.load(n); yield tr('正在準備怪物'); } await this.ready; for (const id of this.guns.all) { this.arms?.stance(this.guns.get(id)); yield tr('正在準備隊友'); } }
 
-  begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][], rules: Rules = 'escape') {
-    this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav, rules); this.sim.juts = this.view.juts; this.creatures.tags = rules !== 'duel'; this.healT = this.sentT = 0; this.sentRev = -1; this.winner = ''; this.stage = -1; this.burnT = this.bossT = 0; this.map.toggle(false); this.wall.update(0, null); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);
+  begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][], rules: Rules = 'escape', hour: Hour = 'night') {
+    this.view.setHour(hour); this.shine.t = 0;     this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav, rules); this.sim.juts = this.view.juts; this.creatures.tags = rules !== 'duel'; this.healT = this.sentT = 0; this.sentRev = -1; this.winner = ''; this.stage = -1; this.burnT = this.bossT = 0; this.map.toggle(false); this.wall.update(0, null); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);
     this.me = this.sim.players.get(me)!; this.creatures.clear(); this.items.clear(); this.decals.clear(); this.acid.clear(); calm(); this.bullets = []; this.asked.clear(); this.stash.clear(); if (rules === 'duel') this.view.hideExit(); else this.view.setExit(this.sim.exit.x, this.sim.exit.z);
     this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = (rules === 'duel' ? [BAT] : [BAT, 'glock17']).map(id => ({ id, w: new Weapon(this.guns.get(id).spec), sight: '' as Sight, down: false })); this.slot = this.spare = 0; this.last = 1; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     for (const p of this.sim.players.values()) if (p !== this.me) this.creatures.load(Creatures.squad(p.look)).catch(() => { /* 出現在畫面時會再試 */ });

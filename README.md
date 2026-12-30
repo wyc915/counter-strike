@@ -71,6 +71,29 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 彈孔與命中音效：子彈先對碰撞盒找到物件，再由 `src/world/skin.ts` 對看得見的網格求落點與材質，分成石材、木頭、金屬、玻璃、軟物、泥土六種，彈孔樣式在 `src/world/effects.ts`，塵煙與碎屑在 `src/game/impact.ts`，聲音是 `src/audio.ts` 的 `impact`。新增場景材質時要在 `cityview.ts` 的 `SURF` 或 `surfOf` 補上種類，否則子彈會穿過或判成石材。
 
+家具與日用品（`src/assets/scene/home.glb`，約 110 件）：櫃、桌、椅、床頭櫃、書架、貨架、電視、收銀機、廚具、餐具、罐頭、書、時鐘、畫、盆栽、工具、花園擺設等來自 Poly Haven（CC0，GitHub `zuujis-cc0/polyhaven-models-*`）；下列為 CC BY 4.0，須保留作者標示：
+
+| 用途 | 原作 | 作者 | 授權 | 修改內容 |
+|---|---|---|---|---|
+| 床（鐵架） | [Old Bed](https://sketchfab.com/3d-models/old-bed-0966660311b8474784a38eb1c22a8650) | Memorie | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 床（單人） | [Dirty Bed](https://sketchfab.com/3d-models/dirty-bed-cd4d7e34d80b4ef5839a56e6428ec62b) | NguoiDaiViet | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 衣櫃 | [cupboard wooden Rusty](https://sketchfab.com/3d-models/cupboard-wooden-rusty-75c17379bc254aafa3b77f8538e50431) | AnishRoyalinc | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 高櫃 | [Old Wooden Cabinet](https://sketchfab.com/3d-models/old-wooden-cabinet-919f4e79b11d4feca575fdc9213109dd) | THunter | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 冰箱 | [Rusty Old Fridge](https://sketchfab.com/3d-models/rusty-old-fridge-3fa1ee3896144e989bdaf3b31070561b) | DonislavTodorov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 冷藏展示櫃 | [Commercial Fridge](https://sketchfab.com/3d-models/commercial-fridge-2174e1e4f1f24f1a95aa110ee060f473) | Sean Thomas；經 Eric Chadwick／Darmstadt Graphics Group 改作（Khronos glTF-Sample-Assets 的 CommercialRefrigerator） | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 瓦斯爐 | [Old Gas Stove](https://sketchfab.com/3d-models/old-gas-stove-a0edeb5ad4c243fb85e67756ad646f45) | sergeilihandristov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 沙發 | [Old Sofa](https://sketchfab.com/3d-models/old-sofa-3fe7ed15c42e48b8820792e8cef64f93) | glezova | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 浴缸 | [Bath](https://sketchfab.com/3d-models/bath-0ce49e1c745e40eda529a63f2781927a) | AmongModels | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 馬桶 | [Old toilet](https://sketchfab.com/3d-models/old-toilet-5682d84f1f6f4d7cbdbab28878cd8819) | Oliverdude31089 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 洗手臺 | [Rustic Sink](https://sketchfab.com/3d-models/rustic-sink-9004f61e76194c349c22065ce8beb6a5) | Evil Crumb | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 掛衣架 | [Old coat rack](https://sketchfab.com/3d-models/old-coat-rack-f7125e65dd004381aa3e9882ef74e963) | Ehnri | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 地毯 | [an old Soviet carpet](https://sketchfab.com/3d-models/an-old-soviet-carpet-709e10803c9344f1822c9133a22f07fc) | mirleon | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+| 腳踏車 | [Old Bicycle](https://sketchfab.com/3d-models/old-bicycle-17ab00cb733443a2b552a2b620a68087) | Tidominer | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、縮放、合併貼圖 |
+
+由 `node tools/home.mjs <Poly Haven 資料夾> <其他模型資料夾>` 打包，同時寫出尺寸表 `home.json`。每種家具有哪些款式、碰撞尺寸與可放東西的平面在 `src/core/furniture.ts`；房間怎麼擺在 `src/core/rooms.ts`；桌上、架上放什麼在 `src/world/homely.ts`。
+
+清晨與半夜（`src/world/daylight.ts`）：在首頁選好，進場後不能換；多人時由房主決定。清晨的天空、霧色、水面倒影與光束共用同一份雲層公式，陽光只從雲的破口灑下來；切換集中在 `CityView.setHour()`，光束在 `src/render/post.ts`。
+
 場景素材（`src/assets/scene/`）：牆面、地面、鐵件等表面掃描與窗門、消防梯、垃圾袋、木箱等模型來自 Poly Haven（CC0，取自 GitHub `zuujis-cc0/polyhaven-*`）；落葉、紙箱、人孔蓋、塗鴉、漏水痕跡貼花來自 ambientCG（CC0，取自 `zuujis-cc0/ambientcg-*`）。由 `tools/scene_assets.mjs`、`tools/scene_textures.py` 打包。
 
 地被植物：`flora.glb`（蕨、蕁麻、蒲公英、毛茛、酸模、莎草、草叢、灌木、石楠、苔石、枯枝、樹皮，共 12 種 40 個造型）來自 Poly Haven（CC0，GitHub `zuujis-cc0/polyhaven-models-nature*`），由 `node tools/flora.mjs <來源資料夾>` 去背、減面並打包；哪裡長什麼寫在 `src/world/forest.ts` 的 `grows()`。

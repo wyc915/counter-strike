@@ -20,7 +20,7 @@ export class Around {
 
 // ── 大物：貼著地面 ──
 /** 一定要直立的東西：只往下沉到最低的一角 */
-const UPRIGHT = new Set<PropKind>(['container', 'lamp', 'tree', 'kiosk', 'canopy', 'planter', 'tank', 'boxcar', 'tower', 'tent', 'swing', 'silo', 'mast', 'post', 'pole', 'watertower', 'mailbox', 'pylon', 'burner', 'conveyor', 'flag', 'dish', 'windpump', 'scarecrow', 'slide', 'climber', 'seesaw', 'bleacher', 'hydrant', 'pump', 'grave', 'firepit', 'stove', 'burnbarrel', 'rubble', 'sawdust']);
+const UPRIGHT = new Set<PropKind>(['container', 'lamp', 'tree', 'kiosk', 'canopy', 'planter', 'tank', 'boxcar', 'tower', 'tent', 'swing', 'silo', 'mast', 'post', 'pole', 'watertower', 'mailbox', 'pylon', 'burner', 'conveyor', 'flag', 'dish', 'windpump', 'scarecrow', 'slide', 'climber', 'seesaw', 'bleacher', 'hydrant', 'pump', 'grave', 'firepit', 'stove', 'burnbarrel', 'rubble', 'sawdust', 'rocker', 'patio', 'bike', 'settle', 'flowerbox']);
 export interface Rest { /** 中心點的世界高度 */ y: number; /** 順坡的傾斜，配合 'YXZ' 旋轉順序 */ rx: number; rz: number }
 /** 依底面四角的地形決定高度與傾斜；屋內、疊放與水裡的東西照舊 */
 export function rest(p: Prop, [hx, hz]: readonly [number, number, ...unknown[]], sheds: readonly Rect[]): Rest {

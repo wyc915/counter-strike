@@ -38,6 +38,9 @@
         <div id="levels"></div>
         <p id="level-note"></p>
       </fieldset>
+      <fieldset id="hours"><legend>時間</legend>
+        <div class="pick"><label><input type="radio" name="hour" value="dawn"><span>清晨</span></label><label><input type="radio" name="hour" value="night" checked><span>半夜</span></label></div>
+      </fieldset>
     </div>
     <button id="solo" type="button" class="go">單人開始</button>
     <button id="make" type="button">建立多人房間</button>
@@ -49,6 +52,7 @@
     <div class="sheet">
       <h2>房號 <b id="lobby-code"></b></h2>
       <p id="lobby-hint"></p>
+      <p id="lobby-hour"></p>
       <ul id="lobby-list" aria-label="玩家"></ul>
       <fieldset id="rules"><legend>玩法</legend>
         <div class="pick"><label><input type="radio" name="rules" value="escape" checked><span>一起撤離</span></label><label><input type="radio" name="rules" value="duel"><span>互相對戰</span></label></div>

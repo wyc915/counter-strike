@@ -96,7 +96,7 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 :is(#levels,.pick) input:checked+span:after{content:"";position:absolute;inset:1px 3px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 46' preserveAspectRatio='none'%3E%3Cpath d='M60 5C35 0 7 6 5 23c-1 15 24 20 44 19 22-1 38-9 36-22C83 7 56 1 27 7' fill='none' stroke='%23a3200f' stroke-width='3' stroke-linecap='round' opacity='.88'/%3E%3C/svg%3E") center/100% 100%}
 #level-note{margin:0;color:var(--soft);font-weight:500}
 #lobby-list:has(li:nth-child(5)){display:grid;grid-template-columns:1fr 1fr;column-gap:16px}#lobby-list:has(li:nth-child(5)) li{font-size:19px}
-#rules .pick{grid-template-columns:1fr 1fr}#rules p{min-height:2.9em}#rules:disabled label{pointer-events:none}#rules:disabled :not(:checked)+span{opacity:.45}
+:is(#rules,#hours) .pick{grid-template-columns:1fr 1fr}#rules p{min-height:2.9em}#rules:disabled label{pointer-events:none}#rules:disabled :not(:checked)+span{opacity:.45}
 #setup>.go,#lobby>.go{min-height:66px;font-size:22px}#make,#lobby-leave{--plate:var(--grey);color:#f1ead6;min-height:52px;font-size:17px;text-shadow:0 1px 2px rgb(0 0 0/.75)}
 .join{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-weight:700;color:var(--chalk);text-shadow:0 1px 3px #000}
 #home #code{padding:0 16px;font:700 18px/1 "Saira Semi Condensed","Noto Sans TC",sans-serif;letter-spacing:.12em;text-transform:uppercase;background:url(./assets/ui/tape.webp) center/100% 100%}#code::placeholder{font-weight:500;letter-spacing:0;text-transform:none;color:#54472c;opacity:1}

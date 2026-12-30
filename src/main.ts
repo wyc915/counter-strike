@@ -13,6 +13,7 @@ import titleZh from './assets/ui/title.webp';
 import { bindPage, lang, onLang, setLang, tr } from './lang';
 import { music } from './music';
 import type { Rules } from './core/sim';
+import { type Hour, hourOf } from './world/daylight';
 import { store } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -23,7 +24,7 @@ function start() {
   bindPage(document.documentElement);
   const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
+  const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal'; /** 進場時間：自己選的，與這一局實際用的（多人時由房主決定） */ let hour = hourOf(store.get('hour')), today = hour;
   const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; $('loading').classList.remove('busy'); await game.compile(r); $('loading').hidden = true; };
   const shown = game.loaded.then(() => warm(tr('正在點亮城市…'))); shown.then(() => { game.creatures.prefetch(); void fetchSounds().catch(() => 0); void fetchCries().catch(() => 0); });
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || tr('玩家'), state = (t: string) => { $('net-state').textContent = t; };
@@ -45,32 +46,32 @@ function start() {
   addEventListener('mousedown', () => { void grab(); }); addEventListener('mousemove', () => { if (live && performance.now() - tried > 400) void grab(); }); addEventListener('blur', () => { if (live && !document.pointerLockElement) menu(true); });
 
   // ── 切換畫面 ──
-  function home() { free(); $('menu').hidden = true; if (game.active) game.exit(); gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
+  function home() { free(); $('menu').hidden = true; if (game.active) { game.exit(); game.view.setHour(hour); } gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
   const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
   const load = () => ready ??= (async () => { await wait(tr('正在載入模型…')); await shown; const steps = armory.all.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
   $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, () => menu(false), size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
-  function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape') {
-    if (game.active) game.exit(); mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
+  function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape', when: Hour = 'night') {
+    if (game.active) game.exit(); today = when; mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how, when); $('home').hidden = $('end').hidden = true; $('range').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
     $('pause').hidden = true; $('who').textContent = names.find(([id]) => id === link!.me)?.[1] ?? ''; menu(!document.hasFocus());
   }
 
   // ── 單人與房間 ──
   const lobby = () => { const names = [...roster.values()]; $('lobby-code').textContent = link!.code; $('lobby-list').replaceChildren(...names.map((n, i) => { const e = document.createElement('li'); e.textContent = n + (i ? '' : tr('（房主）')); return e; })); const host = link!.host, duel = rules === 'duel', alone = duel && names.length < 2; $('lobby-start').hidden = !host; $<HTMLButtonElement>('lobby-start').disabled = alone; $('lobby-hint').textContent = !host ? tr('等待房主開始遊戲') : alone ? tr('把房號傳給朋友，至少 2 人才能對戰') : duel ? tr('把房號傳給朋友') : tr('把房號傳給朋友。難度：{0}', tr(DIFFICULTY[difficulty].name));
-    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，每種槍只有一把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
-  const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules }); lobby(); };
+    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('lobby-hour').textContent = tr('時間：{0}', tr((host ? hour : today) === 'dawn' ? '清晨' : '半夜')); $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，每種槍只有一把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
+  const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules, hour }); lobby(); };
   for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.onchange = () => { unlock(); sfx.click(); rules = i.value as Rules; if (link?.host) tell(); };
   const rulesOf = (v: unknown): Rules => v === 'duel' ? 'duel' : 'escape';
   function leave(msg = '') { link?.close(); link = null; roster.clear(); home(); state(msg); }
-  async function launch() { const host = link!; try { await load(); } catch { state(tr('模型載入失敗，請重新整理後再試一次')); return; } if (link !== host) return; const seed = Math.floor(Math.random() * 1e9), names = [...roster] as [string, string][], how: Rules = host.code ? rules : 'escape'; if (how === 'duel' && names.length < 2) { home(); lobby(); return; } host.send({ t: 'start', d: difficulty, seed, names, rules: how }); play(difficulty, seed, names, how); }
+  async function launch() { const host = link!; try { await load(); } catch { state(tr('模型載入失敗，請重新整理後再試一次')); return; } if (link !== host) return; const seed = Math.floor(Math.random() * 1e9), names = [...roster] as [string, string][], how: Rules = host.code ? rules : 'escape'; if (how === 'duel' && names.length < 2) { home(); lobby(); return; } host.send({ t: 'start', d: difficulty, seed, names, rules: how, hour }); play(difficulty, seed, names, how, hour); }
   $('solo').onclick = () => { unlock(); state(''); link = solo(); roster.clear(); roster.set('me', nick()); launch(); };
   const busy = (on: boolean) => { for (const id of ['make', 'join', 'solo']) $<HTMLButtonElement>(id).disabled = on; };
   async function room(code: string, host: boolean) {
     unlock(); busy(true); state(host ? tr('正在建立房間…') : tr('正在加入房間…')); let k: Link; try { k = await connect(code, host); } catch (e) { state((e as Error).message); busy(false); return; } busy(false); state(''); link = k; roster.clear();
-    if (host) { roster.set(k.me, nick()); k.onmsg = (from, m) => { if (m.t !== 'hello') { if (mode === 'game') game.receive(from, m); return; } if (roster.size >= 8 && !roster.has(from)) { k.send({ t: 'full' }, from); return; } roster.set(from, typeof m.name === 'string' ? m.name.slice(0, 10) : tr('玩家')); tell(); if (mode === 'game' && !game.over) { game.sim.join(from, roster.get(from)!, true).safe = 20; k.send({ t: 'start', d: difficulty, seed: game.sim.seed, names: [...roster], rules: game.sim.rules }, from); } }; k.onleave = id => { roster.delete(id); if (mode === 'game') game.sim.leave(id); tell(); }; tell(); }
-    else { k.onmsg = async (_f, m) => { if (m.t === 'lobby') { roster.clear(); for (const [a, b] of m.names as [string, string][]) roster.set(a, b); rules = rulesOf(m.rules); lobby(); } else if (m.t === 'full') leave(tr('房間已滿（最多 8 人）')); else if (m.t === 'start') { await load(); if (link !== k) return; if (m.d as string in DIFFICULTY) play(m.d as Difficulty, m.seed as number, m.names as [string, string][], rulesOf(m.rules)); } else if (mode === 'game') game.receive('host', m); }; k.onleave = () => leave(tr('房主已離線')); k.send({ t: 'hello', name: nick() }); lobby(); load(); }
+    if (host) { roster.set(k.me, nick()); k.onmsg = (from, m) => { if (m.t !== 'hello') { if (mode === 'game') game.receive(from, m); return; } if (roster.size >= 8 && !roster.has(from)) { k.send({ t: 'full' }, from); return; } roster.set(from, typeof m.name === 'string' ? m.name.slice(0, 10) : tr('玩家')); tell(); if (mode === 'game' && !game.over) { game.sim.join(from, roster.get(from)!, true).safe = 20; k.send({ t: 'start', d: difficulty, seed: game.sim.seed, names: [...roster], rules: game.sim.rules, hour: today }, from); } }; k.onleave = id => { roster.delete(id); if (mode === 'game') game.sim.leave(id); tell(); }; tell(); }
+    else { k.onmsg = async (_f, m) => { if (m.t === 'lobby') { roster.clear(); for (const [a, b] of m.names as [string, string][]) roster.set(a, b); rules = rulesOf(m.rules); today = hourOf(m.hour); lobby(); } else if (m.t === 'full') leave(tr('房間已滿（最多 8 人）')); else if (m.t === 'start') { await load(); if (link !== k) return; if (m.d as string in DIFFICULTY) play(m.d as Difficulty, m.seed as number, m.names as [string, string][], rulesOf(m.rules), hourOf(m.hour)); } else if (mode === 'game') game.receive('host', m); }; k.onleave = () => leave(tr('房主已離線')); k.send({ t: 'hello', name: nick() }); lobby(); load(); }
     home();
   }
   $('make').onclick = () => room(newCode(), true);
@@ -86,6 +87,7 @@ function start() {
   $<HTMLInputElement>('nick').value = store.get('nick'); $('nick').oninput = () => store.set('nick', $<HTMLInputElement>('nick').value.trim().slice(0, 10));
   const showLevel = () => { $('level-note').textContent = tr(DIFFICULTY[difficulty].note); };
   onLang(() => { $('levels').replaceChildren(...Object.entries(DIFFICULTY).map(([id, d]) => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'level'; i.value = id; i.checked = id === difficulty; s.textContent = tr(d.name); i.onchange = () => { unlock(); sfx.click(); difficulty = id as Difficulty; store.set('difficulty', id); showLevel(); }; l.append(i, s); return l; })); showLevel(); });
+  /* 首頁背景跟著換，先看得到效果；進場後不能再改 */ for (const i of document.querySelectorAll<HTMLInputElement>('#hours input')) { i.checked = i.value === hour; i.onchange = () => { unlock(); sfx.click(); hour = hourOf(i.value); store.set('hour', hour); game.view.setHour(hour); }; } void shown.then(() => { if (mode !== 'game') game.view.setHour(hour); });
   onLang(() => { $('quality').textContent = high ? tr('畫質：高（切換為低）') : tr('畫質：低（切換為高）'); }); $('quality').onclick = () => { store.set('quality', high ? 'low' : 'high'); location.reload(); };
   // ── 語言 ──
   const title = document.querySelector<HTMLImageElement>('#home h1 img')!; onLang(() => { title.src = lang() === 'en' ? titleEn : titleZh; $('lang').textContent = lang() === 'en' ? 'Language: English (中文)' : '語言：中文（English）'; state(''); });
@@ -108,7 +110,7 @@ function start() {
       if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }
     if (!lit || game.warming || !$('loading').hidden) return; // 載入時停畫背景，把時間留給載入
-    if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = 1.35; bg.render(r); r.toneMappingExposure = 1;
+    if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = bg.view.hour === 'dawn' ? .95 : 1.35; bg.render(r); r.toneMappingExposure = 1;
   });
   home();
   if (import.meta.env.DEV) Object.assign(window, { dbg: { game, armory, THREE, r, play, load, get gallery() { return gallery; }, get mode() { return mode; } } });

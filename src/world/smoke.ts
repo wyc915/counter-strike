@@ -4,14 +4,14 @@ import puffUrl from '../assets/scene/puff.webp';
 
 /** 煙、火、火星放在獨立圖層：後製先畫好場景，再用半解析度畫這一層，拿場景深度柔化與地面、牆面的交界，最後疊回去 */
 export const FX_LAYER = 1;
-export const fx = { dep: { value: null as THREE.Texture | null }, px: { value: new THREE.Vector2(1, 1) }, nf: { value: new THREE.Vector2(.05, 400) } };
+export const fx = { dep: { value: null as THREE.Texture | null }, px: { value: new THREE.Vector2(1, 1) }, nf: { value: new THREE.Vector2(.05, 400) }, /** 天光的倍數：清晨的煙要亮得多 */ day: { value: 1 } };
 const tex = (u: string) => { const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 let flameT: THREE.Texture, puffT: THREE.Texture;
 
 const VERT = `attribute vec4 at; attribute vec2 id; uniform float t; uniform vec2 px; varying vec2 u; varying vec3 s; varying float vz;
 float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
 void put(vec3 c,vec2 q){ vec4 v=viewMatrix*vec4(c,1.); v.xy+=q; vz=-v.z; gl_Position=projectionMatrix*v; }`;
-const FRAG = `uniform sampler2D dep,map; uniform vec2 px,nf; varying vec2 u; varying vec3 s; varying float vz;
+const FRAG = `uniform sampler2D dep,map; uniform vec2 px,nf; uniform float day; varying vec2 u; varying vec3 s; varying float vz;
 float soft(float r){ float z=texture2D(dep,gl_FragCoord.xy/px).r,l=2.*nf.x*nf.y/(nf.y+nf.x-(2.*z-1.)*(nf.y-nf.x)); return smoothstep(0.,r,l-vz); }`;
 
 /** n 片面向鏡頭的方片；位置全由時間算出，不佔 CPU */
@@ -19,7 +19,7 @@ function cards(list: number[][], n: number, map: THREE.Texture, time: { value: n
   const g = new THREE.InstancedBufferGeometry(), at: number[] = [], id: number[] = []; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   list.forEach((q, k) => { for (let i = 0; i < n; i++) { at.push(...q); id.push(i, (k * 7.31 + q[0] * 3.1 + q[2]) % 97); } });
   g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.setAttribute('id', new THREE.InstancedBufferAttribute(new Float32Array(id), 2)); g.instanceCount = list.length * n;
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, uniforms: { t: time, map: { value: map }, dep: fx.dep, px: fx.px, nf: fx.nf, ...more }, vertexShader: VERT + vs, fragmentShader: FRAG + fs })); m.frustumCulled = false; m.renderOrder = order; m.layers.set(FX_LAYER); return m;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, uniforms: { t: time, map: { value: map }, dep: fx.dep, px: fx.px, nf: fx.nf, day: fx.day, ...more }, vertexShader: VERT + vs, fragmentShader: FRAG + fs })); m.frustumCulled = false; m.renderOrder = order; m.layers.set(FX_LAYER); return m;
 }
 
 export interface Plume { n: number; life: number; rise: number; /** 起始與結束半徑 */ r: [number, number]; /** 隨高度漂移 */ lean: number; alpha: number; /** 煙本身的顏色 */ tint: number[]; /** 底部火光的顏色與影響高度 */ glow: number[]; reach: number; /** 四周光線 */ sky: number[] }
@@ -34,7 +34,7 @@ export function plume(list: number[][], time: { value: number }, o: Plume) {
     // 上方天光與下方火光，轉到煙團自己的方向
     vec3 U=mat3(viewMatrix)*vec3(0.,1.,0.); mat2 R=mat2(cos(g),-sin(g),sin(g),cos(g)); up=vec3(R*U.xy,U.z); vec3 S=mat3(viewMatrix)*normalize(vec3(.8,.35,.5)); side=vec3(R*S.xy,S.z); }`,
     `varying vec3 up,side; float L(vec4 p,vec3 d){ float D=clamp(1.05-p.g*1.3,0.,1.)*.75; return max(d.x,0.)*p.r+max(-d.x,0.)*p.b+max(d.y,0.)*p.g+max(-d.y,0.)*D+abs(d.z)*(p.r+p.b)*.5; }
-    void main(){ vec4 p=texture2D(map,u); float a=p.a*s.x*${f(o.alpha)}; if(a<.004)discard; a*=soft(max(.25,s.y*.9)); vec3 c=${v3(o.tint)}*(${v3(o.sky)}*(L(p,up)*1.1+L(p,side)*.9+.12)+${v3(o.glow)}*s.z*(L(p,-up)*1.2+.16)); gl_FragColor=vec4(c*a,a); }`, 10);
+    void main(){ vec4 p=texture2D(map,u); float a=p.a*s.x*${f(o.alpha)}; if(a<.004)discard; a*=soft(max(.25,s.y*.9)); vec3 c=${v3(o.tint)}*(${v3(o.sky)}*day*(L(p,up)*1.1+L(p,side)*.9+.12)+${v3(o.glow)}*s.z*(L(p,-up)*1.2+.16)); gl_FragColor=vec4(c*a,a); }`, 10);
 }
 /** 火焰：流體模擬的連續圖，前後三片錯開時間與方向；再加上往上飄的火星 */
 export function blaze(list: number[][], time: { value: number }): THREE.Object3D[] {

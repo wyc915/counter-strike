@@ -8,10 +8,10 @@ export const STRUCTURE = new Set<Box['kind']>(['building', 'shed', 'roof', 'wall
 /** 各表面的塵煙顏色與大小、碎屑數 */
 export const FACE: Record<Surf, { dust: number; puff: number; chips: number }> = { stone: { dust: 0x9a9284, puff: .22, chips: 6 }, wood: { dust: 0x86694a, puff: .17, chips: 7 }, metal: { dust: 0xd8b070, puff: .10, chips: 16 }, glass: { dust: 0xaeb9bd, puff: .10, chips: 9 }, soft: { dust: 0x8a8070, puff: .16, chips: 2 }, soil: { dust: 0x5c4c38, puff: .24, chips: 5 } };
 /** 主要是木頭的物件：上面的飾條也算木頭 */
-const WOODEN = new Set<Box['kind']>(['shed', 'tree', 'table', 'wardrobe', 'dresser', 'cabinet', 'nightstand', 'bookcase', 'coffee', 'bed', 'counter', 'pew', 'bench', 'picnic', 'picket', 'crate', 'milcrate', 'pole', 'wagon', 'boat', 'logpile', 'log', 'stump', 'lumber', 'firewood', 'dock', 'scarecrow', 'mailbox', 'sawbench']);
-const STONY = new Set<Box['kind']>(['building', 'wall', 'barrier', 'rubble', 'planter', 'rock', 'stonewall', 'grave', 'firepit', 'rail']);
+const WOODEN = new Set<Box['kind']>(['shed', 'tree', 'table', 'wardrobe', 'dresser', 'cabinet', 'nightstand', 'bookcase', 'coffee', 'bed', 'counter', 'pew', 'bench', 'picnic', 'picket', 'crate', 'milcrate', 'pole', 'wagon', 'boat', 'logpile', 'log', 'stump', 'lumber', 'firewood', 'dock', 'scarecrow', 'mailbox', 'sawbench', 'hutch', 'rocker', 'desk', 'clock', 'barrel', 'patio', 'settle', 'flowerbox', 'tv']);
+const STONY = new Set<Box['kind']>(['building', 'wall', 'barrier', 'rubble', 'planter', 'rock', 'stonewall', 'grave', 'firepit', 'rail', 'sink', 'toilet']);
 /** 飾條依所在物件算木頭或鐵；樹幹的材質沒有名稱，直接當木頭；沙包與土堆算土，冰箱外殼用的是素面貼圖，算鐵 */
-export const resolve = (s: Skinned, kind: Box['kind']): Surf => kind === 'tree' ? 'wood' : kind === 'sandbag' || kind === 'hesco' || kind === 'sawdust' ? 'soil' : kind === 'fridge' && s === 'stone' ? 'metal' : s === 'trim' ? WOODEN.has(kind) ? 'wood' : 'metal' : s;
+export const resolve = (s: Skinned, kind: Box['kind']): Surf => kind === 'tree' ? 'wood' : kind === 'sandbag' || kind === 'hesco' || kind === 'sawdust' ? 'soil' : kind === 'fridge' && s === 'stone' ? 'metal' : kind === 'toilet' && s === 'metal' ? 'stone' : s === 'trim' ? WOODEN.has(kind) ? 'wood' : 'metal' : s;
 /** 只有碰撞盒可參考時的材質 */
 export const guess = (kind: Box['kind']): Surf => WOODEN.has(kind) ? 'wood' : STONY.has(kind) ? 'stone' : 'metal';
 /** 腳下的地面：柏油與人行道是硬的，其餘是泥土 */

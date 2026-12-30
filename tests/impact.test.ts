@@ -28,7 +28,7 @@ describe('命中表面', () => {
   });
   it('場景模型的材質都分得出種類', () => {
     const kind = (n: string) => surfOf(mat(n)); expect([kind('Barrel_01'), kind('sofa_02'), kind('concrete_road_barrier'), kind('wooden_picnic_table_table'), kind('veh_sedan'), kind('street_lamp_01_glass'), kind('wood_bark')]).toEqual(['metal', 'soft', 'stone', 'wood', 'metal', 'glass', 'wood']);
-    for (const f of ['props', 'wild', 'cars']) for (const m of glb(f).materials) expect(kind(m.name), m.name).toBeTruthy();
+    for (const f of ['props', 'wild', 'cars', 'home']) for (const m of glb(f).materials) expect(kind(m.name), m.name).toBeTruthy();
     for (const f of ['props', 'wild']) for (const m of glb(f).materials) if (kind(m.name) === 'stone') expect(m.name).toMatch(/facade|barrier|rock|stone|manhole|weed/);
   });
   it('飾條與沙包依所在物件決定', () => { expect(resolve('trim', 'table')).toBe('wood'); expect(resolve('trim', 'pump')).toBe('metal'); expect(resolve('soft', 'sandbag')).toBe('soil'); expect(resolve('stone', 'fridge')).toBe('metal'); expect(guess('wall')).toBe('stone'); expect(guess('drum')).toBe('metal'); });
