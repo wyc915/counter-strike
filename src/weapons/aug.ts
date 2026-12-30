@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AUG } from '../data/weapons';
 import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, wire, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
@@ -17,11 +18,20 @@ const INFO: Record<string, PartInfo> = {
   hull: { name: '聚合物槍身', note: '護弓、握把與槍托一體成型', explode: [-30, -20, 0] },
   trigger: { name: '扳機', note: '原廠以深淺行程切換單發與連發', explode: [20, -80, 0] },
   selector: { name: '橫推式保險', note: '握把上方', explode: [-20, -20, -60] },
-  magazine: { name: '30 發半透明彈匣', note: '格狀補強，可看見剩餘彈量', explode: [-20, -170, 0] },
+  magazine: { name: '30 發霧面彈匣', note: '格狀補強，隱約看得到剩餘彈量', explode: [-20, -170, 0] },
   pad: { name: '橡膠托底', note: '取下後可拆出擊發組', explode: [-140, 0, 0] },
 };
 const P = Math.PI, TRAVEL = 92, TILT = .165, BEND = 690, MX = -202, MY = -70, T = tracer(690, 124, -10, -.575), S = tracer(608, 245, -10, -.6454), RY = T.y(60), SY = 55;
 
+/** 隔著霧面塑膠看到的影子：下半張是貼著外殼的那一側，上半張是較遠的那一側（更糊更淡）。ink 回傳該點離輪廓邊緣的距離（公釐，內部為正）與顏色 */
+function shade2(w: number, h: number, ink: (x: number, y: number) => [number, number, number, number], near: number, far: number) {
+  const W = 128, H = 64, d = new Uint8Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const up = j >= H / 2, x = ((i + .5) / W - .5) * w, y = ((j % (H / 2) + .5) / (H / 2) - .5) * h, [e, r, g, b] = ink(x, y), k = 1 / (1 + Math.exp(-e / (up ? 1.3 : .8))), rim = Math.min(1, (w / 2 - Math.abs(x)) / 5, (h / 2 - Math.abs(y)) / 2.5); d.set([r, g, b, 255 * k * Math.max(0, rim) * (up ? far : near)], (j * W + i) * 4); }
+  const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+const SHADE = {
+  round: shade2(68, 16, (q, y) => { const x = q + 28.7, r = x < 35 ? 4.8 : x < 40 ? 4.8 - (x - 35) * .32 : x < 46 ? 3.2 : 3.2 * Math.sqrt(Math.max(0, 1 - (x - 46) / 12)), k = Math.min(1, Math.max(0, (x - 40) / 9)), c = [126, 92, 42], t = [94, 54, 34]; return [Math.min(r * .8 - Math.abs(y), x + .5, 57 - x), ...c.map((v, i) => v + (t[i] - v) * k) as [number, number, number]]; }, .86, .24),
+  plate: shade2(68, 14, (x, y) => [Math.min(3 - Math.abs(y), 30 - Math.abs(x)), 16, 15, 14], .8, .35),
+};
 export function buildAUG(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
   mats.olive.color.set(0x494b39); mats.olive.roughness = .42; mats.anodized.color.set(0x35373a); mats.steel.color.set(0x2c2d30);
@@ -87,18 +97,23 @@ export function buildAUG(): Gun {
   const bx = T.x(735.5), by = T.y(175.5);
   G.selector = part().add('polymer', box(bx - 5.4, bx + 5.4, by - 5.4, by + 5.4, -21.4, 21.4, 1.4), ...[-2.6, 0, 2.6].flatMap(o => [1, -1].map(q => box(bx - 4.4, bx + 4.4, by + o - .5, by + o + .5, q > 0 ? 21 : -22, q > 0 ? 22 : -21, .3)))).done(bx, by, 0);
 
-  // ── 半透明彈匣 ── 外殼有 4×6 格補強
-  const smoke = new THREE.MeshPhysicalMaterial({ color: 0x4a3c33, roughness: .3, metalness: 0, transparent: true, opacity: .34, clearcoat: .5, clearcoatRoughness: .3, depthWrite: false });
-  const pane = smoke.clone(); pane.color.set(0x8a7667); pane.opacity = .13;
+  // ── 霧面彈匣 ── 外殼有 4×6 格補強。外殼本身不透明，子彈的影子是貼在內側的模糊貼圖，所以只看得到大概
+  const frost = new THREE.MeshStandardMaterial({ color: 0x4a443a, roughness: .68, metalness: 0 }), pane = new THREE.MeshStandardMaterial({ color: 0x6b6355, roughness: .6, metalness: 0, transparent: true, opacity: .26, depthWrite: false });
   const cells = [1, -1].flatMap(q => [...Array(6)].flatMap((_, j) => [...Array(4)].map((_, i) => plate(poly([[-25 + i * 14.6, -98 + j * 17.6, 1.4], [-25 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -98 + j * 17.6, 1.4]]), 2.6, 1.2, q * 11.8, 2, 1.1, 3))));
-  const shell = new THREE.Mesh(merge([box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4), ...[1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1))].map(tilt)), smoke); shell.castShadow = true; shell.renderOrder = 2; const panes = new THREE.Mesh(merge(cells.map(tilt)), pane); panes.renderOrder = 3;
+  const shell = new THREE.Mesh(merge([box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4), ...[1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1))].map(tilt)), frost); shell.castShadow = shell.receiveShadow = true; const panes = new THREE.Mesh(merge(cells.map(tilt)), pane); panes.renderOrder = 3;
   // 30 發交錯雙排，每射一發少一發：i 由上往下數，左右側由匣底起算，剩下的子彈往上推時不會換邊
-  const stack = new THREE.Group(); stack.rotation.z = TILT; stack.position.set(MX, MY, 0); const FULL = AUG.magSize, STEP = 5.1, one = new THREE.Object3D();
+  const stack = new THREE.Group(); stack.rotation.z = TILT; stack.position.set(MX, MY, 0); const FULL = AUG.magSize, STEP = 5.1, one = new THREE.Object3D(), two = new THREE.Object3D(); two.rotation.order = 'ZYX';
   for (const c of round556(mats).children as THREE.Mesh[]) { const m = new THREE.InstancedMesh(c.geometry, c.material, FULL); m.name = 'rounds'; m.count = 0; m.castShadow = m.receiveShadow = true; stack.add(m); }
   const follower = part().add('polymer', box(-30, 30, -5, 1, -8, 8, 1)).done(); follower.name = 'follower'; stack.add(follower);
+  // 影子：每發兩片，靠近那側較清楚、遠側較淡；匣口（HID 發以上）是不透明的，不畫
+  const HID = 11, haze = (far: boolean, w: number, h: number, x: number) => { const g = new THREE.PlaneGeometry(w, h).translate(x, 0, 11.6), v = g.attributes.uv; for (let i = 0; i < v.count; i++) v.setY(i, (v.getY(i) + (far ? 1 : 0)) / 2); return far ? g.rotateX(P) : g; };
+  const veil = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: .7, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const ghosts = new THREE.InstancedMesh(mergeGeometries([haze(false, 68, 16, 28.7), haze(true, 68, 16, 28.7)]), veil(SHADE.round), FULL - HID); ghosts.name = 'ghosts'; ghosts.count = 0; ghosts.renderOrder = 2; stack.add(ghosts);
+  const plug = new THREE.Mesh(mergeGeometries([haze(false, 68, 14, 0), haze(true, 68, 14, 0)]), veil(SHADE.plate)); plug.name = 'plug'; plug.position.y = -2; plug.renderOrder = 2; follower.add(plug);
   const load = (mag: THREE.Object3D, want: number) => {
-    const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), at = bend(0, 53.6 - n * STEP); f?.position.set(at.x, at.y, 0); if (f) f.rotation.z = at.a;
+    const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), at = bend(0, 53.6 - n * STEP); f?.position.set(at.x, at.y, 0); if (f) { f.rotation.z = at.a; const s = f.getObjectByName('plug'); if (s) s.visible = at.y < 0; }
     if (!ammo.length || ammo[0].count === n) return; for (let i = 0; i < n; i++) { const q = bend(-29, 57 - i * STEP); one.position.set(q.x, q.y, (n - i) % 2 ? -4.1 : 4.1); one.rotation.z = q.a; one.updateMatrix(); for (const m of ammo) m.setMatrixAt(i, one.matrix); } for (const m of ammo) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    const g = mag.getObjectByName('ghosts') as THREE.InstancedMesh | undefined; if (!g) return; for (let i = HID; i < n; i++) { const q = bend(-29, 57 - i * STEP); two.position.set(q.x, q.y, 0); two.rotation.set((n - i) % 2 ? P : 0, 0, q.a); two.updateMatrix(); g.setMatrixAt(i - HID, two.matrix); } g.count = Math.max(0, n - HID); g.instanceMatrix.needsUpdate = true;
   };
   G.magazine = part().add('polymer', cut(tilt(box(-34, 35, 6, 55, -11.4, 11.4, 1.6)), tilt(box(-31.6, 32.4, 0, 80, -8.6, 8.6, .6))), tilt(box(-36.6, 37.6, -117, -104, -13, 13, 2)), tilt(box(-34, 35, -108, -102, -12, 12, 1))).done(); G.magazine.add(shell, panes, stack);
   load(G.magazine, FULL); for (const m of stack.children) if (m instanceof THREE.InstancedMesh) { m.computeBoundingSphere(); m.computeBoundingBox(); } // 範圍以裝滿時為準
