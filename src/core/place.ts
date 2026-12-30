@@ -1,6 +1,6 @@
 /** 擺放規則：東西不插牆、不懸空、不互相卡住，電線接在屋簷上、不穿過樹冠。純函式，場景與碰撞共用 */
 import type { Box, Prop, PropKind } from './city';
-import { base, dirt, ground, HALF_X, HALF_Z, HILL, river, tar } from './land';
+import { base, BRIDGES, dirt, ground, HALF_X, HALF_Z, HILL, river, ROAD, tar } from './land';
 import { AREAS, gap, into, LOTS, out, type Rect, type V2 } from './town';
 import { DOCKS, GATES, type Outskirts, type Shed, STARTS, type Tree } from './wild';
 type Size = Record<PropKind, [number, number, number, number?]>;
@@ -56,6 +56,13 @@ export const houses = (o: { buildings: Rect[]; sheds: Shed[] }): Rect[] => [...o
 const foot = ([a, b]: [V2, V2], x: number, z: number): V2 => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [a[0] + dx * t, a[1] + dz * t]; };
 export const wireGap = (l: [V2, V2][], x: number, z: number) => Math.min(...l.map(s => { const f = foot(s, x, z); return Math.hypot(x - f[0], z - f[1]); }));
 
+/** 斷橋東側殘存的橋面 */
+export const STUMP = { x: river(150) + 14, z: 150, w: 9, d: 7.4, top: .525 };
+/** 橋面與水泥車道：不長植物 */
+export function built(o: { drives: [number, number, number, number][] }, x: number, z: number) {
+  const r = Math.abs(x - river(z)); if (r < 16.6 && BRIDGES.some(b => Math.abs(z - b) < ROAD + 1.2) || Math.abs(x - STUMP.x - .9) < 5.8 && Math.abs(z - STUMP.z) < 4.4) return true;
+  for (const [ax, az, bx, bz] of o.drives) { if (Math.abs(x - ax) > 24 || Math.abs(z - az) > 24) continue; const f = foot([[ax, az], [bx, bz]], x, z); if (Math.hypot(x - f[0], z - f[1]) < 1.6) return true; } return false;
+}
 // ── 整理 ──
 /** 兩個方塊在平面上重疊多深與推開的方向；沒碰到回傳 null */
 export function overlap(a: Box, b: Box): { d: number; x: number; z: number } | null {
@@ -74,6 +81,12 @@ const FIRM = new Set<Box['kind']>(['building', 'shed', 'roof', 'wall', 'rail', '
 export function tidy(o: Outskirts, size: Size) {
   const lost = new Set<Box>(), pick = (b: Box) => o.props.find(p => p.x === b.x && p.z === b.z && p.kind === b.kind), near = (b: Box, r = 0) => o.boxes.filter(q => q !== b && !lost.has(q) && Math.hypot(q.x - b.x, q.z - b.z) < Math.hypot(q.hx, q.hz) + Math.hypot(b.hx, b.hz) + r);
   const move = (b: Box, x: number, z: number, yaw = b.yaw) => { const p = pick(b); if (p) { p.x = x; p.z = z; p.yaw = yaw; } b.x = x; b.z = z; b.yaw = yaw; b.base = base(x, z); };
+  o.boxes.push({ x: STUMP.x + .3, z: STUMP.z, hx: STUMP.w / 2 + .4, hz: STUMP.d / 2, yaw: 0, y0: -1, y1: STUMP.top, kind: 'rail', base: 0 });
+  // 電桿與路燈：不立在正門口的正前方，沿街往旁邊移
+  const clash = (b: Box, x: number, z: number, r: number) => near({ ...b, x, z, hx: r, hz: r }, 0).some(q => q !== b && q.y0 < 2 && gap(rect(q), x, z) < r), lane = (x: number, z: number, r: number) => o.drives.some(([ax, az, bx, bz]) => { const f = foot([[ax, az], [bx, bz]], x, z); return Math.hypot(x - f[0], z - f[1]) < r; });
+  const facing = (x: number, z: number) => { for (const s of o.sheds) { if (Math.abs(s.x - x) > 30 || Math.abs(s.z - z) > 30) continue; const f = s.front ? -1 : 1, [u, v] = into(s, x, z), d = v * f - s.d / 2; if (d < 0 || d > 9) continue; for (const h of s.holes) if (h.side === s.front && !h.y0 && Math.abs(u - h.at) < h.w / 2 + .35) return { s, h, v }; } return null; };
+  for (const b of o.boxes) { if (b.kind !== 'pole' && b.kind !== 'lamp') continue; const q = facing(b.x, b.z); if (!q) continue; const t0 = tar(b.x, b.z); let spot: V2 | null = null; for (let k = 1.4; k < 8 && !spot; k += .4) for (const e of [1, -1]) { const [x, z] = out(q.s, q.h.at + e * (q.h.w / 2 + k), q.v); if (Math.abs(tar(x, z) - t0) < .9 && tar(x, z) > .35 && !facing(x, z) && !clash(b, x, z, .35) && !lane(x, z, 1.9)) { spot = [x, z]; break; } }
+    if (!spot) continue; for (const l of o.wires) for (const w of l) if (w[0] === b.x && w[1] === b.z) [w[0], w[1]] = spot; move(b, ...spot); }
   // 木堆
   const doors = o.sheds.flatMap(s => fronts(s)), spots = [...o.loot, ...o.arms], home = [...STARTS, ...GATES];
   for (const b of o.boxes) { if (!PILES.has(b.kind)) continue; const [hx, hz] = size[b.kind as PropKind], blocks = (q: Box) => doors.some(d => overlap(q, d)); if (!blocks(b)) continue; const x0 = b.x, z0 = b.z, a0 = b.yaw, all = near(b, 16).filter(q => q.y0 < 2);
@@ -85,6 +98,11 @@ export function tidy(o: Outskirts, size: Size) {
   for (const b of o.boxes) each(b, 2.5, k => { const c = cells.get(k); if (c) c.push(b); else cells.set(k, [b]); }); const by = (b: Box) => { const s = new Set<Box>(); each(b, 0, k => { for (const q of cells.get(k) ?? []) if (q !== b && !lost.has(q)) s.add(q); }); return [...s]; };
   const stuck = (b: Box) => { let best: { d: number; x: number; z: number; b: Box } | null = null; for (const q of by(b)) { if (!level(b, q)) continue; const v = overlap(b, q); if (v && v.d > .05 && (!best || v.d > best.d)) best = { ...v, b: q }; } return best; };
   for (const b of o.boxes) { if (FIRM.has(b.kind) || lost.has(b)) continue; const x0 = b.x, z0 = b.z; for (let n = 0; ; n++) { const v = stuck(b); if (!v || !n && !FIRM.has(v.b.kind) && v.b.hx * v.b.hz < b.hx * b.hz && !by(b).some(q => FIRM.has(q.kind) && level(b, q) && (overlap(b, q)?.d ?? 0) > .05)) break; if (n > 8 || Math.hypot(b.x - x0, b.z - z0) > 2) { lost.add(b); break; } move(b, b.x + v.x * (v.d + .02), b.z + v.z * (v.d + .02)); } }
+  // 前院的木柵欄：有一截就把那一側補成轉角，補不成的零星一截拿掉
+  for (const s of o.sheds) { if (s.use !== 'house') continue; const f = s.front ? -1 : 1, V = s.d / 2 + 5, mine = (e: number) => o.boxes.filter(b => { if (b.kind !== 'picket' || lost.has(b) || Math.abs(b.x - s.x) > 20 || Math.abs(b.z - s.z) > 20) return false; const [u, v] = into(s, b.x, b.z); return Math.sign(u) === e && Math.abs(u) < 9 && Math.abs(v * f - V) < 1.4; });
+    for (const e of [-1, 1]) { const have = mine(e); if (!have.length) continue; const want: [number, number, number][] = [[2.7, V, 0], [5.7, V, 0], [7.2, V - 1.58, Math.PI / 2], [7.2, V - 4.58, Math.PI / 2]], put: Box[] = []; o.props = o.props.filter(p => p.kind !== 'picket' || !have.some(b => b.x === p.x && b.z === p.z)); o.boxes = o.boxes.filter(b => !have.includes(b));
+      for (const [u, v, a] of want) { const [x, z] = out(s, e * u, f * v), [hx, hz, h] = size.picket, b: Box = { x, z, hx, hz, yaw: s.yaw + a, y0: 0, y1: h, kind: 'picket', base: base(x, z) }; const ends = [-1, 0, 1].map(i => out(b, i * hx, 0)); if (ends.some(([X, Z]) => tar(X, Z) < .7 || dirt(X, Z) < .6 || lane(X, Z, 1.75) || Math.abs(base(X, Z) - b.base!) > .3 || LOTS.some(l => gap(l, X, Z) < .25)) || doors.some(d => overlap(d, b)) || spots.some(l => gap(rect(b), l.x, l.z) < .6) || home.some(l => gap(rect(b), l.x, l.z) < 6)) continue; const wide = { ...b, hx: hx - .12, hz: hz + .1 }; if (near(b).some(q => !put.includes(q) && level(b, q) && overlap(wide, q)) || put.some(q => q.yaw === b.yaw && overlap(wide, q))) continue; put.push(b); }
+      if (put.length < 2) continue; for (const b of put) { o.boxes.push(b); o.props.push({ kind: 'picket', x: b.x, z: b.z, yaw: b.yaw, seed: Math.abs(Math.round(b.x * 977 + b.z * 331)) }); } } }
   if (lost.size) { o.props = o.props.filter(p => ![...lost].some(b => b.x === p.x && b.z === p.z && b.kind === p.kind)); o.boxes = o.boxes.filter(b => !lost.has(b)); }
   // 樹：樹冠碰到電線或房舍就往旁邊移，沒位置就換小一點的樹，再不行才砍掉
   const lines = spans(o), H = houses(o), cut = new Set<Tree>(), clear = (t: Tree, x: number, z: number, s = t.s) => { const q = { ...t, s }, r = reach(q); return H.every(h => Math.abs(h.x - x) > 40 || Math.abs(h.z - z) > 40 || gap(h, x, z) >= r) && wireGap(lines, x, z) >= crown(q); };

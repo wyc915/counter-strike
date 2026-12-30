@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error 專案未安裝 Node 型別，只有這裡需要讀檔
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
-import { HALF_X, HALF_Z } from '../src/core/land';
+import { BRIDGES, HALF_X, HALF_Z, river } from '../src/core/land';
 import { GATES } from '../src/core/wild';
 import { FACADE, MODULE_X } from '../src/world/kit';
 import { panels } from '../src/world/outskirts';
 import { makeCity, SIZE } from '../src/core/city';
 import { ground } from '../src/core/land';
-import { Around, crown, drops, fronts, houses, lean, level, overlap, PILES, reach, rest, spans, twist, wireGap } from '../src/core/place';
+import { Around, built, crown, drops, fronts, houses, lean, level, overlap, PILES, reach, rest, spans, STUMP, twist, wireGap } from '../src/core/place';
 import { gap, into, out } from '../src/core/town';
+import { fresh } from '../src/world/buildings';
 const city = makeCity();
 describe('街景', () => {
   it('窗框、門與屋簷模組平移後左右置中，才會對齊窗洞', () => {
@@ -49,5 +50,20 @@ describe('街景', () => {
   it('樹冠不伸進房舍與車庫，樹幹碰撞跟著樹移動', () => {
     const H = houses(city), T = new Map(city.boxes.filter(b => b.kind === 'tree').map(b => [`${b.x},${b.z}`, b])); expect(city.trees.length).toBeGreaterThan(1400);
     expect(city.trees.filter(t => H.some(h => gap(h, t.x, t.z) < reach(t)))).toEqual([]); for (const t of city.trees) expect(T.get(`${t.x},${t.z}`)?.hx).toBeCloseTo(.24 * t.s, 1);
+  });
+  it('電桿與路燈不擋住正門', () => {
+    const bad: string[] = []; for (const b of city.boxes) { if (b.kind !== 'pole' && b.kind !== 'lamp') continue; for (const s of city.sheds) { const f = s.front ? -1 : 1, [u, v] = into(s, b.x, b.z), d = v * f - s.d / 2; if (d > 0 && d < 9 && s.holes.some(h => h.side === s.front && !h.y0 && Math.abs(u - h.at) < h.w / 2)) bad.push(`${b.kind} ${b.x.toFixed(1)},${b.z.toFixed(1)}`); } }
+    expect(bad).toEqual([]); const at = new Set(city.props.filter(p => p.kind === 'pole').map(p => `${p.x},${p.z}`)); for (const l of city.wires) for (const [x, z] of l) expect(at.has(`${x},${z}`)).toBe(true);
+  });
+  it('住宅的木柵欄至少兩截相連，不伸進車道', () => {
+    const P = city.boxes.filter(b => b.kind === 'picket'); for (const s of city.sheds) { if (s.use !== 'house') continue; const f = s.front ? -1 : 1; for (const e of [-1, 1]) { const n = P.filter(b => { const [u, v] = into(s, b.x, b.z); return Math.sign(u) === e && Math.abs(u) < 7.5 && v * f > s.d / 2 && v * f < s.d / 2 + 5.2; }).length; expect(n).not.toBe(1); } }
+    for (const b of P) for (const [ax, az, bx, bz] of city.drives) for (const i of [-1, 0, 1]) { const [x, z] = out(b, i * b.hx, 0), dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); expect(Math.hypot(x - ax - dx * t, z - az - dz * t)).toBeGreaterThan(1.35); }
+  });
+  it('橋面與車道不長植物，斷橋殘段擋得住人', () => {
+    for (const z of BRIDGES) for (const u of [-14, 0, 14]) for (const v of [-5.4, 0, 5.4]) expect(built(city, river(z) + u, z + v)).toBe(true); for (const [ax, az, bx, bz] of city.drives) expect(built(city, (ax + bx) / 2, (az + bz) / 2)).toBe(true);
+    expect(built(city, 0, 0)).toBe(false); expect(city.boxes.some(b => b.kind === 'rail' && gap({ x: b.x, z: b.z, w: b.hx * 2, d: b.hz * 2, yaw: b.yaw }, STUMP.x, STUMP.z) < 0 && b.y1 === STUMP.top)).toBe(true);
+  });
+  it('附近店家抽到同一塊招牌時換一塊', () => {
+    const c = { buildings: [] } as unknown as typeof city, a = [0, 1, 2, 3].map(k => fresh(c, [k * 5, 0, 0], 6)), n = fresh(c, [0, 0, 0], 22); expect(new Set(a).size).toBe(4); expect(a.every(v => v < 16)).toBe(true); expect(n).toBe(22); expect(fresh(c, [0, 0, 200], 6)).toBe(6);
   });
 });

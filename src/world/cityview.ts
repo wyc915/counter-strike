@@ -20,6 +20,14 @@ export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
 const DISK = new THREE.Vector3(-.50, .27, .46).normalize();
 const FOG = 0x060709, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
 
+/** 浪板：貼圖上的黑鏽只留下一部分，每張板的位置都不同；加上板縫與牆腳的鏽，並去掉貼圖本身的粉紅 */
+const CORRUG = `{ vec3 av=textureLod(map,vMapUv,8.).rgb; float da=sm(.03,.16,dot(av-tx.rgb,vec3(.333))),kp=sm(.50,.66,texture2D(nz,vec2(pl.x*.31+floor(pl.y/2.15)*.37,pl.y*.045)).g*.6+n2*.4); diffuseColor.rgb*=mix(tx.rgb,av*(.80+.3*n3),da*(1.-kp)*.88)/max(tx.rgb,vec3(.004)); diffuseColor.rgb*=mix(vec3(.92,1.02,.93),vec3(.92,1.,1.04),step(abs(wn.y),.5));
+  float up=step(abs(wn.y),.5);
+#ifndef USE_INSTANCING
+  diffuseColor.rgb*=1.-.45*up*sm(.022,.006,fract(vW.y/2.15));
+#endif
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.055,.028)*(.5+n3),up*sm(1.25,.1,vW.y-n2*1.1+n3*.3)*.72); }`;
+
 /** 不投影子的材質 */
 const FLAT = new Set<Mat>(['decal', 'sign', 'rubble', 'paving', 'paint', 'lining']);
 /** 磨損的路面漆：依世界座標雜訊剝落 */
@@ -33,7 +41,7 @@ export class CityView {
     const wait: Promise<unknown>[] = [], t = this.tiles = makeTiles(r, wait), v = { vertexColors: true }, ds = { side: THREE.DoubleSide }, L = new THREE.TextureLoader(); let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const dm = L.load(sceneUrl('decals'), () => ok(), undefined, () => ok()); dm.colorSpace = THREE.SRGBColorSpace; dm.anisotropy = 8;
     this.mats = {
       brick: surface(t.brick, { ...v, wear: .5, streak: .35 }), plaster: surface(t.plaster, { ...v, wear: .45, streak: .45 }), concrete: surface(t.concrete, { ...v, wear: .5, streak: .4 }), panel: surface(t.panel, { ...v, wear: .5, streak: .45 }), dark: new THREE.MeshStandardMaterial({ color: 0x060606, roughness: 1, ...ds }),
-      metal: surface(t.metal, { ...v, moss: .2, metalness: .4, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.6)*.8;' }), wood: surface(t.wood, { ...v, moss: .2 }), corrug: surface(t.corrug, { ...v, moss: .3, streak: .5 }), shutter: surface(t.shutter, { ...v, moss: .1, streak: .5, metalness: .5, ...ds }), paving: surface(t.paving, { ...v, moss: 0, glsl: 'wet=.55*sm(.63,.71,n1*.5+n2*.5); diffuseColor.rgb*=1.-.4*wet;' }), soil: surface(t.soil, { ...v, moss: 0, glsl: 'wet=.6*sm(.67,.73,n1*.6+n2*.4); diffuseColor.rgb*=.75-.3*wet;' }), trim: surface(t.metal, { ...v, moss: .1, metalness: .35, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.45);' }), rubble: surface(t.rubble, { ...v, moss: .15 }),
+      metal: surface(t.metal, { ...v, moss: .2, metalness: .4, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.6)*.8;' }), wood: surface(t.wood, { ...v, moss: .2 }), corrug: surface(t.corrug, { ...v, moss: .3, streak: .35, metalness: .45, glsl: CORRUG }), shutter: surface(t.shutter, { ...v, moss: .1, streak: .5, metalness: .5, ...ds }), paving: surface(t.paving, { ...v, moss: 0, glsl: 'wet=.55*sm(.63,.71,n1*.5+n2*.5); diffuseColor.rgb*=1.-.4*wet;' }), soil: surface(t.soil, { ...v, moss: 0, glsl: 'wet=.6*sm(.67,.73,n1*.6+n2*.4); diffuseColor.rgb*=.75-.3*wet;' }), trim: surface(t.metal, { ...v, moss: .1, metalness: .35, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.45);' }), rubble: surface(t.rubble, { ...v, moss: .15 }),
       cloth: surface(t.concrete, { ...v, moss: 0, wear: .8, ...ds }), sign: signMaterial(this.time), decal: new THREE.MeshStandardMaterial({ map: dm, vertexColors: true, roughness: .85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       asphalt: surface(t.asphalt, { ...v, moss: 0, glsl: 'wet=.88*sm(.585,.65,n1*.55+n2*.45); diffuseColor.rgb*=1.-.5*wet;' }), paint: paint(),
       lining: surface(t.concrete, { ...v, wear: 0, moss: 0, streak: .12, glsl: LINING }),
