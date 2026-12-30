@@ -5,7 +5,7 @@ import { outside, Zone } from './zone';
 import type { Load } from './weapon';
 import { rollSight, type Sight } from './sights';
 import { AXE, SPEW, BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
-import { WAYS } from './land';
+import { depth, drag, surface, WAYS } from './land';
 import { base, HALF_X, HALF_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
 export type MState = 'idle' | 'chase' | 'attack' | 'dead';
 export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number; /** 已斷的手腳（core/limbs.ts） */ gone: number; /** 各肢累積的傷害 */ wear: number[]; /** 斷肢後的踉蹌秒數 */ stun: number; /** 離地高度 */ y: number; /** 暴君下次吐酸的等待秒數（只在房主端） */ spew?: number; /** 跳躍者：0 在地上、1 爬牆、2 掛在牆上、3 空中、4 摔倒；在牆上時 yaw 為牆面朝外的方向 */ act: number; jump?: Jump }
@@ -59,7 +59,7 @@ export class Sim {
   private alive() { return [...this.players.values()].filter(p => !p.down && !p.gone); }
   private roll(): MonsterId { const u = this.R(), s = DIFFICULTY[this.difficulty].special; if (u > s) return this.R() < .82 ? 'walker' : 'crawler'; const v = this.R(); return v < .40 ? 'runner' : v < .62 ? 'spitter' : v < .80 ? 'bloater' : 'leaper'; }
 /** 以某點為中心、距離 a 到 b 之間的可走位置 */
-  private around(o: { x: number; z: number }, a: number, b: number, ok: (x: number, z: number) => boolean = () => true) { for (let i = 0; i < 60; i++) { const t = this.R() * Math.PI * 2, d = Math.sqrt(a * a + (b * b - a * a) * this.R()), x = o.x + Math.sin(t) * d, z = o.z + Math.cos(t) * d, c = this.nav.cell(x, z); if (c >= 0 && this.nav.open[c] && this.reach[c] !== 65535 && ok(x, z)) return { x, z }; } return null; }
+  private around(o: { x: number; z: number }, a: number, b: number, ok: (x: number, z: number) => boolean = () => true) { for (let i = 0; i < 60; i++) { const t = this.R() * Math.PI * 2, d = Math.sqrt(a * a + (b * b - a * a) * this.R()), x = o.x + Math.sin(t) * d, z = o.z + Math.cos(t) * d, c = this.nav.cell(x, z); if (c >= 0 && this.nav.open[c] && this.reach[c] !== 65535 && depth(x, z) < .1 && ok(x, z)) return { x, z }; } return null; }
   /** 地圖很大，怪物只在玩家周圍出現：離每個人至少 away，看得到的地方要更遠 */
   private free(away: number) { const L = this.alive(), o = L.length ? L[Math.floor(this.R() * L.length)] : this.spawn; return this.around(o, away, L.length ? 75 : 95, (x, z) => L.every(p => { const d = Math.hypot(p.x - x, p.z - z); return d >= away && (d >= 60 || !this.solids.sees(p.x, p.z, x, z)); })) ?? this.around(o, 62, 95) ?? { x: this.exit.x, z: this.exit.z }; }
   /** 出生點走到逃生點的路線，每公尺一點 */
@@ -143,7 +143,7 @@ export class Sim {
   coast(dt: number) { this.time += dt; for (const m of this.monsters) { m.t += dt; m.hitT += dt; } for (const a of this.acids) if (a.pool <= 0) { a.vy -= 9.8 * dt; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt; } }
   snapshot(items = true): Snapshot { const r = (v: number) => Math.round(v * 100) / 100; return { time: r(this.time), hold: r(this.hold), phase: this.phase, m: this.monsters.map(m => [m.id, m.type, r(m.x), r(m.z), r(m.yaw), Math.round(m.hp), Math.round(m.max), m.state, r(m.t), m.style, r(m.speed), r(m.seed), r(m.hitT), r(m.hitDir), r(m.dash), r(m.look), m.gone, r(m.y), m.act]), p: [...this.players.values()], u: items ? this.pickups : undefined, a: this.acids }; }
   private think(m: Monster, dt: number, live: Player[], mul: number) {
-    const S = MONSTERS[m.type]; m.t += dt; m.hitT += dt; if (m.act === 3) this.glide(m, dt, live); if (m.state === 'dead') return; m.cd -= dt; m.mind -= dt; if (m.act === 3) return; if (m.act === 4) { m.speed = 0; if ((m.jump!.t -= dt) <= 0) { m.act = 0; m.cd = Math.max(m.cd, .8); } return; } if (!m.act) m.y = Math.max(0, m.y - 6 * dt); if (m.stun > 0) { m.stun -= dt; m.speed = 0; return; } const B = able(S, m.gone), flat = low(m.type, m.gone);
+    const S = MONSTERS[m.type]; m.t += dt; m.hitT += dt; if (m.act === 3) this.glide(m, dt, live); if (m.state === 'dead') return; m.cd -= dt; m.mind -= dt; if (m.act === 3) return; if (m.act === 4) { m.speed = 0; if ((m.jump!.t -= dt) <= 0) { m.act = 0; m.cd = Math.max(m.cd, .8); } return; } if (!m.act) m.y = Math.max(0, m.y - 6 * dt); if (m.stun > 0) { m.stun -= dt; m.speed = 0; return; } const B = able(S, m.gone), flat = low(m.type, m.gone); /* 涉水時和玩家一樣減速，河不是安全區 */ mul *= drag(depth(m.x, m.z, m.y));
     let tgt = live.find(p => p.id === m.target) ?? null; if (!tgt || m.mind <= 0) { m.mind = .5 + m.seed * .4; let bd = 1e9; const old = tgt; for (const p of live) { const d = Math.hypot(p.x - m.x, p.z - m.z) - (p === old ? 3 : 0); if (d < bd) { bd = d; tgt = p; } } m.target = tgt?.id ?? '';
       if (m.state === 'idle' && tgt) { const dx = tgt.x - m.x, dz = tgt.z - m.z, d = Math.hypot(dx, dz), front = (dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw)) / (d || 1), see = (tgt.crouch ? 14 : 26) * (front > .1 ? 1 : .4); if (d < see && this.solids.sees(m.x, m.z, tgt.x, tgt.z)) { m.state = 'chase'; m.t = 0; if (m.type !== 'axeman') this.events.push(m.type === 'tyrant' ? { e: 'boss', x: m.x, z: m.z } : { e: 'growl', type: m.type, x: m.x, z: m.z }); } } }
     if (!tgt) { m.speed = 0; m.state = 'idle'; return; }
@@ -196,7 +196,7 @@ export class Sim {
   private fly(dt: number, live: Player[]) {
     for (const a of this.acids) { if (a.pool > 0) { a.pool -= dt; for (const p of live) if (p.y < .4 && Math.hypot(p.x - a.x, p.z - a.z) < 1.25) this.hurt(p, 9 * dt, a.x, a.z); if (a.pool <= 0) a.pool = -1; continue; }
       a.vy -= 9.8 * dt; const d = { x: a.vx * dt, y: a.vy * dt, z: a.vz * dt }, h = this.solids.ray(a, d), who = live.find(p => Math.hypot(p.x - a.x, p.z - a.z) < .5 && a.y - base(p.x, p.z) > p.y && a.y - base(p.x, p.z) < p.y + 1.8); if (h) { a.x += d.x * h.t; a.z += d.z * h.t; } else { a.x += d.x; a.y += d.y; a.z += d.z; }
-      const g = base(a.x, a.z); if (h || who || a.y <= g + .02) { a.y = g; a.pool = 5; this.events.push({ e: 'splash', x: a.x, z: a.z }); for (const p of live) if (Math.hypot(p.x - a.x, p.z - a.z) < 1.5 && p.y < 1.8) this.hurt(p, MONSTERS.spitter.damage, a.x, a.z); } }
+      const g = surface(a.x, a.z); if (h || who || a.y <= g + .02) { a.y = g; a.pool = 5; this.events.push({ e: 'splash', x: a.x, z: a.z }); for (const p of live) if (Math.hypot(p.x - a.x, p.z - a.z) < 1.5 && p.y < 1.8) this.hurt(p, MONSTERS.spitter.damage, a.x, a.z); } }
     this.acids = this.acids.filter(a => a.pool >= 0);
   }
 }

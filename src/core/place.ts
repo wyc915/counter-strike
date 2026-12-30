@@ -81,6 +81,8 @@ const FIRM = new Set<Box['kind']>(['building', 'shed', 'roof', 'wall', 'rail', '
 export function tidy(o: Outskirts, size: Size) {
   const lost = new Set<Box>(), pick = (b: Box) => o.props.find(p => p.x === b.x && p.z === b.z && p.kind === b.kind), near = (b: Box, r = 0) => o.boxes.filter(q => q !== b && !lost.has(q) && Math.hypot(q.x - b.x, q.z - b.z) < Math.hypot(q.hx, q.hz) + Math.hypot(b.hx, b.hz) + r);
   const move = (b: Box, x: number, z: number, yaw = b.yaw) => { const p = pick(b); if (p) { p.x = x; p.z = z; p.yaw = yaw; } b.x = x; b.z = z; b.yaw = yaw; b.base = base(x, z); };
+  // 斷橋落進河裡的橋板
+  { const z = STUMP.z, x = STUMP.x - 14; for (const [u, v, w, d, yaw] of [[8.75, .5, .7, 5, .1], [3.4, .3, 9, 7, .12], [-5.6, -.6, 7.5, 7, -.1]]) o.boxes.push({ x: x + u, z: z + v, hx: w / 2, hz: d / 2, yaw, y0: -3, y1: .1, kind: 'rail', base: 0 }); }
   o.boxes.push({ x: STUMP.x + .3, z: STUMP.z, hx: STUMP.w / 2 + .4, hz: STUMP.d / 2, yaw: 0, y0: -1, y1: STUMP.top, kind: 'rail', base: 0 });
   // 電桿與路燈：不立在正門口的正前方，沿街往旁邊移
   const clash = (b: Box, x: number, z: number, r: number) => near({ ...b, x, z, hx: r, hz: r }, 0).some(q => q !== b && q.y0 < 2 && gap(rect(q), x, z) < r), lane = (x: number, z: number, r: number) => o.drives.some(([ax, az, bx, bz]) => { const f = foot([[ax, az], [bx, bz]], x, z); return Math.hypot(x - f[0], z - f[1]) < r; });

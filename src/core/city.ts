@@ -7,11 +7,11 @@ export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed:
 export interface Spot { x: number; z: number; yaw: number; name: string }
 export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires']; drives: Outskirts['drives'] }
 
-import { base, deep, EDGE_X, HALF_X, HALF_Z, river } from './land';
+import { base, depth, HALF_X, HALF_Z } from './land';
 import { gap, type Rect } from './town';
 import type { Trade } from './shops';
 import { GATES, type Outskirts, settle, STARTS } from './wild';
-export { base, ground, HALF_X, HALF_Z, KERB, ROAD, stand, WALK } from './land';
+export { base, depth, drag, ground, HALF_X, HALF_Z, KERB, ROAD, stand, WALK } from './land';
 export function rng(seed: number) { let a = seed | 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 /** 各障礙的半長、半寬與高度（沿 yaw=0 時 x 為長邊） */
 export const SIZE: Record<PropKind, [number, number, number, number?]> = {
@@ -46,7 +46,6 @@ export class Solids {
       const u = rise(b); if (b.y1 + u <= feet + step || b.y0 + u >= feet + head) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = p.x - b.x, dz = p.z - b.z, lx = dx * c - dz * s, lz = dx * s + dz * c, qx = Math.max(-b.hx, Math.min(b.hx, lx)), qz = Math.max(-b.hz, Math.min(b.hz, lz)); let ox = lx - qx, oz = lz - qz; const d = Math.hypot(ox, oz);
       if (d >= r) continue; hit = true; if (d > 1e-6) { ox *= (r - d) / d; oz *= (r - d) / d; } else { const ex = b.hx - Math.abs(lx) + r, ez = b.hz - Math.abs(lz) + r; if (ex < ez) { ox = Math.sign(lx || 1) * ex; oz = 0; } else { ox = 0; oz = Math.sign(lz || 1) * ez; } }
       p.x += ox * c + oz * s; p.z += -ox * s + oz * c; }
-    if (feet < .6 && p.x < -EDGE_X && deep(p.x, p.z)) { hit = true; const k = Math.sign(p.x - river(p.z)) || 1; for (let i = 0; i < 80 && deep(p.x, p.z); i++) p.x += k * .1; } // 河水太深，推回岸邊
     return hit;
   }
   /** 腳下支撐面高度 */
@@ -66,14 +65,14 @@ export class Solids {
 
 /** 1 m 導航格與流場：每個玩家一張到達距離表，怪物往數字小的方向走 */
 export class Nav {
-  readonly w: number; readonly h: number; readonly open: Uint8Array; private q: Int32Array;
-  constructor(s: Solids, private hx = HALF_X, private hz = HALF_Z) { this.w = hx * 2; this.h = hz * 2; this.open = new Uint8Array(this.w * this.h); this.q = new Int32Array(this.w * this.h); for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const p = { x: i + .5 - hx, z: j + .5 - hz }; this.open[j * this.w + i] = s.push(p, .42) || Math.abs(p.x) > hx - .4 || Math.abs(p.z) > hz - .4 ? 0 : 1; } }
+  readonly w: number; readonly h: number; readonly open: Uint8Array; private q: Int32Array; /** 涉水較慢，走一格算兩格 */ private slow: Uint8Array; private q2: Int32Array;
+  constructor(s: Solids, private hx = HALF_X, private hz = HALF_Z) { this.w = hx * 2; this.h = hz * 2; this.open = new Uint8Array(this.w * this.h); this.q = new Int32Array(this.w * this.h * 2); this.q2 = new Int32Array(this.w * this.h * 2); this.slow = new Uint8Array(this.w * this.h); for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const p = { x: i + .5 - hx, z: j + .5 - hz }; this.slow[j * this.w + i] = depth(p.x, p.z) > .25 ? 1 : 0; this.open[j * this.w + i] = s.push(p, .42) || Math.abs(p.x) > hx - .4 || Math.abs(p.z) > hz - .4 ? 0 : 1; } }
   cell(x: number, z: number) { const i = Math.floor(x + this.hx), j = Math.floor(z + this.hz); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
   /** 最近可走的格 */
   snap(x: number, z: number) { for (let r = 0; r < 5; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const c = this.cell(x + i, z + j); if (c >= 0 && this.open[c]) return c; } return -1; }
   field(x: number, z: number, out = new Uint16Array(this.w * this.h)) {
-    out.fill(65535); const s = this.snap(x, z); if (s < 0) return out; const q = this.q, W = this.w; let a = 0, b = 0; q[b++] = s; out[s] = 0;
-    while (a < b) { const c = q[a++], d = out[c] + 1, i = c % W; for (const n of [i > 0 ? c - 1 : -1, i < W - 1 ? c + 1 : -1, c - W, c + W]) if (n >= 0 && n < out.length && this.open[n] && out[n] > d) { out[n] = d; q[b++] = n; } }
+    out.fill(65535); const s = this.snap(x, z); if (s < 0) return out; const q = this.q, r = this.q2, S = this.slow, W = this.w; let a = 0, b = 0, e = 0, g = 0; q[b++] = s; out[s] = 0;
+    /* 兩條佇列各自由近到遠，每次取較近的一格 */ while (a < b || e < g) { const c = e >= g || a < b && out[q[a]] <= out[r[e]] ? q[a++] : r[e++], d = out[c] + 1, i = c % W; for (const n of [i > 0 ? c - 1 : -1, i < W - 1 ? c + 1 : -1, c - W, c + W]) if (n >= 0 && n < out.length && this.open[n]) { if (S[n]) { if (out[n] > d + 1) { out[n] = d + 1; r[g++] = n; } } else if (out[n] > d) { out[n] = d; q[b++] = n; } } }
     return out;
   }
   /** 流場下降方向（八方向，避免斜切牆角） */
