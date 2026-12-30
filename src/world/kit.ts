@@ -13,10 +13,12 @@ export const loadKit = () => kit ??= parse(url);
 let wild: Promise<Kit> | undefined;
 /** 城外的自然物與營地用品 */
 export const loadWild = () => wild ??= parse(wildUrl);
+/** 立面模組寬 3 m，原點在右緣；擺放時一律以中心對位 */
+export const MODULE_X = 1.5, FACADE = /^(win_|door_|crown)/;
 async function parse(url: string): Promise<Kit> {
   const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await bytes(url), ''), out: Kit = {}; scene.updateMatrixWorld(true);
-  for (const n of scene.children) { const parts: Part[] = out[n.name] = []; n.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh) return; const m = q.material as THREE.MeshStandardMaterial, g = plain(q.geometry).applyMatrix4(q.matrixWorld); for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4; const ph = m as THREE.MeshPhysicalMaterial; if (ph.transmission) { ph.transmission = 0; ph.thickness = 0; m.transparent = true; m.opacity = .45; } /* transmission 會讓 three 把整個場景多畫一次 */ m.side = m.alphaTest || /wire|weed/.test(m.name) ? THREE.DoubleSide : THREE.FrontSide; if (/wire|weed/.test(m.name)) { m.transparent = false; m.alphaTest = .4; } parts.push({ g, m }); }); }
+  for (const n of scene.children) { const parts: Part[] = out[n.name] = []; n.traverse(o => { const q = o as THREE.Mesh; if (!q.isMesh) return; const m = q.material as THREE.MeshStandardMaterial, g = plain(q.geometry).applyMatrix4(q.matrixWorld); for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4; const ph = m as THREE.MeshPhysicalMaterial; if (ph.transmission) { ph.transmission = 0; ph.thickness = 0; m.transparent = true; m.opacity = .45; } /* transmission 會讓 three 把整個場景多畫一次 */ m.side = m.alphaTest || /wire|weed/.test(m.name) ? THREE.DoubleSide : THREE.FrontSide; if (/wire|weed/.test(m.name)) { m.transparent = false; m.alphaTest = .4; } if (FACADE.test(n.name)) g.translate(MODULE_X, 0, 0); m.vertexColors = false; if (m.name === 'rock_07') { m.roughnessMap = m.metalnessMap = null; m.roughness = .94; m.color.setRGB(.82, 1.02, 1.42); } /* 原素材是濕亮的紅褐石，改成乾燥無光澤 */ parts.push({ g, m }); }); }
   return out;
 }
-/** 量化過的屬性還原成浮點，之後才能烘入變換、合併 */
+/** 量化過的屬性還原成浮點，之後才能烘入變換、合併。頂點色不保留（顏色以貼圖為準），材質也要跟著關掉，否則整件會變全黑 */
 function plain(g: THREE.BufferGeometry) { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const a = g.getAttribute(k); if (!a) continue; const v = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) v[i * a.itemSize + j] = a.getComponent(i, j); o.setAttribute(k, new THREE.BufferAttribute(v, a.itemSize)); } o.setIndex(g.index); return o; }

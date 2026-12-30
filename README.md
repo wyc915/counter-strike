@@ -43,7 +43,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 持斧工人 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
 | 暴君 | 本專案自行雕塑（手腳取自專案內的 CC0 人體） | — | — | `python3 tools/sculpt_tyrant_body.py 2048` 產生身體與頭（頭的造型在 `tools/sculpt_tyrant.py`）；只改綁定用 `--bind`。先前使用的 [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708)（KIFIR，[CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/)）備份在 `tools/orig/`，遊戲不再載入 |
 
-**暴君的模型限非商業使用**，若要營利（含廣告、販售）必須先換掉。
+暴君已改為自行雕塑，沒有非商業限制。`tools/orig/` 另存有暴君舊模型的備份，**該備份限非商業使用**，不會打包進遊戲；若要營利並一併散布原始碼，請先移除。
 
 噴吐者有三種外觀隨機出現：防護衣版為轉入的模型，另外兩種（脹裂肚皮、吊帶工裝）由 `python3 tools/sculpt_spitter.py 2 2048`、`python3 tools/sculpt_spitter.py 3 2048` 自行雕塑，之後同樣執行打包與烘焙。
 
