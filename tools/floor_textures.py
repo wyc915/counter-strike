@@ -1,5 +1,5 @@
-"""樹下地面：松針、落葉、苔蘚三層，直排成一張，載入後拆成貼圖陣列。
-底圖 forest_leaves_04、forest_leaves_03（Poly Haven，CC0）與 Ground003（ambientCG，CC0），上面散鋪 PineNeedles001、LeafSet030、LeafSet012（ambientCG，CC0）的真葉；越界的葉片繞到對邊，四邊無縫
+"""樹下地面：松針、落葉、苔蘚、河床礫石四層，直排成一張，載入後拆成貼圖陣列。
+底圖 forest_leaves_04、forest_leaves_03、forest_ground_04（Poly Haven，CC0）與 Ground003（ambientCG，CC0），上面散鋪 PineNeedles001、LeafSet030、LeafSet012（ambientCG，CC0）的真葉；越界的葉片繞到對邊，四邊無縫
 用法：python3 -I tools/floor_textures.py <素材資料夾>"""
 import random, sys
 import numpy as np
@@ -33,6 +33,12 @@ pine, oak = pieces('PineNeedles001', 6), pieces('LeafSet030', 20) + pieces('Leaf
 A = strew(tone(tile('forest_leaves_04'), .8, .62), pine, 260, (60, 130), (.45, .9), .35)
 B = strew(tone(tile('forest_leaves_03'), .5, .6), oak, 330, (70, 125), (.35, .8))
 C = tone(tile('Ground003'), .75, .72, (.86, 1.02, .72))
-S = Image.new('RGB', (512, 1536))
-for i, im in enumerate((A, tone(B, .75, .95), C)): S.paste(im.resize((512, 512), Image.LANCZOS), (0, i * 512))
+D = tone(tile('forest_ground_04'), .8, .85)
+S = Image.new('RGB', (512, 2048))
+for i, im in enumerate((A, tone(B, .75, .95), C, D)): S.paste(im.resize((512, 512), Image.LANCZOS), (0, i * 512))
 S.save('src/assets/scene/floor.webp', quality=76, method=6)
+# 河面漂的落葉：四片排成一列
+W = Image.new('RGBA', (512, 128))
+for i, k in enumerate((1, 6, 11, len(oak) - 2)):
+    im = oak[k % len(oak)]; s = 120 / max(im.size); im = im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.LANCZOS); rgb = tone(im.convert('RGB'), .7, .8); W.paste(rgb, (i * 128 + 64 - im.width // 2, 64 - im.height // 2), im.getchannel('A'))
+W.save('src/assets/scene/drift.webp', quality=80, method=6)

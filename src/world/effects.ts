@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground } from '../core/city';
+import { depth, ground } from '../core/city';
 import type { Pickup } from '../core/sim';
 import type { Sight } from '../core/sights';
 import { POOL } from './creatures';
@@ -23,7 +23,7 @@ diffuseColor.rgb=mix(mix(mix(diffuseColor.rgb*.55,vec3(.03),ck*.7),cq,pit),vec3(
   clear() { this.o.scale.setScalar(0); this.o.updateMatrix(); for (const m of [this.holes, this.blood]) { for (let k = 0; k < m.count; k++) m.setMatrixAt(k, this.o.matrix); m.instanceMatrix.needsUpdate = true; } }
   /** tint 為破口邊緣的顏色，依材質與所在亮度而定 */
   hole(p: THREE.Vector3, n: THREE.Vector3, size: number, tint?: THREE.Color) { if (tint) { this.holes.setColorAt(this.i % this.holes.count, tint); this.holes.instanceColor!.needsUpdate = true; } const o = this.o; o.position.copy(p).addScaledVector(n, .006); o.lookAt(p.x + n.x, p.y + n.y, p.z + n.z); o.rotateZ(Math.random() * 6.28); o.scale.setScalar(size); o.updateMatrix(); this.holes.setMatrixAt(this.i++ % this.holes.count, o.matrix); this.holes.instanceMatrix.needsUpdate = true; }
-  splat(x: number, z: number, size: number) { const o = this.o; o.position.set(x, ground(x, z) + .008 + Math.random() * .004, z); o.rotation.set(0, Math.random() * 6.28, 0); o.scale.set(size, 1, size * (.5 + Math.random() * .7)); o.updateMatrix(); this.blood.setMatrixAt(this.j++ % this.blood.count, o.matrix); this.blood.instanceMatrix.needsUpdate = true; }
+  splat(x: number, z: number, size: number) { if (depth(x, z) > .05) return; const o = this.o; o.position.set(x, ground(x, z) + .008 + Math.random() * .004, z); o.rotation.set(0, Math.random() * 6.28, 0); o.scale.set(size, 1, size * (.5 + Math.random() * .7)); o.updateMatrix(); this.blood.setMatrixAt(this.j++ % this.blood.count, o.matrix); this.blood.instanceMatrix.needsUpdate = true; }
 }
 
 /** 地上的補給、掉落的槍 */
@@ -42,7 +42,7 @@ export class Items {
   clear() { this.root.clear(); this.shown.clear(); }
   update(dt: number, list: Pickup[]) {
     this.t += dt; const seen = new Set<number>(); for (const m of Object.values(this.rings)) m.opacity = .38 + .22 * Math.sin(this.t * 3);
-    for (const p of list) { seen.add(p.id); if (this.shown.has(p.id)) continue; const g = new THREE.Group(), r = new THREE.Mesh(this.ringG, this.rings[p.kind]); r.position.y = .015; if (p.kind === 'gun') r.scale.setScalar(1.5); g.add(r); g.position.set(p.x, ground(p.x, p.z), p.z); g.rotation.y = p.id * 2.4;
+    for (const p of list) { seen.add(p.id); if (this.shown.has(p.id)) continue; const g = new THREE.Group(), r = new THREE.Mesh(this.ringG, this.rings[p.kind]); const sunk = Math.max(0, depth(p.x, p.z) - .28); r.position.y = sunk ? .30 : .015; if (p.kind === 'gun') r.scale.setScalar(1.5); g.add(r); g.position.set(p.x, ground(p.x, p.z) + sunk, p.z); g.rotation.y = p.id * 2.4;
       if (p.kind === 'gun') { const q = this.guns(p.gun!, p.sight); if (q) { const w = new THREE.Group(), c = q.clone(); w.add(c); w.rotation.x = -Math.PI / 2; const b = new THREE.Box3().setFromObject(w), k = b.getCenter(new THREE.Vector3()); w.position.set(-k.x, -b.min.y + .012, -k.z); g.add(w); } } else g.add((p.kind === 'ammo' ? this.ammoBox : this.medBox).clone()); this.root.add(g); this.shown.set(p.id, g); }
     for (const [id, g] of this.shown) if (!seen.has(id)) { g.removeFromParent(); this.shown.delete(id); }
   }

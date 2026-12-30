@@ -2,7 +2,7 @@ import { SIGHT_NAME, type Sight, sightOf } from '../core/sights';
 import { tr } from '../lang';
 import * as THREE from 'three';
 import { type Mood, listen, sfx } from '../audio';
-import { base, type City, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
+import { base, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { type Load, Weapon } from '../core/weapon';
@@ -16,6 +16,9 @@ import { Blast, type Place } from '../fx';
 import { Post } from '../render/post';
 import { Creatures } from '../world/creatures';
 import { AcidFx } from '../world/acid';
+import { calm, ripple } from '../world/flow';
+import { Splash } from '../world/water';
+import { WATER } from '../core/land';
 import { outside } from '../core/zone';
 import { ZoneWall } from '../world/zonewall';
 import { Decals, Items } from '../world/effects';
@@ -31,7 +34,7 @@ interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
 export class Game extends Shooter {
-  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(); private acid = new AcidFx(); private stingT = 0; private hudx = new Hud();
+  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; /** 第 0 格固定是球棒，其餘為槍 */ private slots: Slot[] = []; /** 還沒有槍時撿到的子彈份數 */ private spare = 0; private last = 1; private slot = 0; private stash = new Map<string, number>();
   private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0; /** >0 為使用急救箱的剩餘秒數 */ private healT = 0; private sentRev = -1; private sentT = 0; private winner = ''; private wall = new ZoneWall(); private map = new MapView(this.city); private stage = -1; private burnT = 0;
   private post: Post; /** 手臂、場景模型與貼圖都到齊 */ readonly loaded: Promise<void>;
@@ -39,8 +42,8 @@ export class Game extends Shooter {
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
-    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s) => guns.model(id, s)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
-    this.creatures.onStep = sfx.step; this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
+    super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s) => guns.model(id, s)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
@@ -66,7 +69,7 @@ export class Game extends Shooter {
 
   begin(link: Link, me: string, difficulty: Difficulty, seed: number, names: [string, string][], rules: Rules = 'escape') {
     this.link = link; this.sim = new Sim(difficulty, seed, this.city, this.solids, this.nav, rules); this.sim.juts = this.view.juts; this.creatures.tags = rules !== 'duel'; this.healT = this.sentT = 0; this.sentRev = -1; this.winner = ''; this.stage = -1; this.burnT = this.bossT = 0; this.map.toggle(false); this.wall.update(0, null); if (!link.host) { this.sim.monsters = []; this.sim.pickups = []; } for (const [id, n] of names) this.sim.join(id, n);
-    this.me = this.sim.players.get(me)!; this.creatures.clear(); this.items.clear(); this.decals.clear(); this.acid.clear(); this.bullets = []; this.asked.clear(); this.stash.clear(); if (rules === 'duel') this.view.hideExit(); else this.view.setExit(this.sim.exit.x, this.sim.exit.z);
+    this.me = this.sim.players.get(me)!; this.creatures.clear(); this.items.clear(); this.decals.clear(); this.acid.clear(); calm(); this.bullets = []; this.asked.clear(); this.stash.clear(); if (rules === 'duel') this.view.hideExit(); else this.view.setExit(this.sim.exit.x, this.sim.exit.z);
     this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = (rules === 'duel' ? [BAT] : [BAT, 'glock17']).map(id => ({ id, w: new Weapon(this.guns.get(id).spec), sight: '' as Sight, down: false })); this.slot = this.spare = 0; this.last = 1; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     for (const p of this.sim.players.values()) if (p !== this.me) this.creatures.load(Creatures.squad(p.look)).catch(() => { /* 出現在畫面時會再試 */ });
     this.show(this.slots.length - 1); this.hudx.begin(this.sim, difficulty, link.code); this.creatures.update(.016, this.sim.monsters, this.cam); sfx.wind(true);
@@ -121,12 +124,12 @@ export class Game extends Shooter {
     if (this.healT > 0) { if (me.down || me.gone || this.over) this.healT = 0; else if ((this.healT -= dt) <= 0) { if (this.link.host) this.sim.heal(me.id); else this.send({ t: 'heal' }); } }
     if (me.gone) { const q = this.watched; this.lower = 1; if (q) { const b = 2.6; p.set(damp(p.x, q.x + Math.sin(this.yaw) * b, 9, dt), damp(p.y, stand(q.x, q.z, q.y) + 1.9, 9, dt), damp(p.z, q.z + Math.cos(this.yaw) * b, 9, dt)); } return 0; }
     const f = live ? +k.has('KeyW') - +k.has('KeyS') : 0, s = live ? +k.has('KeyD') - +k.has('KeyA') : 0, firing = (this.weapon as unknown as { held: boolean }).held, run = live && f > 0 && k.has('ShiftLeft') && !this.aim && !firing && !this.weapon.reload && !this.crouch;
-    const weight = clamp(1.04 - this.spec.weight * .018, .78, 1), sp = (this.crouch ? 1.7 : run ? 5.9 : this.aim ? 1.9 : 3.5) * weight * (f < 0 ? .8 : 1), l = Math.hypot(f, s) || 1, c = Math.cos(this.yaw), n = Math.sin(this.yaw), tx = (s * c - f * n) / l * sp, tz = (-s * n - f * c) / l * sp, floor = this.solids.floor(me.x, me.z, this.feet), air = this.feet > floor + .03, a = air ? 1.5 : 11;
+    const weight = clamp(1.04 - this.spec.weight * .018, .78, 1), sp = (this.crouch ? 1.7 : run ? 5.9 : this.aim ? 1.9 : 3.5) * weight * drag(depth(me.x, me.z, this.feet)) * (f < 0 ? .8 : 1), l = Math.hypot(f, s) || 1, c = Math.cos(this.yaw), n = Math.sin(this.yaw), tx = (s * c - f * n) / l * sp, tz = (-s * n - f * c) / l * sp, floor = this.solids.floor(me.x, me.z, this.feet), air = this.feet > floor + .03, a = air ? 1.5 : 11;
     this.vel.set(damp(this.vel.x, tx, a, dt), damp(this.vel.y, tz, a, dt)); const ox = me.x, oz = me.z, q = { x: me.x + this.vel.x * dt, z: me.z + this.vel.y * dt }; if (!me.down) { this.solids.push(q, .3, this.feet, this.feet + (this.crouch ? 1.2 : 1.75)); this.shove(q); this.solids.push(q, .3, this.feet, this.feet + 1.75); me.x = clamp(q.x, .5 - HALF_X, HALF_X - .5); me.z = clamp(q.z, .5 - HALF_Z, HALF_Z - .5); }
-    this.vy -= 14 * dt; this.feet += this.vy * dt; const fl = this.solids.floor(me.x, me.z, Math.max(this.feet, 0) + .02); if (this.feet <= fl) { if (this.vy < -4) sfx.step(me.x, me.z, 'boots', Math.min(2.2, -this.vy * .3)); this.feet = fl; this.vy = 0; }
-    const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-4), mv = clamp(real / 3.5, 0, 1.6); if (!air) this.walked += real * dt; if (this.walked > (run ? 2.1 : 1.5)) { this.walked = 0; sfx.step(me.x, me.z, 'boots', this.crouch ? .4 : run ? 1.6 : this.aim ? .6 : 1); }
+    this.vy -= 14 * dt; this.feet += this.vy * dt; const fl = this.solids.floor(me.x, me.z, Math.max(this.feet, 0) + .02); if (this.feet <= fl) { if (this.vy < -4) this.tread(me.x, me.z, 'boots', Math.min(2.2, -this.vy * .3)); this.feet = fl; this.vy = 0; }
+    const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-4), mv = clamp(real / 3.5, 0, 1.6); if (!air) this.walked += real * dt; if (this.walked > (run ? 2.1 : 1.5)) { this.walked = 0; this.tread(me.x, me.z, 'boots', this.crouch ? .4 : run ? 1.6 : this.aim ? .6 : 1); }
     this.eye = damp(this.eye, me.down ? .42 : this.crouch ? CROUCH : STAND, me.down ? 5 : 11, dt); this.lower = damp(this.lower, me.down ? 1.6 : this.swapT > 0 || this.healT > 0 ? 1.8 : 0, 12, dt); this.sprint = damp(this.sprint, run && real > 3.8 ? 1 : 0, 9, dt); this.deathCam = damp(this.deathCam, me.down ? 1 : 0, 4, dt); this.hurtKick = damp(this.hurtKick, 0, 9, dt);
-    const sole = stand(me.x, me.z, this.feet); p.set(me.x, sole + this.eye + Math.sin(this.time * 9) * .012 * mv, me.z); this.casingFloor = sole + .008;
+    const sole = stand(me.x, me.z, this.feet); p.set(me.x, sole + this.eye + Math.sin(this.time * 9) * .012 * mv, me.z); this.casingFloor = sole + .008; if (depth(me.x, me.z, this.feet) > 0) p.y = Math.max(p.y, WATER + .16);
     Object.assign(me, { y: this.feet, yaw: this.yaw, pitch: this.pitch, crouch: this.crouch, moving: real, use: live && k.has('KeyE') }); this.use = me.use; return mv;
   }
   /** 淘汰後跟著看的人 */
@@ -151,10 +154,11 @@ export class Game extends Shooter {
   protected onFire() { if (this.spec.melee) { if (this.link.host) { this.sim.noise(this.me.x, this.me.z, 5, this.me.id); this.send({ t: 'shot', id: this.me.id, boom: 0 }, true); } else this.send({ t: 'shot', r: 5, boom: 0 }, true); return; } this.shotN++; const boom = this.spec.boom ?? (this.spec.stocked ? 1 : .55), r = 26 + 34 * boom; if (this.link.host) { this.sim.noise(this.me.x, this.me.z, r, this.me.id); this.send({ t: 'shot', id: this.me.id, boom }, true); } else this.send({ t: 'shot', r, boom }, true); }
   protected collide(b: Bullet, p0: THREE.Vector3) {
     const d = b.p.clone().sub(p0), w = this.solids.ray(p0, d), g = ground(b.p.x, b.p.z), tg = b.p.y <= g && d.y < 0 ? clamp((p0.y - g) / -d.y, 0, 1) : 2, tw = Math.min(w?.t ?? 2, tg), end = tw <= 1 ? p0.clone().addScaledVector(d, tw) : b.p;
+    if (p0.y > WATER && end.y < WATER) { const u = (p0.y - WATER) / (p0.y - end.y), x = p0.x + (end.x - p0.x) * u, z = p0.z + (end.z - p0.z) * u; if (depth(x, z) > 0) { const v = b.pellet ? .5 : b.mass > .03 ? 1.5 : 1; ripple(x, z, .7 + v * .5); this.wet(x, z, Math.round(16 * v), 2.4 + 1.4 * v, .55); if (!b.pellet || Math.random() < .3) sfx.plop(x, z, v); } }
     const h = this.creatures.trace(p0, end, b.hits); if (h) { const v = b.v.length(), e = .5 * b.mass * v * v, m = this.sim.monsters.find(q => q.id === h.id); (b.hits ??= new Set()).add(h.id); if (m && m.state !== 'dead') this.strike(h, e, b, m.type);
       const hard = m && MONSTERS[m.type].armor?.includes(h.part); if (e < 900 || hard && e < 6000 || b.pellet) return true; b.v.multiplyScalar(.7); }
     if (this.sim.rules === 'duel') { const q = this.creatures.traceMate(p0, end, b.struck); if (q) { const v = b.v.length(), e = .5 * b.mass * v * v; (b.struck ??= new Set()).add(q.id); this.wound(q, e, b); if (e < 900 || b.pellet) return true; b.v.multiplyScalar(.7); } }
-    if (tw > 1) return Math.abs(b.p.x) > 400 || Math.abs(b.p.z) > 400 || b.p.y > 300; const k = tg <= (w?.t ?? 2) ? 'ground' : w!.box.kind, far = end.distanceTo(this.cam.position), n = k === 'ground' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...w!.n), metal = ['car', 'van', 'bus', 'container', 'dumpster', 'lamp', 'pump', 'canopy', 'fence'].includes(k), at = end.clone().addScaledVector(n, .06);
+    if (tw > 1) return Math.abs(b.p.x) > 400 || Math.abs(b.p.z) > 400 || b.p.y > 300; if (end.y < WATER - .04 && depth(end.x, end.z) > 0) return true; const k = tg <= (w?.t ?? 2) ? 'ground' : w!.box.kind, far = end.distanceTo(this.cam.position), n = k === 'ground' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(...w!.n), metal = ['car', 'van', 'bus', 'container', 'dumpster', 'lamp', 'pump', 'canopy', 'fence'].includes(k), at = end.clone().addScaledVector(n, .06);
     if (['ground', 'building', 'container', 'bus'].includes(k)) this.decals.hole(end, n, (b.pellet ? .08 : .12) * (b.mass > .03 ? 2.2 : 1)); this.puff(at, metal ? 0xd8b070 : k === 'sandbag' ? 0xa08a5c : 0x9a9284, (metal ? .1 : .22) + Math.min(far * .004, .3), metal ? .2 : .7); this.chip(end, b.v, n, metal ? (b.pellet ? 6 : 16) : b.pellet ? 2 : 6, metal); if (far < 40 && Math.random() < (b.pellet ? .25 : 1)) sfx.wall(end.x, end.z); return true;
   }
   /** 對戰模式打中其他玩家 */
@@ -178,7 +182,7 @@ export class Game extends Shooter {
     const S = this.sim, me = this.me, run = this.locked || !!this.link.code || this.over;
     if (this.link.host) { if (run) { S.update(dt); if (S.events.length) { const list = S.events; S.events = []; this.send({ t: 'ev', list }); this.events(list); } } } else S.coast(dt);
     super.update(run ? dt : 0); const p = this.cam.position; this.cam.rotation.z = this.deathCam * .9 + this.hurtKick; this.cam.rotation.x += Math.abs(this.hurtKick) * .4; this.cam.updateMatrixWorld();
-    if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); this.hunted(dt); const f = this.burst.update(dt); if (f > 0) { this.wlight.position.copy(this.burst.at); this.wlight.intensity = f * this.glare * 1.5; } } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);
+    if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); this.hunted(dt); this.spray.update(dt); const f = this.burst.update(dt); if (f > 0) { this.wlight.position.copy(this.burst.at); this.wlight.intensity = f * this.glare * 1.5; } } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);
     if (S.zone) this.edge(run ? dt : 0);
     if (this.map.open && (me.down || me.gone || this.over)) this.map.toggle(false); // 對戰時不標其他玩家；撤離時只標隊友，逃生點不上圖
     this.map.update(dt, { me: { x: me.x, z: me.z, yaw: this.yaw }, mates: S.rules === 'duel' ? [] : [...S.players.values()].filter(q => q !== me && !q.gone).map(q => ({ x: q.x, z: q.z, name: q.name, down: q.down > 0 })), zone: S.zone?.at(S.time) ?? null });
@@ -200,11 +204,18 @@ export class Game extends Shooter {
   private sting(dt: number) { const me = this.me; let on = false; if (!me.gone && this.feet < .4) for (const a of this.sim.acids) if (a.pool > 0 && Math.hypot(a.x - me.x, a.z - me.z) < 1.25) on = true; this.hudx.sting(dt, on); if (on && (this.stingT -= dt) <= 0) { this.stingT = .38; sfx.sizzle(me.x, me.z, .7); this.hudx.acid(1); this.hurtKick += (Math.random() - .5) * .02; } }
   /** 自爆：火光、血霧、濃煙、四濺的血肉，越近畫面晃得越大 */
   private boom(x: number, z: number) {
-    const y = ground(x, z), c = new THREE.Vector3(x, y + 1.05, z), d = this.cam.position.distanceTo(c), up = new THREE.Vector3(0, 1, 0); sfx.boom(x, z); this.sparks.burst(c, up, 46, 15, 1.6, .7, .010, 1.3, 2.6); this.sparks.burst(c, up, 30, 6, 2.5, .28, .045, 1.6, 6);
+    const y = ground(x, z), c = new THREE.Vector3(x, y + 1.05, z), d = this.cam.position.distanceTo(c), up = new THREE.Vector3(0, 1, 0); sfx.boom(x, z); if (depth(x, z) > .05) { ripple(x, z, 2.4); this.wet(x, z, 90, 6.5, 3.2); } this.sparks.burst(c, up, 46, 15, 1.6, .7, .010, 1.3, 2.6); this.sparks.burst(c, up, 30, 6, 2.5, .28, .045, 1.6, 6);
     this.burst.go(c, this.ambient);
     this.decals.splat(x, z, 1.9); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, r = .7 + Math.random() * 3.2; this.decals.splat(x + Math.cos(a) * r, z + Math.sin(a) * r, .12 + Math.random() * .55 / (1 + r * .3)); }
     if (d < 16) { const k = 1 - d / 16; this.hurtKick += (Math.random() < .5 ? -1 : 1) * .22 * k * k; if (d < 4.5) this.hudx.hurt(x, z, 1); }
   }
+  /** 踩一步：陸上是腳步聲，水裡是涉水聲、漣漪與水花。y 為離地形的高度，未給時用自己的 */
+  private tread(x: number, z: number, who: string, pace: number, y = this.feet) {
+    const d = depth(x, z, y); if (d < .04) { sfx.step(x, z, who, pace); return; } const big = who === 'tyrant' || who === 'brute' ? 1.7 : who === 'boots' || who === 'walker' ? 1 : 1.2, k = Math.min(1, d / .8), p = Math.min(2, pace * big);
+    sfx.wade(x, z, p, k); ripple(x, z, .55 + .4 * p); this.wet(x, z, Math.round((4 + 9 * (1 - k * .5)) * p), .9 + .7 * p, .5 + .5 * p);
+  }
+  /** 濺起水花 */
+  private wet(x: number, z: number, n: number, up: number, out: number) { if (Math.hypot(x - this.cam.position.x, z - this.cam.position.z) < 60) this.spray.burst(x, z, Math.round(n * 2.4), up, out, this.sprayC.set(0xa8b4c0).multiplyScalar(.10 + this.ambient * .6)); }
   /** 怪物出聲；隔著建築時較悶 */
   private cry(who: string, mood: Mood, x: number, z: number) { const c = this.cam.position; sfx.voice(voiceOf(who), mood, x, z, !this.sim.solids.sees(x, z, c.x, c.z)); }
   private events(list: SimEvent[]) {

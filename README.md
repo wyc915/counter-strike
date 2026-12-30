@@ -57,7 +57,9 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 樹木：松、枯松、冷杉、橡、白蠟、樺與枯木共 16 款造型，由 `src/world/trees.ts` 建模，哪裡長哪一種由 `species()` 決定。枝葉與樺樹皮來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`），冷杉小枝、常春藤葉（LeafSet019、LeafSet017）與橡樹皮（Bark001）來自 ambientCG（CC0），松樹皮（pine_bark）來自 Poly Haven（CC0），由 `tools/tree_textures.py` 處理。
 
-樹下地面：`floor.webp`（松針、落葉、苔蘚）由 `tools/floor_textures.py` 用 Poly Haven 的 forest_leaves_03／04 與 ambientCG 的 Ground003、PineNeedles001、LeafSet012／030（皆 CC0）合成；鋪在哪裡由 `src/world/terrain.ts` 的 `canopy()` 依每棵樹決定。
+樹下地面：`floor.webp`（松針、落葉、苔蘚、河床礫石）由 `tools/floor_textures.py` 用 Poly Haven 的 forest_leaves_03／04、forest_ground_04 與 ambientCG 的 Ground003、PineNeedles001、LeafSet012／030（皆 CC0）合成；鋪在哪裡由 `src/world/terrain.ts` 的 `canopy()` 依每棵樹決定。
+
+河流：深度由 `src/core/land.ts` 的 `channel()` 決定，由岸邊漸深到河心 0.88 m（及腰），玩家與怪物都能涉水，過膝後速度減半（`drag()`）。水波公式在 `src/world/flow.ts`，河面（`water.ts`）與後製倒影共用；漂葉 `drift.webp` 取自 ambientCG 的 LeafSet012／030（CC0），由 `tools/floor_textures.py` 產生。
 
 城外素材：`wild.glb`（石頭、倒木、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
 

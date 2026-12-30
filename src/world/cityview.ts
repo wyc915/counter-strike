@@ -3,6 +3,8 @@ import { base, type City, ground } from '../core/city';
 import { building, type Mat, Panes } from './buildings';
 import { greens, INDOOR, litter, props, type Yard } from './dressing';
 import { Forest } from './forest';
+import { setClock } from './flow';
+import { water } from './water';
 import { LINING } from './interior';
 import { loadFlora, loadKit, loadWild } from './kit';
 import { Mesher } from './mesh';
@@ -51,7 +53,7 @@ export class CityView {
     this.near.kinds(['win_l', 'win_s', 'win_d'], 46, 260, false); this.near.kinds(['door_l', 'door_s'], 60, 60); this.near.kinds(['aircon', 'bulkhead'], 50, 60); this.near.kinds(['bag'], 34, 70, true); this.near.kinds(['carton', 'tyre', 'chair'], 34, 50, true); this.near.kinds(['tin', 'jug'], 20, 50); this.near.kinds(['weed'], 30, 110);
     this.far.kinds(['crown'], 75, 220); this.far.kinds(['esc_floor', 'esc_stairs', 'esc_ladder'], 85, 60, true); this.far.kinds(['block', 'covered_car', 'fence', 'post_lamp', 'chest'], 95, 70, true); this.far.kinds(['drum_r', 'drum_b', 'bin', 'utility_a', 'utility_b', 'hydrant', 'sofa', 'stove', 'carton', 'tyre'], 62, 50, true);
     this.far.kinds(['milcrate', 'jerry', 'generator', 'picnic', 'log', 'stump', 'rock_b', 'firepit'], 80, 60, true); this.far.kinds(['shelf'], 32, 44);
-    this.sky(scene, view); terrain(this.city, this.root, t, wait, this.time, scene.environment); this.forest = new Forest(r, city, this.root, t.soil, wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
+    this.sky(scene, view); terrain(this.city, this.root, t, wait, scene.environment); water(this.root, this.time, quality); this.forest = new Forest(r, city, this.root, t.soil, wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
     this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora()]).then(([a, b, c]) => { const k = { ...a, ...b, ...c }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); }), ...wait]).then(() => undefined);
   }
   private dress() {
@@ -84,7 +86,7 @@ export class CityView {
   setExit(x: number, z: number) { this.flare.position.set(x, ground(x, z), z); this.flare.visible = true; this.glow.position.set(x, .6, z); this.glow.intensity = 60; }
   /** 月光陰影框跟著玩家並對齊紋素；月光幾乎不動，每 6 次才重畫一次 */
   update(dt: number, at: THREE.Vector3, yaw = 0) {
-    this.time.value += dt; const k = 84 / 2048 * 8; const n = this.frame++; if (n % 6 === 1 || !n) { const x = Math.round(at.x / k) * k, z = Math.round(at.z / k) * k; const y = Math.round(base(at.x, at.z)); this.moon.target.position.set(x, y, z); this.moon.position.set(x, y, z).addScaledVector(MOON, 95); this.moon.shadow.needsUpdate = true; }
+    this.time.value += dt; setClock(this.time.value); const k = 84 / 2048 * 8; const n = this.frame++; if (n % 6 === 1 || !n) { const x = Math.round(at.x / k) * k, z = Math.round(at.z / k) * k; const y = Math.round(base(at.x, at.z)); this.moon.target.position.set(x, y, z); this.moon.position.set(x, y, z).addScaledVector(MOON, 95); this.moon.shadow.needsUpdate = true; }
     this.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.near.update(at, this.fwd); this.far.update(at, this.fwd); this.forest.update(at, this.fwd); if (n % 10 === 0 || Math.hypot(at.x - this.seen.x, at.z - this.seen.z) > 8) for (const b of (this.seen.copy(at), this.big)) b.o.visible = Math.hypot(b.x - at.x, b.z - at.z) < b.r; // 霧裡早就看不見的整塊不畫
     if (n % 2 === 0) this.night.spots[n >> 1 & 1].shadow.needsUpdate = true; this.night.update(dt, at, this.fwd); for (const f of this.tick) f(at);
   }
