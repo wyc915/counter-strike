@@ -13,7 +13,7 @@ import { markings, sidewalks } from './paving';
 import { paneMaterial, signMaterial } from './signs';
 import { Stream } from './stream';
 import { bridges, terrain } from './terrain';
-import { barkTile, makeTiles, NOISE2, sceneUrl, surface } from './tiles';
+import { makeTiles, NOISE2, sceneUrl, surface } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
 /** 天上看到的月亮比打光的方向低，平視就看得見；方位相同，影子方向仍一致 */
@@ -51,7 +51,7 @@ export class CityView {
     this.near.kinds(['win_l', 'win_s', 'win_d'], 46, 260, false); this.near.kinds(['door_l', 'door_s'], 60, 60); this.near.kinds(['aircon', 'bulkhead'], 50, 60); this.near.kinds(['bag'], 34, 70, true); this.near.kinds(['carton', 'tyre', 'chair'], 34, 50, true); this.near.kinds(['tin', 'jug'], 20, 50); this.near.kinds(['weed'], 30, 110);
     this.far.kinds(['crown'], 75, 220); this.far.kinds(['esc_floor', 'esc_stairs', 'esc_ladder'], 85, 60, true); this.far.kinds(['block', 'covered_car', 'fence', 'post_lamp', 'chest'], 95, 70, true); this.far.kinds(['drum_r', 'drum_b', 'bin', 'utility_a', 'utility_b', 'hydrant', 'sofa', 'stove', 'carton', 'tyre'], 62, 50, true);
     this.far.kinds(['milcrate', 'jerry', 'generator', 'picnic', 'log', 'stump', 'rock_b', 'firepit'], 80, 60, true); this.far.kinds(['shelf'], 32, 44);
-    this.sky(scene, view); terrain(this.city, this.root, t, wait, this.time, scene.environment); this.forest = new Forest(r, city, this.root, barkTile(t.soil, wait), wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
+    this.sky(scene, view); terrain(this.city, this.root, t, wait, this.time, scene.environment); this.forest = new Forest(r, city, this.root, t.soil, wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
     this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora()]).then(([a, b, c]) => { const k = { ...a, ...b, ...c }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); }), ...wait]).then(() => undefined);
   }
   private dress() {

@@ -55,7 +55,9 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 地被植物：`flora.glb`（蕨、蕁麻、蒲公英、毛茛、酸模、莎草、草叢、灌木、石楠、苔石、枯枝、樹皮，共 12 種 40 個造型）來自 Poly Haven（CC0，GitHub `zuujis-cc0/polyhaven-models-nature*`），由 `node tools/flora.mjs <來源資料夾>` 去背、減面並打包；哪裡長什麼寫在 `src/world/forest.ts` 的 `grows()`。
 
-城外素材：`wild.glb`（石頭、倒木、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；樹葉貼圖來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`）。貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
+樹木：松、枯松、冷杉、橡、白蠟、樺與枯木共 16 款造型，由 `src/world/trees.ts` 建模，哪裡長哪一種由 `species()` 決定。枝葉與樺樹皮來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`），冷杉小枝、常春藤葉（LeafSet019、LeafSet017）與橡樹皮（Bark001）來自 ambientCG（CC0），松樹皮（pine_bark）來自 Poly Haven（CC0），由 `tools/tree_textures.py` 處理。
+
+城外素材：`wild.glb`（石頭、倒木、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
 
 音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與怪物種類各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
 
