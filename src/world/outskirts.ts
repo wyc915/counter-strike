@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { base, ground, HALF_X, HALF_Z, tar } from '../core/land';
-import { type Prop, type PropKind, rng } from '../core/city';
+import { type Prop, type PropKind, rng, SIZE } from '../core/city';
+import { lean, type Rest, rest, twist } from '../core/place';
 import { AREAS, gap, into, out, RAIL, STREETS, walk } from '../core/town';
 import { style } from '../core/extras';
 import { porch, THICK } from '../core/rooms';
@@ -90,8 +91,8 @@ export function panels(L: number, gates: number[]) { const out: { s: number; w: 
 export function outskirts(Y: Yard) {
   const { city, night, far, M, root, time } = Y, G = models(), fires: number[][] = []; bulbs = []; for (const s of city.sheds) shed(s, Y); drives(city.drives, M);
   const light = (x: number, y: number, z: number, color: number, power: number, range: number, down = 0, flick = 0) => { night.add({ x, y, z, color, power, range, down, flick }); bulbs.push([x, y, z, color]); };
-  const add = (n: string, p: Prop, y: number, s: number, turn = 0, dx = 0, dz = 0, t = 1) => { const c = Math.cos(p.yaw), q = Math.sin(p.yaw); far.add(n, p.x + dx * c + dz * q, y, p.z - dx * q + dz * c, p.yaw + turn, s, 0, 0, 0, 0, t); };
-  for (const p of city.props) { const y = ground(p.x, p.z) + (p.y ?? 0), R = rng(p.seed + 3), g = G[p.kind]; if (g) { const t = .8 + R() * .35; g.forEach(([m, k], i) => stamp(m, (HOME.has(p.kind) || i && LEAFY.has(p.kind) ? Y.fine : M)(p.x, p.z, k), p.x, y - (p.kind === 'boat' && y < -.2 ? -.1 : 0), p.z, p.yaw, t)); }
+  let at: Rest = { y: 0, rx: 0, rz: 0 }; const add = (n: string, p: Prop, y: number, s: number, turn = 0, dx = 0, dz = 0, t = 1) => { const [a, b, c] = lean(at, p.yaw, dx, y - at.y, dz), [rx, rz] = twist(at, turn); far.add(n, p.x + a, at.y + b, p.z + c, p.yaw + turn, s, 0, 0, rx, rz, t); };
+  for (const p of city.props) { at = rest(p, SIZE[p.kind], city.sheds); const y = at.y, R = rng(p.seed + 3), g = G[p.kind]; if (g) { const t = .8 + R() * .35; g.forEach(([m, k], i) => stamp(m, (HOME.has(p.kind) || i && LEAFY.has(p.kind) ? Y.fine : M)(p.x, p.z, k), p.x, y - (p.kind !== 'boat' ? 0 : y < -.2 ? -.1 : .12), p.z, p.yaw, t, 1, at.rx + (p.kind === 'boat' && y >= -.2 ? (p.seed % 2 ? .2 : -.2) : 0), at.rz)); }
     if (p.kind === 'pylon') { const at = city.sheds.filter(q => q.use === 'gas' || q.use === 'motel').sort((a, b) => gap(a, p.x, p.z) - gap(b, p.x, p.z))[0], gas = at.use === 'gas', L = local(Y, p.x, y, p.z, p.yaw + (gas ? 0 : 1.57)), m = (k: Mat) => L.M(0, 0, k); m('trim').tube([[0, 0, 0], [0, 7.4, 0]], .11, 10, 1, [.4, .4, .4]); m('concrete').box(0, .12, 0, .7, .3, .7, 3, [.8, .8, .77]); for (const f of [-1, 1] as const) { plate(m, gas ? 36 : 37, 0, 6.6, f * .16, 4, f, 2.4); if (gas) plate(m, 46, 0, 5.5, f * .16, 2.2, f, 1.2); else plate(m, 47, 0, 5.45, f * .16, 2.6, f, 5); } L.done(); night.add({ x: p.x, y: y + 5, z: p.z, color: gas ? 0xffe2c4 : 0x9fe0dc, power: 60, range: 16, flick: gas ? 0 : 3 }); }
     else if (p.kind === 'tower') light(p.x, y + 5.6, p.z, 0xe8f0ff, 190, 30, 1); else if (p.kind === 'post') { if (p.seed % 6) light(p.x + Math.cos(p.yaw) * .9, y + 3.8, p.z - Math.sin(p.yaw) * .9, 0xffb468, 85, 21, 1, p.seed % 5 ? 0 : 1); } else if (p.kind === 'tent' && p.seed % 5) light(p.x, y + 2.2, p.z, 0xffd090, 16, 8); else if (p.kind === 'mast') { bulbs.push([p.x, y + 33, p.z, 0xff2010], [p.x, y + 20, p.z, 0xff2010]); night.add({ x: p.x, y: y + 9, z: p.z, color: 0xff3018, power: 50, range: 24, flick: 4 }); }
     else if (p.kind === 'milcrate') { add('milcrate', p, y, 1, 0, 0, 0, .8 + R() * .4); if (R() < .5) add('milcrate', p, y + .46, 1, (R() - .5) * .3, 0, 0, .8 + R() * .4); if (R() < .4) add('jerry', p, y, 1, R() * 6, .95, .1); } else if (p.kind === 'generator') { add('generator', p, y, 1.25); add('jerry', p, y, 1, 1, .85, .3); }

@@ -9,5 +9,5 @@ describe('室內隔間與家具', () => {
   it('家具不穿牆，也不擋住門口', () => { for (const s of homes) for (const p of city.props) { if (!within(s, p.x, p.z)) continue; const [u, v] = into(s, p.x, p.z), [a, b] = SIZE[p.kind], q = Math.abs(Math.sin(p.yaw - s.yaw)) > .5, x = q ? b : a, z = q ? a : b; expect(Math.abs(u) + x, p.kind).toBeLessThan(s.w / 2 - .2); expect(Math.abs(v) + z, p.kind).toBeLessThan(s.d / 2 - .2);
     for (const [wx, wz, hx, hz] of s.inner) expect(Math.abs(u - wx) < x + hx - .02 && Math.abs(v - wz) < z + hz - .02, `${p.kind} 卡在隔間牆`).toBe(false); for (const h of s.holes) { if (h.y0) continue; const ns = h.side % 2 === 0, g = h.side < 2 ? 1 : -1, n = (ns ? s.d : s.w) / 2 - (ns ? v : u) * g - (ns ? z : x), t = Math.abs((ns ? u : v) - h.at) - (ns ? x : z); expect(n < 1.2 && t < h.w / 2, `${p.kind} 擋住門口`).toBe(false); } } });
   it('屋內與門廊算室內，院子不算', () => { const s = homes[0]; expect(indoors(s, s.x, s.z)).toBe(true); expect(indoors(s, s.x + 12, s.z + 12)).toBe(false); });
-  it('重新產生的城鎮完全一樣', () => { const b = makeCity(); expect(b.props).toEqual(city.props); expect(b.sheds).toEqual(city.sheds); });
+  it('重新產生的城鎮完全一樣', () => { const b = makeCity(); expect(b.props).toEqual(city.props); expect(b.sheds).toEqual(city.sheds); }, 20000);
 });

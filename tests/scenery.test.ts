@@ -6,6 +6,11 @@ import { HALF_X, HALF_Z } from '../src/core/land';
 import { GATES } from '../src/core/wild';
 import { FACADE, MODULE_X } from '../src/world/kit';
 import { panels } from '../src/world/outskirts';
+import { makeCity, SIZE } from '../src/core/city';
+import { ground } from '../src/core/land';
+import { Around, crown, drops, fronts, lean, level, overlap, PILES, rest, spans, twist, wireGap } from '../src/core/place';
+import { gap, into, out } from '../src/core/town';
+const city = makeCity();
 describe('街景', () => {
   it('窗框、門與屋簷模組平移後左右置中，才會對齊窗洞', () => {
     const b = readFileSync('src/assets/scene/props.glb'), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), names: string[] = [];
@@ -18,5 +23,27 @@ describe('街景', () => {
   it('圍牆在八個關口都剛好接到門柱，不伸進門洞也不留縫', () => {
     for (const g of GATES) { const v = Math.abs(g.z) > 200, half = (v ? HALF_X : HALF_Z) - .7, s = (v ? g.x : g.z) + half, P = panels(half * 2, [s]);
       const left = P.filter(p => p.s < s).at(-1)!, right = P.find(p => p.s > s)!; expect(s - (left.s + left.w / 2)).toBeCloseTo(5.6); expect(right.s - right.w / 2 - s).toBeCloseTo(5.6); expect(P.reduce((n, p) => n + p.w, 0)).toBeCloseTo(half * 2 - 11.2); for (const p of P) expect(Math.abs(p.w - 5)).toBeLessThan(1); }
+  });
+  it('擺設、家具與牆不會互相穿插', () => {
+    const B = city.boxes.filter(b => b.kind !== 'wall'), bad: string[] = [];
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j]; if (a.kind === 'shed' && b.kind === 'shed' || Math.abs(a.x - b.x) > 45 || !level(a, b)) continue; if ((overlap(a, b)?.d ?? 0) > .05) bad.push(`${a.kind}/${b.kind} ${a.x.toFixed(1)},${a.z.toFixed(1)}`); }
+    expect(bad).toEqual([]);
+  });
+  it('小物碰到牆會被推到牆外，推不開就不放', () => {
+    const air = new Around(city), s = city.sheds.find(s => s.use === 'house')!; let moved = 0;
+    for (const b of [...city.buildings, ...city.sheds]) for (let k = 0; k < 40; k++) { const side = k % 2 ? 1 : -1, [x, z] = out(b, (k / 40 - .5) * b.w, side * (b.d / 2 + .1)), q = air.fit(x, z, .33); if (!q) continue; moved++; for (const r of [...city.buildings, ...city.sheds]) if (Math.abs(r.x - q[0]) < 40) expect(gap(r, ...q)).toBeGreaterThan(.31); expect(Math.hypot(q[0] - x, q[1] - z)).toBeLessThanOrEqual(1.1); }
+    expect(moved).toBeGreaterThan(1000); expect(air.fit(s.x, s.z, .33)).toBeNull();
+  });
+  it('坡地上的東西順著地面，四角不懸空', () => {
+    const bad: string[] = []; let tilted = 0; for (const p of city.props) { const [hx, hz] = SIZE[p.kind]; if (!hx || p.y || city.sheds.some(s => gap(s, p.x, p.z) < 0)) continue; const r = rest(p, SIZE[p.kind], city.sheds); if (r.rx || r.rz) tilted++; for (const u of [-1, 1]) for (const v of [-1, 1]) { const [x, y, z] = lean(r, p.yaw, u * hx, 0, v * hz), h = r.y + y - ground(p.x + x, p.z + z); if (h > .1) bad.push(`${p.kind} ${p.x.toFixed(1)},${p.z.toFixed(1)} ${h.toFixed(2)}`); } }
+    expect(bad).toEqual([]); expect(tilted).toBeGreaterThan(20);
+  });
+  it('模型多轉一個角度，傾斜的坡面仍然一樣', () => {
+    const r = { y: 0, rx: .3, rz: -.2 }, n = lean(r, .7, 0, 1, 0), [rx, rz] = twist(r, 1.9), m = lean({ y: 0, rx, rz }, 2.6, 0, 1, 0); m.forEach((v, i) => expect(v).toBeCloseTo(n[i]));
+  });
+  it('木堆與板材不擋門窗前 2 m', () => { const D = city.sheds.flatMap(s => fronts(s)), P = city.boxes.filter(b => PILES.has(b.kind)); expect(P.length).toBeGreaterThan(20); expect(P.filter(b => D.some(d => overlap(b, d)))).toEqual([]); });
+  it('接戶線停在屋簷外側，電線不穿過樹冠', () => {
+    const D = drops(city), L = spans(city); expect(D.length).toBeGreaterThan(15); expect(city.trees.filter(t => wireGap(L, t.x, t.z) < crown(t))).toEqual([]);
+    for (const d of D) { const g = gap(d.shed, ...d.head), [u, v] = into(d.shed, ...d.head); expect(g).toBeGreaterThan(0); expect(g).toBeLessThan(.1); expect(d.shed.ridge === 'z' ? Math.abs(u) > d.shed.w / 2 : Math.abs(v) > d.shed.d / 2).toBe(true); expect(d.y).toBeGreaterThan(d.wall); }
   });
 });
