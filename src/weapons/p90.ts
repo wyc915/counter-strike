@@ -3,13 +3,14 @@ import { P90 } from '../data/weapons';
 import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rod, rot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { lens, redDot, round57 } from './common';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** FN P90：依正側面照描出輪廓。原點為槍管軸線與後膛的交點；槍管 264 mm、全長 505 mm。彈匣平放在槍頂，子彈橫放，到尾端的轉盤才轉 90 度朝前。 */
 const INFO: Record<string, PartInfo> = {
   barrel: { name: '槍管與消焰器', note: '264 mm，大半藏在槍身裡', explode: [150, 0, 0] },
   upper: { name: '上機匣與反射式瞄具', note: '瞄具後方另有備用照門', explode: [30, 78, 0] },
-  magazine: { name: '半透明彈匣', note: '50 發，子彈橫放成兩排，可看見剩餘數', explode: [-70, 128, 0] },
+  magazine: { name: '霧面彈匣', note: '50 發，子彈橫放成兩排，隱約看得出剩餘數', explode: [-70, 128, 0] },
   bolt: { name: '槍機', note: '反沖閉鎖，閉膛待擊', explode: [-60, 44, 0] },
   charge: { name: '拉柄', note: '左右各一，不隨射擊移動', explode: [40, 18, 50] },
   body: { name: '聚合物槍身', note: '拇指孔握把，空彈殼由下方掉出', explode: [0, 0, 0] },
@@ -17,6 +18,15 @@ const INFO: Record<string, PartInfo> = {
   selector: { name: '保險轉盤', note: '扳機下方，保險／單發／連發', explode: [16, -96, 0] },
   catch: { name: '彈匣卡榫', note: '左右都能按', explode: [-20, 40, 54] },
   pad: { name: '橡膠托底', note: '', explode: [-70, 0, 0] },
+};
+/** 隔著霧面塑膠看到的模糊影子。ink 回傳該點離輪廓邊緣的距離（公釐，內部為正）；near、far 為貼著外殼與較遠一排的濃度，分占貼圖下、上半 */
+function haze(w: number, h: number, ink: (x: number, y: number) => number, rgb: (y: number) => number[], near: number, far: number) {
+  const W = 64, H = 128, d = new Uint8Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const up = j >= H / 2, x = ((i + .5) / W - .5) * w, y = ((j % (H / 2) + .5) / (H / 2) - .5) * h, rim = Math.min(1, (w / 2 - Math.abs(x)) / 1.2, (h / 2 - Math.abs(y)) / 1.2); d.set([...rgb(y), 255 * Math.max(0, rim) * (up ? far : near) / (1 + Math.exp(-ink(x, y) / (up ? 1.2 : .8)))], (j * W + i) * 4); }
+  const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+const BRASS = [122, 94, 52], COPPER = [92, 62, 44], SHADE = {
+  top: haze(11, 44, (x, y) => { const r = y < 4 ? 3.2 : y < 8.4 ? 2.9 : 2.6 * Math.sqrt(Math.max(0, 1 - Math.max(0, y - 14) / 6.4)); return Math.min(r - Math.abs(x), y + 20.2, 20.2 - y); }, y => y > 8 ? COPPER : BRASS, .72, .14),
+  side: haze(11, 11, (x, y) => 3.2 - Math.hypot(x, y), () => BRASS, .62, .62),
 };
 const P = Math.PI, T = tracer(782, 316, 0, -.3382), { x: X, y: Y } = T, LEAN = .121;
 
@@ -53,10 +63,11 @@ export function buildP90(): Gun {
 
   // ── 聚合物槍身 ── 前段與握把、後段槍托；兩個大孔是前握孔（含扳機）與拇指孔
   const front = T.p([[120, 351.6, 2], [117.5, 372, 3], [121, 421, 20], [134, 503, 4], [167, 504.6, 8], [180, 493, 8], [181, 456, 12], [192, 438, 12], [214, 435, 8], [250, 437, 14], [268, 456, 14], [271, 490, 30], [277, 520, 40], [297, 557, 40], [333, 592, 40], [378, 613, 30], [430, 618, 40], [505, 616.5, 6], [511, 606, 6], [510, 590, 12], [495.6, 540, 20], [498, 518, 12], [520, 507.6, 10], [567, 508, 20], [592, 527, 30], [632, 563, 60], [673, 587, 50], [723, 605, 50], [780, 613, 50], [900, 613, 4], [915, 597, 3], [1089, 541, 20], [1130, 541, 1], [1130, 204, 1], [1037, 203, 6], [1035, 306, 5], [966, 306, 10], [955, 299, 10], [941, 275, 10], [654, 272, 5], [651, 298, 10], [640, 309, 6], [549.4, 311, 1], [549.4, 351.6, 1]]);
-  const hole1 = poly(T.p([[393, 398, 5], [401, 388, 8], [414, 379, 10], [436, 376, 12], [470, 375, 8], [534, 374, 8], [551, 392, 12], [555, 414, 14], [549, 440, 12], [533, 462, 8], [486, 463, 20], [452, 478, 20], [430, 490, 14], [408, 495, 14], [384, 488, 16], [365, 468, 16], [359, 446, 14], [365, 422, 14], [376, 408, 10]])), hole2 = poly(T.p([[728, 373, 20], [800, 370, 60], [852, 372, 20], [876, 386, 20], [893, 410, 20], [899, 432, 20], [893, 464, 20], [878, 487, 20], [853, 503, 20], [826, 508, 20], [795, 499, 20], [727, 469, 20], [702, 448, 16], [692, 422, 16], [698, 394, 14], [710, 381, 12]]));
-  let fr = plate(holed(poly(front), new THREE.Path(hole1.getPoints(8)), new THREE.Path(hole2.getPoints(8))), 49, 10, 0, 8, 3.2, 12);
+  const eyelet = poly(T.p([[359.5, 443, 30], [368, 412, 30], [392, 388, 30], [434, 376.5, 40], [536, 375, 14], [555.5, 393, 14], [554, 444, 20], [536, 466, 8], [444, 489, 30], [408, 497, 30], [374, 483, 30]])), hole2 = poly(T.p([[728, 373, 20], [800, 370, 60], [852, 372, 20], [876, 386, 20], [893, 410, 20], [899, 432, 20], [893, 464, 20], [878, 487, 20], [853, 503, 20], [826, 508, 20], [795, 499, 20], [727, 469, 20], [702, 448, 16], [692, 422, 16], [698, 394, 14], [710, 381, 12]]));
+  const flip = (q: THREE.Shape, n: number) => q.getPoints(n).map(v => v.setX(-v.x)); // 左右鏡射後擠出再轉回來：照原方向切三角形時，前握孔的上緣會被削成斜邊
+  let fr = plate(holed(new THREE.Shape(flip(poly(front), 12)), new THREE.Path(flip(eyelet, 12)), new THREE.Path(flip(hole2, 8))), 49, 10, 0, 8, 2.1, 12).rotateY(P) as Geo;
   fr = cut(fr, box(X(1150), X(690), -17, 12.4, -17, 17, 1)); fr = cut(fr, box(X(1040), X(925), Y(620), 0, -9.4, 9.4, 1.4)); // 槍機腔、下方拋殼口
-  fr = cut(fr, rod(X(800), X(100), 8, .1, 32)); fr = cut(fr, box(X(585), X(536), Y(464), Y(372), -5.4, 5.4, .4)); fr = cut(fr, box(X(1042), X(940), Y(308), Y(196), -WM, WM, .4)); // 槍管、扳機行程、彈匣尾端
+  fr = cut(fr, rod(X(800), X(100), 8, .1, 32)); fr = cut(fr, box(X(585), X(464), Y(473), Y(360), -5.4, 5.4, .4)); fr = cut(fr, box(X(1042), X(940), Y(308), Y(196), -WM, WM, .4)); // 槍管、扳機的窄槽、彈匣尾端
   fr = cut(fr, rot(rod(-4.8, 4.8, 15.2, .2, 48), 'z', P / 2).translate(X(497), Y(474.6), 0) as Geo, box(X(497) + 8, X(497) + 22, Y(474.6) - 4, Y(474.6) + 4, -14, 14, .5)); // 保險轉盤的凹槽
   const butt = plate(poly(T.p([[1108, 203, 3], [1200, 201.4, 60], [1418, 199.4, 30], [1476, 197.6, 6], [1483, 260, 60], [1482, 350, 60], [1476, 470, 60], [1478, 546, 4], [1440, 548, 4], [1120, 549.6, 3], [1110, 541, 3], [1104, 520, 10], [1108, 375, 10]])), 55, 9, 0, 7, 4, 12);
   let rear = cut(butt, box(X(1125), X(1000), Y(270), Y(222), -40, -25, .6), box(X(1125), X(1000), Y(270), Y(222), 25, 40, .6)); rear = cut(rear, box(X(1437), X(1357), Y(533.4), Y(526), -40, 40, 1)); rear = cut(rear, box(X(1330), X(1090), -17, 12.4, -17, 17, 1));
@@ -73,31 +84,39 @@ export function buildP90(): Gun {
   G.bolt = part().add('bolt', box(X(995), X(792), -9, 9.6, -13, 13, 2), rod(X(794), X(784), 6, .6, 28)).done();
 
   // ── 扳機與保險轉盤 ──
-  G.trigger = part().add('polymer', plate(poly(T.p([[487, 372, 1], [484, 398, 20], [487, 424, 16], [480, 452, 4], [484, 458, 2], [530, 458, 6], [547, 438, 12], [552, 412, 14], [548, 392, 10], [534, 372, 1]])), 9.6, 2.6, 0, 5, 2)).done();
+  G.trigger = part().add('polymer', plate(poly(T.p([[467, 364, .4], [467, 383, 3], [475, 394, 14], [482, 410, 20], [483.6, 428, 20], [481.6, 446, 14], [480, 462.9, .6], [535.5, 462.9, .4], [535.5, 470, .4], [566, 470, 2], [566, 364, 2]])), 9.6, 2.2, 0, 5, 1.6)).done();
   const teeth: Geo[] = []; for (let i = 0; i < 18; i++) teeth.push(rot(box(12.4, 13.7, -3.2, 3.2, -.9, .9, .3), 'y', -P * .32 + i / 18 * P * 2));
-  G.selector = part().add('polymer', rot(rod(-3.9, 3.9, 12.8, 1, 48), 'z', P / 2), ...teeth, box(11, 19, -3, 3, -3, 3, 1)).add('chrome', box(13.6, 16.6, 2.6, 3.3, -.7, .7, .2)).done(); G.selector.position.set(X(497), Y(474.6), 0);
+  G.selector = part().add('polymer', rot(rod(-3.9, 3.9, 12.8, .3, 48), 'z', P / 2), ...teeth, box(11, 19, -3, 3, -3, 3, 1)).add('chrome', box(13.6, 16.6, 2.6, 3.3, -.7, .7, .2)).done(); G.selector.position.set(X(497), Y(474.6), 0);
 
   // ── 彈匣卡榫 ──
   G.catch = part().add('polymer', ...[1, -1].map(s => plate(poly(T.p([[1036, 224, 3], [1085, 224, 3], [1085, 267, 3], [1036, 267, 3]])), 4.4, 1.2, s * 25.6, 3)), ...[1, -1].flatMap(s => [0, 1, 2, 3].map(i => box(X(1078 - i * 7), X(1075 - i * 7), Y(262), Y(229), s > 0 ? 27.4 : -28.6, s > 0 ? 28.6 : -27.4, .3)))).done();
 
-  // ── 半透明彈匣 ── 外殼、四條邊框與尾端轉盤；子彈與托彈板另外畫，隨彈量往後推
+  // ── 霧面彈匣 ── 外殼、四條邊框與尾端轉盤；子彈與托彈板另外畫，隨彈量往後推
   const x0 = X(985), x1 = X(247), y0 = Y(264.4), y1 = Y(205), HW = 22, D = 8.7, first = X(972), FULL = P90.magSize, ROW = 3.35;
-  const smoke = new THREE.MeshStandardMaterial({ color: 0x3d2a1c, roughness: .22, metalness: 0, transparent: true, opacity: .42, depthWrite: false, envMapIntensity: 1.2 });
-  const skin = new THREE.Mesh(merge([box(x0, X(262), y1 - 1.6, y1 - .2, -HW + .4, HW - .4, .4), box(x0, X(262), y0 + .2, y0 + 1.6, -HW + .4, HW - .4, .4), ...[1, -1].map(s => box(x0, X(262), y0 + 1.6, y1 - 1.6, s > 0 ? HW - 1.8 : -HW + .4, s > 0 ? HW - .4 : -HW + 1.8, .4))]), smoke); skin.renderOrder = 3;
+  // 霧面：外殼本身不透明，子彈的影子是貼在頂面與兩側的模糊貼圖，所以只看得到大概
+  const smoke = new THREE.MeshStandardMaterial({ color: 0x33291f, roughness: .62, metalness: 0 });
+  const skin = new THREE.Mesh(merge([box(x0, X(262), y1 - 1.6, y1 - .2, -HW + .4, HW - .4, .4), box(x0, X(262), y0 + .2, y0 + 1.6, -HW + .4, HW - .4, .4), ...[1, -1].map(s => box(x0, X(262), y0 + 1.6, y1 - 1.6, s > 0 ? HW - 1.8 : -HW + .4, s > 0 ? HW - .4 : -HW + 1.8, .4))]), smoke); skin.castShadow = skin.receiveShadow = true;
   const edge = [1, -1].flatMap(s => [[y0, y0 + 2.6], [y1 - 2.6, y1]].map(([a, b]) => box(x0, X(262), a, b, s > 0 ? HW - 2.2 : -HW, s > 0 ? HW : -HW + 2.2, .5))), ribs = [0, 1, 2, 3, 4, 5].flatMap(i => [1, -1].map(s => box(X(335 + i * 110), X(332 + i * 110), y0 + 1, y1 - 1, s > 0 ? HW - 1 : -HW - .1, s > 0 ? HW + .1 : -HW + 1, .3)));
   const cap = box(X(266), x1, y0, y1, -HW, HW, 1.4), tail = merge([box(X(1033), x0 + 1, y0, y1, -HW, HW, 1.6), rot(rod(Y(296), y0 + 2, 13, .8, 48), 'z', P / 2).translate(X(995), 0, 0) as Geo, box(X(1031), X(960), Y(296), y0 + 2, -15, 15, 3)]);
   mats.magazine.color.set(0x2c241d); mats.magazine.roughness = .5; mats.magazine.metalness = 0;
   G.magazine = part().add('magazine', cap, cut(tail, box(X(1012), X(978), Y(320), Y(284), -4.6, 21, .4)), ...edge, ...ribs).done();
   const stack = new THREE.Group(), SX = X(700), SY = (y0 + y1) / 2, one = new THREE.Object3D(); one.rotation.y = P / 2; stack.position.set(SX, SY, 0);
-  const dim = new THREE.Color(.42, .37, .32);
-  for (const c of round57(mats).children as THREE.Mesh[]) { const m = new THREE.InstancedMesh(c.geometry, c.material, FULL); m.name = 'rounds'; m.count = 0; m.castShadow = m.receiveShadow = true; for (let i = 0; i < FULL; i++) m.setColorAt(i, dim); stack.add(m); } // 隔著深色塑膠，銅色要暗一些
+  for (const c of round57(mats).children as THREE.Mesh[]) { const m = new THREE.InstancedMesh(c.geometry, c.material, FULL); m.name = 'rounds'; m.count = 0; m.castShadow = m.receiveShadow = true; stack.add(m); }
   const follower = part().add('polymer', box(0, 9, y0 + 2 - SY, y1 - 2 - SY, -HW + 2.6, HW - 2.6, 1.4)).done(); follower.name = 'follower'; stack.add(follower);
   const coil = [1, -1].map(s => { const pts = [...Array(121)].map((_, i) => new THREE.Vector3(i / 1.2, Math.cos(i / 120 * P * 18) * 5.6, Math.sin(i / 120 * P * 18) * 5.6)); const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, .55, 6), mats.bolt); m.name = 'spring'; m.position.set(0, 0, s * 11); return m; }); stack.add(...coil);
+  // 影子：頂面每發一片（上排清楚、下排淡而模糊），兩側每發一個圓點
+  const film = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: .65, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const pick = (g: THREE.BufferGeometry, far: boolean) => { const v = g.attributes.uv; for (let i = 0; i < v.count; i++) v.setY(i, (v.getY(i) + (far ? 1 : 0)) / 2); return g; }, TOP = y1 - SY - .12, WALL = HW - .32;
+  const rows = [false, true].map(far => new THREE.InstancedMesh(pick(new THREE.PlaneGeometry(11, 43.2), far).rotateX(-P / 2).rotateY(P).translate(0, TOP, 0), film(SHADE.top), FULL / 2)), dots = new THREE.InstancedMesh(mergeGeometries([1, -1].map(q => pick(new THREE.PlaneGeometry(9.6, 9.6), false).rotateY(q > 0 ? 0 : P).translate(0, 0, q * WALL))), film(SHADE.side), FULL);
+  rows.forEach((m, i) => { m.name = i ? 'far' : 'near'; }); dots.name = 'dots'; for (const m of [...rows, dots]) { m.renderOrder = 2; stack.add(m); }
   G.magazine.add(stack, skin);
   const load = (mag: THREE.Object3D, want: number) => {
     const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), at = first - SX + n * D / 2 + 1.6, end = X(266) - SX - 1;
     if (f) f.position.x = at; for (const s of mag.getObjectsByProperty('name', 'spring')) { s.position.x = at + 9; s.scale.x = Math.max(2, end - at - 9) / 100; }
     if (!ammo.length || ammo[0].count === n) return; for (let i = 0; i < n; i++) { one.position.set(first - SX + i * D / 2 + .4, (n - i) % 2 ? -ROW : ROW, 20.2); one.updateMatrix(); for (const m of ammo) m.setMatrixAt(i, one.matrix); } for (const m of ammo) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+    const [near, far, dots] = ['near', 'far', 'dots'].map(k => mag.getObjectByName(k) as THREE.InstancedMesh); one.rotation.set(0, 0, 0); let a = 0, b = 0;
+    for (let i = 0; i < n; i++) { const low = (n - i) % 2; one.position.set(first - SX + i * D / 2 + .4, low ? -ROW : ROW, 0); one.updateMatrix(); dots.setMatrixAt(i, one.matrix); one.position.y = 0; one.updateMatrix(); if (low) far.setMatrixAt(b++, one.matrix); else near.setMatrixAt(a++, one.matrix); }
+    one.rotation.y = P / 2; near.count = a; far.count = b; dots.count = n; for (const m of [near, far, dots]) m.instanceMatrix.needsUpdate = true;
   };
   load(G.magazine, FULL); for (const m of stack.children) if (m instanceof THREE.InstancedMesh) { m.computeBoundingSphere(); m.computeBoundingBox(); }
 

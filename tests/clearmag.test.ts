@@ -19,8 +19,8 @@ it('AUG 霧面彈匣：外殼不透明，影子跟著子彈一起變少並往上
 });
 it('AUG 複製品的彈匣各自獨立', () => { const g = buildAUG(), c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(count(c)).toEqual([7, 7, 7]); expect(count(g.root)).toEqual([30, 30, 30]); });
 it('不透明彈匣只顯示彈匣口的兩發', () => { const p = newPose(); pose({ S: DEAGLE, r: null, boltT: 9, mag: 6, reserve: 0, rounds: 7, held: false }, p); expect(p.rounds).toBe(2); });
-it('P90 透明彈匣：每射一發少一發，托彈板往槍口反方向推，彈簧不會超出彈匣', () => {
-  const g = buildP90(), x: number[] = []; for (let mag = 50; mag >= 0; mag--) { pose({ S: P90, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(new Set(count(g.root))).toEqual(new Set([mag])); x.push(g.root.getObjectByName('follower')!.position.x); }
+it('P90 霧面彈匣：每射一發少一發，托彈板往槍口反方向推，彈簧不會超出彈匣', () => {
+  const g = buildP90(), x: number[] = []; for (let mag = 50; mag >= 0; mag--) { pose({ S: P90, r: null, boltT: 9, mag, reserve: 90, rounds: mag + 1, held: false }, g.pose); g.update(); expect(new Set(count(g.root))).toEqual(new Set([mag])); const shade = (k: string) => (g.root.getObjectByName(k) as THREE.InstancedMesh).count; expect([shade('dots'), shade('near') + shade('far')]).toEqual([mag, mag]); x.push(g.root.getObjectByName('follower')!.position.x); }
   for (let i = 1; i < x.length; i++) expect(x[i]).toBeLessThan(x[i - 1]);
   const c = g.root.clone(); g.load!(c.getObjectByName('magazine')!, 7); expect(new Set(count(c))).toEqual(new Set([7])); expect(new Set(count(g.root))).toEqual(new Set([0]));
 }, 30000);
