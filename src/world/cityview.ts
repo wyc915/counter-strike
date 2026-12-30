@@ -4,7 +4,7 @@ import { building, type Mat, Panes } from './buildings';
 import { greens, INDOOR, litter, props, type Yard } from './dressing';
 import { Forest } from './forest';
 import { LINING } from './interior';
-import { loadKit, loadWild } from './kit';
+import { loadFlora, loadKit, loadWild } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
 import { blinds, outskirts } from './outskirts';
@@ -52,7 +52,7 @@ export class CityView {
     this.far.kinds(['crown'], 75, 220); this.far.kinds(['esc_floor', 'esc_stairs', 'esc_ladder'], 85, 60, true); this.far.kinds(['block', 'covered_car', 'fence', 'post_lamp', 'chest'], 95, 70, true); this.far.kinds(['drum_r', 'drum_b', 'bin', 'utility_a', 'utility_b', 'hydrant', 'sofa', 'stove', 'carton', 'tyre'], 62, 50, true);
     this.far.kinds(['milcrate', 'jerry', 'generator', 'picnic', 'log', 'stump', 'rock_b', 'firepit'], 80, 60, true); this.far.kinds(['shelf'], 32, 44);
     this.sky(scene, view); terrain(this.city, this.root, t, wait, this.time, scene.environment); this.forest = new Forest(r, city, this.root, barkTile(t.soil, wait), wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
-    this.ready = Promise.all([Promise.all([loadKit(), loadWild()]).then(([a, b]) => { const k = { ...a, ...b }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); }), ...wait]).then(() => undefined);
+    this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora()]).then(([a, b, c]) => { const k = { ...a, ...b, ...c }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); }), ...wait]).then(() => undefined);
   }
   private dress() {
     const inside = new Map<string, Partial<Record<Mat, Mesher>>>(), zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();
