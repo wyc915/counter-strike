@@ -46,7 +46,7 @@ function write(S: WeaponSpec, empty: boolean): Act {
   if (S.wheel) return wheel();
   if (S.id === 'p90') return top(empty);
   if (!S.stocked) return pistol(S, empty);
-  const heavy = S.weight > 9, bull = S.id === 'aug' || S.id === 'groza', w = heavy ? .6 : 1, m = (v: V6): V6 => v.map((x, i) => i > 2 ? x * w : x) as V6;
+  const heavy = S.weight > 9, bull = ['aug', 'groza', 'f2000'].includes(S.id), w = heavy ? .6 : 1, m = (v: V6): V6 => v.map((x, i) => i > 2 ? x * w : x) as V6;
   // 基準姿勢：槍口上抬、槍身左傾，彈匣井朝向左手
   const up = m(heavy ? [-.05, .115, -.10, .22, .30, -.62] : bull ? [-.070, .160, -.184, .20, .34, -.62] : S.id === 'vector' ? [-.07, .145, -.16, .20, .28, -.50] : S.boltAction ? [-.07, .125, -.13, .20, .28, -.62] : [-.055, .085, -.10, .22, .26, -.50]), p = (...v: V6) => add(up, m(v));
   if (S.id === 'm4a1' && empty) return { // 空彈匣甩落、左手同時取新彈匣，拍下釋放鈕
@@ -75,9 +75,9 @@ function write(S: WeaponSpec, empty: boolean): Act {
     A.L.splice(-2, 2, [T(.69), 'seat'], [.64, 'support']); A.R = [[0, 'R'], [.60, 'R'], [.69, 'rack'], [.875, 'rack'], [.965, 'R']]; A.eject = .775;
     A.hits.push({ t: .70, s: 'index' }, { t: .752, s: 'rackBack' }, { t: .832, s: 'rackGo' }); A.turn = [[.69, 0], [.735, 1], [.835, 1], [.872, 0]]; A.bolt = [[.735, 0], [.780, 1], [.795, 1], [.838, 0]]; return A;
   }
-  if (S.id === 'scarl' || S.id === 'vector') { // 左側拉柄：左手勾住往後拉到底，放開讓槍機自行復進
+  if (['scarl', 'vector', 'f2000'].includes(S.id)) { // 左側拉柄：左手勾住往後拉到底，放開讓槍機自行復進
     const c = m([-.030, .040, -.05, .13, .14, -.12]); A.gun.push([.61, c], [.70, add(c, [0, -.002, .016, .05, .01, .02])], [.76, add(c, [0, .002, -.010, -.03, 0, 0])], [.94, [-.003, .004, 0, .01, .01, -.02]], [1, Z6]);
-    A.L.splice(-1, 1, [.60, 'charge'], [.712, 'charge'], [.86, 'support']); A.hits.push({ t: .64, s: 'rackBack' }, { t: .714, s: 'bolt' }); const k: Keys = [[.62, 0], [.695, 1], [.712, 1], [.728, 0]]; A.bolt = [[0, .94], [.62, .94], [.695, 1], [.712, 1], [.728, 0]]; if (S.id === 'vector') A.charge = k; return A;
+    A.L.splice(-1, 1, [.60, 'charge'], [.712, 'charge'], [.86, 'support']); A.hits.push({ t: .64, s: 'rackBack' }, { t: .714, s: 'bolt' }); const k: Keys = [[.62, 0], [.695, 1], [.712, 1], [.728, 0]]; A.bolt = S.holdOpen ? [[0, .94], [.62, .94], [.695, 1], [.712, 1], [.728, 0]] : k; if (S.id !== 'scarl') A.charge = k; return A;
   }
   // AKM、Groza、M82A1：拉柄在右側，左手托住護木，右手離開握把去拉
   const c = m(heavy ? [-.035, .045, -.07, .12, .13, .34] : [-.018, .045, -.045, .12, .10, .30]), b = S.holdOpen ? .94 : 0;

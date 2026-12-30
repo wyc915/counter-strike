@@ -189,6 +189,14 @@ export const P90: WeaponSpec = {
   effectiveRange: 150, weight: 3, casing: 28.8, length: [505, 505], barrel: 264,
   sightHeight: .0965, zero: 100, moa: 5, reloadTactical: 2.7, reloadEmpty: 3.4,
 };
+/** 初速、射速為公開值；重量為空槍 3.6 kg 加裝滿的 30 發彈匣約 0.5 kg；lift 為估計。打空後不掛機。實槍的彈殼會先存在管道裡、幾發後才從右前方掉出，遊戲中簡化為每發都拋。 */
+export const F2000: WeaponSpec = {
+  id: 'f2000', kind: '突擊步槍', name: 'FN F2000', caliber: '5.56×45 mm M855', intro: '比利時無托步槍，內建 1.6 倍瞄具，彈殼由右前方拋出，由菁英怪掉落', cyclic: '約 850 發/分',
+  magSize: 30, rpm: 850, modes: ['semi', 'auto'], muzzleVelocity: 900, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: .95, holdOpen: false, scope: 1.6,
+  effectiveRange: 500, weight: 4.1, casing: 45, length: [688, 688], barrel: 400,
+  sightHeight: .0826, zero: 300, moa: 3, reloadTactical: 2.5, reloadEmpty: 3.3,
+};
 /** 沒有槍托的短管型。槍管只有 13.3 吋，初速比 REM870 低、散布更大；重量查無公開值，以一般型約 3 kg 扣掉槍托與較短的槍管估計。 */
 export const STAKEOUT: WeaponSpec = {
   id: 'stakeout', kind: '霰彈槍', name: 'Ithaca 37 Stakeout', caliber: '12 號 00 鹿彈（9 顆）', intro: '手槍握把短管霰彈槍，近距離散布很大，由菁英怪掉落', cyclic: '泵動',
@@ -218,4 +226,5 @@ export const RECOIL: Record<string, RecoilInput> = {
   'S&W Model 10': M10,
   'FN P90': P90,
   'Ithaca 37 Stakeout': STAKEOUT,
+  'FN F2000': F2000,
 };

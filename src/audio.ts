@@ -9,11 +9,12 @@ type Bank = { buf: AudioBuffer; base: number };
 let ctx: AudioContext | null = null, out: GainNode, verb: ConvolverNode, loud: GainNode, duck: GainNode, hall: GainNode, cue: GainNode, song: GainNode, indoor = false, bank: Bank | null = null, beasts: Bank | null = null;
 const CLIPS = index as unknown as Record<string, [number, number][]>, CRIES = beastIndex as unknown as Record<string, [number, number][]>, lastTake: Record<string, number> = {};
 /** 各槍的相對響度；槍口能量越大越響，經削波後聽感是更厚而不是破音 */
-const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, m10: 1.5, p90: 1.5, stakeout: 2.8, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
+const LOUD: Record<string, number> = { glock17: 1.45, mp5a3: 1.35, m4a1: 2.1, m249: 2.0, akm: 2.25, deagle: 2.35, rem870: 2.6, m82a1: 3.2, scarl: 2.25, aug: 2.0, groza: 2.3, vector: 1.55, m10: 1.5, p90: 1.5, f2000: 2.0, stakeout: 2.8, kar98k: 2.6, awm: 2.95, mg3: 2.25 };
 /** 沒有自己錄音的槍：借用構造相近的槍並調整音高；動作聲可逐項指定來源 */
 const KIN: Record<string, { from: string; rate: number; acts?: Record<string, [string, number]> }> = {
   m10: { from: 'glock17', rate: .86, acts: { release: ['kar98k.index', 1.25], rackBack: ['m249.lidOpen', 1.35], rackGo: ['kar98k.rackGo', 1.2], slap: ['deagle.seat', 1.3], index: ['rem870.index', 1.3], seat: ['kar98k.seat', 1.2], dry: ['deagle.dry', 1.1] } },
   p90: { from: 'mp5a3', rate: 1.12, acts: { release: ['aug.release', 1.1], seat: ['aug.seat', 1.08] } },
+  f2000: { from: 'aug', rate: 1.05 },
   stakeout: { from: 'rem870', rate: .93 },
 };
 /** 某個音效實際播放的錄音與速度；沒有則為 null */

@@ -33,6 +33,7 @@ export const MUZZLE: Record<string, Muzzle> = {
   groza: { size: .310, petals: 0, jets: [{ axis: F, len: .44, wide: .11 }], sparks: 26, smoke: .9 },
   m10: { size: .165, petals: 0, jets: [{ axis: F, len: .22, wide: .055 }], sparks: 12, smoke: .8 },
   p90: { size: .165, petals: 4, jets: [{ axis: F, len: .20, wide: .05 }], sparks: 8, smoke: .35 },
+  f2000: { size: .205, petals: 5, jets: [{ axis: F, len: .28, wide: .065 }], sparks: 12, smoke: .55 },
   stakeout: { size: .390, petals: 0, jets: [{ axis: F, len: .82, wide: .18 }], sparks: 56, smoke: 1.7 },
   vector: { size: .175, petals: 0, jets: [{ axis: F, len: .22, wide: .06 }], sparks: 9, smoke: .5 },
   kar98k: { size: .290, petals: 0, jets: [{ axis: F, len: .46, wide: .10 }], sparks: 24, smoke: 1.1 },
@@ -148,12 +149,12 @@ export class Casings {
       if (dirty) K.mesh.instanceMatrix.needsUpdate = true; }
   }
 }
-/** 拋殼方向（m/s，鏡頭座標：右、上、後）與彈殼種類。M10 退殼時六發一起掉；P90 與 Stakeout 往下掉。AKM 往右前方用力拋，MP5 抓殼鉤也偏前，M4 往右後，M249 由右下方掉出 */
+/** 拋殼方向（m/s，鏡頭座標：右、上、後）與彈殼種類。M10 退殼時六發一起掉；P90 與 Stakeout 往下掉，F2000 由右前方送出。AKM 往右前方用力拋，MP5 抓殼鉤也偏前，M4 往右後，M249 由右下方掉出 */
 export const EJECT: Record<string, { v: [number, number, number]; spin: number; snd: string; gas: number }> = {
   glock17: { v: [2.1, 1.9, .9], spin: 30, snd: 'brass.small', gas: .5 }, mp5a3: { v: [3.3, 1.2, -.7], spin: 34, snd: 'brass.small', gas: .5 }, m4a1: { v: [2.9, 1.2, .9], spin: 32, snd: 'brass.rifle', gas: .8 },
   akm: { v: [3.7, 1.5, -1.5], spin: 38, snd: 'brass.steel', gas: .9 }, deagle: { v: [1.3, 2.5, 1.0], spin: 24, snd: 'brass.rifle', gas: .8 }, rem870: { v: [1.9, .9, .4], spin: 13, snd: 'brass.hull', gas: 1 },
   m249: { v: [2.5, -.3, -.4], spin: 34, snd: 'brass.rifle', gas: .7 }, m82a1: { v: [2.7, 1.5, 1.0], spin: 15, snd: 'brass.big', gas: 2 },
   scarl: { v: [3.0, 1.0, .5], spin: 32, snd: 'brass.rifle', gas: .7 }, aug: { v: [3.1, .8, -.3], spin: 32, snd: 'brass.rifle', gas: .7 }, groza: { v: [3.5, 1.3, -1.0], spin: 38, snd: 'brass.steel', gas: .9 },
   m10: { v: [-.25, -.35, .85], spin: 7, snd: 'brass.small', gas: .3 }, p90: { v: [.25, -2.2, .3], spin: 26, snd: 'brass.small', gas: .5 }, stakeout: { v: [.35, -1.9, .35], spin: 10, snd: 'brass.hull', gas: 1 },
-  vector: { v: [2.6, .9, -.2], spin: 30, snd: 'brass.small', gas: .5 }, kar98k: { v: [1.5, 1.7, .7], spin: 17, snd: 'brass.rifle', gas: .8 }, awm: { v: [1.6, 1.4, .7], spin: 14, snd: 'brass.big', gas: 1 }, mg3: { v: [1.2, -2.4, -.3], spin: 34, snd: 'brass.rifle', gas: .7 },
+  f2000: { v: [1.5, .5, -2.4], spin: 20, snd: 'brass.rifle', gas: .4 }, vector: { v: [2.6, .9, -.2], spin: 30, snd: 'brass.small', gas: .5 }, kar98k: { v: [1.5, 1.7, .7], spin: 17, snd: 'brass.rifle', gas: .8 }, awm: { v: [1.6, 1.4, .7], spin: 14, snd: 'brass.big', gas: 1 }, mg3: { v: [1.2, -2.4, -.3], spin: 34, snd: 'brass.rifle', gas: .7 },
 };

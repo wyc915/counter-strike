@@ -1,4 +1,4 @@
-import { AKM, AUG, AWM, DEAGLE, GROZA, KAR98K, MG3, SCARL, VECTOR, GLOCK17, M249, M4A1, M82A1, MP5A3, REM870, M10, P90, STAKEOUT, type WeaponSpec } from '../data/weapons';
+import { AKM, AUG, AWM, DEAGLE, GROZA, KAR98K, MG3, SCARL, VECTOR, GLOCK17, M249, M4A1, M82A1, MP5A3, REM870, M10, P90, STAKEOUT, F2000, type WeaponSpec } from '../data/weapons';
 import { buildAKM } from './akm';
 import { buildDeagle } from './deagle';
 import { buildGlock17 } from './glock17';
@@ -17,6 +17,7 @@ import { buildMG3 } from './mg3';
 import { buildM10 } from './m10';
 import { buildP90 } from './p90';
 import { buildStakeout } from './stakeout';
+import { buildF2000 } from './f2000';
 import { buildVector } from './vector';
 /** 展示間的槍枝清單。 */
 export const ARSENAL: { spec: WeaponSpec; build: () => Gun }[] = [
@@ -38,4 +39,5 @@ export const ARSENAL: { spec: WeaponSpec; build: () => Gun }[] = [
   { spec: M10, build: buildM10 },
   { spec: P90, build: buildP90 },
   { spec: STAKEOUT, build: buildStakeout },
+  { spec: F2000, build: buildF2000 },
 ];

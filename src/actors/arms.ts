@@ -25,6 +25,7 @@ export const HOLD: Record<string, Hold> = {
   vector: { half: 17, trig: [-176, -8], support: [120, -23], charge: [22, 21, -25], part: 'charge', hook: true },
   m10: { half: 15, trig: [10, -54], support: [0, 0], pistol: true, charge: [0, 0, 0] },
   p90: { half: 24, trig: [90, -36], support: [131, -84], charge: [183, -6, -36], part: 'charge', hook: true, vert: true },
+  f2000: { half: 20, trig: [64, -57], support: [196, -74], charge: [176, 10, -36], part: 'charge', hook: true, bull: true },
   stakeout: { half: 16, trig: [-196, -52], support: [121, -46], charge: [0, 0, 0], pump: true },
   kar98k: { half: 17, trig: [-194, -76], support: [120, -36], charge: [-217, -42, 38], part: 'bolt', straight: true },
   awm: { half: 22, trig: [-42, -80], support: [212, -59], charge: [-43, -44, 47], part: 'bolt' },
@@ -239,8 +240,8 @@ export class Arms {
     const away = (s: number) => toChar(V(0, -.05, .06 * s)), L = this.between(g, l, gun, away(-1)), D = this.between(g, r, gun, away(1));
     const pm = this.rest.L, inHand = pm.palm.clone().multiplyScalar(1.30).addScaledVector(pm.n, .040).applyQuaternion(L.q).add(L.p); this.held.set(inHand.z, inHand.y, -inHand.x).multiplyScalar(1000);
     R.setQ('chest', new THREE.Quaternion());
-    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar((H.pistol || H.melee ? V(-.21 * q, -.25, .20) : q > 0 ? V(-.21, -.31, .22) : V(.22, -.36, .60)).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); R.pin(`arm${s}`, sh);
-      this.limb(R, s, h, H.pistol ? .75 : .55);
+    for (const [s, h] of [['L', L], ['R', D]] as const) { const q = s === 'L' ? 1 : -1; const sh = toChar((H.pistol || H.melee ? V(-.21 * q, -.25, .20) : q > 0 ? V(-.21, -.31, .22) : V(.22, -.36, .60)).applyQuaternion(view)).add(e), reach = .52; const v = h.p.clone().sub(sh); if (v.length() > reach) sh.addScaledVector(v.normalize(), h.p.distanceTo(sh) - reach); const wide = H.bull && q < 0; if (wide) sh.x = Math.min(sh.x, -.19); R.pin(`arm${s}`, sh); // 無托槍的握把後面還有寬槍身：右臂留在槍的右側，換彈翻槍時袖子才不會穿過去
+      this.limb(R, s, h, H.pistol ? .75 : wide ? 1.8 : .55);
     }
     // 扣扳機的食指
     if (r.a !== 'R' || r.b !== 'R') return R.apply(1);
