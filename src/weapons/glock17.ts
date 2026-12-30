@@ -45,8 +45,8 @@ export function buildGlock17(): Gun {
   const white = new THREE.MeshStandardMaterial({ color: 0xf0f0e8, roughness: .6 });
   const face = (g: THREE.BufferGeometry, x: number, y: number) => { const m = new THREE.Mesh(g, white); m.rotation.y = -P / 2; m.position.set(x, y, 0); return m; };
   const u = poly([[-2.8, 15.4], [-2.8, 10.7, .8], [2.8, 10.7, .8], [2.8, 15.4], [2, 15.4], [2, 11.5, .4], [-2, 11.5, .4], [-2, 15.4]]);
-  G.slide.add(face(new THREE.CircleGeometry(1.15, 20), 100.35, 13.4), face(new THREE.ShapeGeometry(u), -65.68, 0));
-  G.slide.children[G.slide.children.length - 2].rotation.z = .15;
+  G.slide.add(face(new THREE.CircleGeometry(1.15, 20), 98.55, 13.4), face(new THREE.ShapeGeometry(u), -65.68, 0));
+  const dot = G.slide.children[G.slide.children.length - 2]; dot.rotation.order = 'ZYX'; dot.rotation.z = -.153; // 貼齊準星後傾的背面
   G.slide.add(mark(['17'], 16, 5, 82, -1.6, -12.76, true, 84, '#2e261c'), mark(['9x19'], 16, 4.4, 24, -1.8, -12.76, true, 84, '#2e261c'), mark(['417 KLR'], 19, 4.4, 17, -2.4, 12.76, false, 80, '#2e261c'));
 
   // ── 槍管 ──
