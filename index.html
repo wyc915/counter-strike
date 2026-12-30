@@ -132,8 +132,16 @@
   <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="state"></span><span id="mode"><kbd id="hud-key">B</kbd><i id="hud-semi">單發</i><i id="hud-auto">全自動</i></span></div>
   <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換單發／全自動　T 切換瞄具　Shift 屏息　WASD 移動</p>
   <ol id="shelf"></ol>
-  <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><button class="music" type="button"></button><button id="quit" type="button">離開對局</button>
-    <div id="locker"><div id="people" role="group" aria-label="角色"></div><div id="racks"></div><p>射擊時可用滾輪或 1–7 換槍、C 換角色，按 Tab 回到這裡</p><button id="back" type="button">返回槍枝選單</button></div></div>
+  <div id="pause" hidden><p class="tips"><span><kbd>Esc</kbd><kbd>Tab</kbd>返回射擊</span></p><button class="music" type="button"></button>
+    <div id="locker"><div id="people" role="group" aria-label="角色"></div><div id="racks"></div><p>射擊時可用滾輪或 1–7 換槍、C 換角色，按 Esc 或 Tab 回到這裡</p><button id="back" type="button">返回槍枝選單</button></div></div>
+</section>
+
+<section id="menu" hidden>
+  <div id="doll"><h2 id="who"></h2><p class="tips"><span><kbd>Esc</kbd><kbd>Tab</kbd>返回遊戲</span><span>拖曳滑鼠旋轉角色</span></p></div>
+  <div id="kit">
+    <div class="sheet"><h2>身上的武器</h2><div id="bag"></div></div>
+    <div class="ends"><button class="music" type="button"></button><button id="quit" type="button">離開對局</button></div>
+  </div>
 </section>
 <script type="module" src="/src/main.ts"></script>
 </body>

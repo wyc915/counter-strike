@@ -23,6 +23,7 @@ import { outside } from '../core/zone';
 import { ZoneWall } from '../world/zonewall';
 import { Decals, Items } from '../world/effects';
 import { Hud } from './hud';
+import { Camp } from './camp';
 import { MapView } from './map';
 
 const MOONLIT = new THREE.Color(.10, .13, .19), damp = THREE.MathUtils.damp, STAND = 1.62, CROUCH = 1.02, /** 可帶的槍數，球棒另計 */ SLOTS = 4, TICK = 1 / 15, /** 使用急救箱的秒數 */ HEAL_T = 2, num = (v: unknown, a = -1e4, b = 1e4) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : 0, str = (v: unknown, n = 16) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -37,12 +38,14 @@ export class Game extends Shooter {
   readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); private view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; /** 第 0 格固定是球棒，其餘為槍 */ private slots: Slot[] = []; /** 還沒有槍時撿到的子彈份數 */ private spare = 0; private last = 1; private slot = 0; private stash = new Map<string, number>();
   private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0; /** >0 為使用急救箱的剩餘秒數 */ private healT = 0; private sentRev = -1; private sentT = 0; private winner = ''; private wall = new ZoneWall(); private map = new MapView(this.city); private stage = -1; private burnT = 0;
+  private camp: Camp; private frameT = 0;
   private post: Post; /** 手臂、場景模型與貼圖都到齊 */ readonly loaded: Promise<void>;
   private use = false; private near: Pickup | null = null; private started = 0; over = false;
   /** 對局結束、房主離線時通知選單 */
   onOver: (won: boolean) => void = () => { /* 由選單設定 */ };
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
     super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s, n) => guns.model(id, s, n)); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
+    this.camp = new Camp(r, (id, s) => guns.model(id, s), () => guns.all.map(id => guns.get(id).spec)); this.camp.onPick = i => this.swap(i);
     this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
@@ -55,7 +58,7 @@ export class Game extends Shooter {
   private get grounded() { return this.feet <= this.solids.floor(this.me.x, this.me.z, this.feet) + .02 && this.vy <= 0; }
   get backdrop() { return { cam: this.cam, view: this.view, render: (r: THREE.WebGLRenderer) => this.post.render(r, this.world, this.cam) }; }
   /** 平行編譯著色器；完成前不畫，避免整頁凍住 */ warming = false;
-  async compile(r: THREE.WebGLRenderer) { this.warming = true; try { await this.post.compile(r, this.world, this.cam); } finally { this.warming = false; } }
+  async compile(r: THREE.WebGLRenderer) { this.warming = true; try { await this.post.compile(r, this.world, this.cam); await this.suited; } finally { this.warming = false; } }
   protected drawWorld(r: THREE.WebGLRenderer) { this.post.render(r, this.world, this.cam); }
   /** 截圖工具用：以目前相機畫一張場景 */
   shot(r: THREE.WebGLRenderer) { this.view.update(.016, this.cam.position, this.cam.rotation.y); r.toneMappingExposure = 1; this.view.night.spots.forEach(q => { q.shadow.needsUpdate = true; }); this.view.moon.shadow.needsUpdate = true; this.post.render(r, this.world, this.cam); }
@@ -73,7 +76,16 @@ export class Game extends Shooter {
     this.yaw = this.me.yaw; this.pitch = 0; this.feet = this.vy = this.walked = this.deathCam = this.shotN = this.hitN = 0; this.vel.set(0, 0); this.eye = STAND; this.crouch = false; this.over = false; this.lastSnap = -1; this.started = performance.now(); this.slots = (rules === 'duel' ? [BAT] : [BAT, 'glock17']).map(id => ({ id, w: new Weapon(this.guns.get(id).spec), sight: '' as Sight, down: false })); this.slot = this.spare = 0; this.last = 1; this.next = -1; this.swapT = 0; this.cam.position.set(this.me.x, STAND, this.me.z);
     for (const p of this.sim.players.values()) if (p !== this.me) this.creatures.load(Creatures.squad(p.look)).catch(() => { /* 出現在畫面時會再試 */ });
     this.show(this.slots.length - 1); this.hudx.begin(this.sim, difficulty, link.code); this.creatures.update(.016, this.sim.monsters, this.cam); sfx.wind(true);
+    this.suited = this.camp.begin(this.creatures, this.me).catch(() => { /* 外觀載入失敗時選單只少了人物 */ });
   }
+  private suited: Promise<void> = Promise.resolve();
+  // ── 選單 ──
+  /** 打開或關上選單；單人時遊戲會暫停 */
+  menu(on: boolean) { if (!on) { this.camp.hide(); return; } this.rest(); this.map.toggle(false); this.camp.show(this.bag()); }
+  private bag() { return this.slots.map((s, i) => ({ i, spec: this.guns.get(s.id).spec, w: s.w, sight: s.sight, on: i === this.slot })); }
+  /** 在選單裡點槍：立刻換到手上（單人暫停時沒有換槍動作可等） */
+  private swap(i: number) { if (i === this.slot || !this.slots[i] || this.me.down || this.me.gone) return; this.healT = 0; this.next = -1; this.swapT = .25; this.show(i); sfx.rustle(0, 2); sfx.click(.05, 1700, .3); this.camp.set(this.bag()); }
+  render(r: THREE.WebGLRenderer) { this.viewScene.visible = !this.camp.open; super.render(r); if (this.camp.open) { const s = r.getSize(new THREE.Vector2()); this.camp.draw(this.frameT, this.me, s.x, s.y); } }
   protected get outfit() { return this.me.look; }
   private wheelT = -1e9;
   exit() { this.wall.update(0, null); sfx.wind(false); super.exit(); this.hudx.end(); }
@@ -179,7 +191,7 @@ export class Game extends Shooter {
 
   // ── 每幀 ──
   update(dt: number) {
-    const S = this.sim, me = this.me, run = this.locked || !!this.link.code || this.over;
+    this.frameT = dt; const S = this.sim, me = this.me, run = this.locked || !!this.link.code || this.over;
     if (this.link.host) { if (run) { S.update(dt); if (S.events.length) { const list = S.events; S.events = []; this.send({ t: 'ev', list }); this.events(list); } } } else S.coast(dt);
     super.update(run ? dt : 0); const p = this.cam.position; this.cam.rotation.z = this.deathCam * .9 + this.hurtKick; this.cam.rotation.x += Math.abs(this.hurtKick) * .4; this.cam.updateMatrixWorld();
     if (run) { this.creatures.update(dt, S.monsters, this.cam); this.creatures.team(dt, [...S.players.values()].filter(q => q !== me)); this.items.update(dt, S.pickups); this.acid.view(innerHeight * devicePixelRatio, this.cam.fov); this.acid.update(dt, S.acids, this.creatures.views.values(), p); this.sting(dt); this.hunted(dt); this.spray.update(dt); const f = this.burst.update(dt); if (f > 0) { this.wlight.position.copy(this.burst.at); this.wlight.intensity = f * this.glare * 1.5; } } this.view.update(dt, p, this.yaw); listen(p.x, p.z, this.yaw);

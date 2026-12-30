@@ -62,11 +62,11 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     showSight(); $('modes').hidden = gun.spec.modes.length < 2;
   }
   $('grip').onclick = () => { unlock(); sfx.click(); hold(!held); };
-  $('do-fire').onclick = () => { unlock(); paused = false; range.demoRefill(); fire = mode() === 'auto' ? .5 : .05; };
+  $('do-fire').onclick = () => { unlock(); paused = false; fire = range.demoFire() ? mode() === 'auto' ? .5 : .05 : 0; };
   for (const [id, e] of [['do-reload', false], ['do-empty', true]] as const) $(id).onclick = () => { unlock(); paused = false; fire = 0; range.demoReload(e); };
   scrub.oninput = () => { if (!range.reloading) range.demoReload(true); paused = true; const q = range.reloading!; q.t = Math.min(.995, +scrub.value / 100) * q.dur; };
   function holdFrame(dt: number) {
-    fire = Math.max(0, fire - dt); range.demo(paused ? 1e-5 : dt, { fire: fire > 0, aim: isOn('do-aim') }); const q = range.reloading; if (!paused) scrub.value = String(q ? q.t / q.dur * 100 : 0);
+    const pull = fire > 0; fire = Math.max(0, fire - dt); range.demo(paused ? 1e-5 : dt, { fire: pull, aim: isOn('do-aim') }); const q = range.reloading; if (!paused) scrub.value = String(q ? q.t / q.dur * 100 : 0);
     r.autoClear = true; r.toneMappingExposure = .7;
     if (isOn('fp')) range.renderView(r, range.viewCam);
     else { orbit.update(); const k = 1 / Math.min(1.25, gun.show.scale * .85); holdCam.copy(cam, false); holdCam.near = .01; holdCam.updateProjectionMatrix(); cam.updateMatrixWorld(); M.copy(cam.matrixWorld); S3.setFromMatrixPosition(M).multiplyScalar(k); S3.x += (gun.show.center[0] - 40) / 1000; S3.y += gun.show.center[1] / 1000 - .02; M.setPosition(S3).premultiply(range.hipMatrix()); M.decompose(holdCam.position, holdCam.quaternion, holdCam.scale); holdCam.scale.setScalar(1); holdCam.updateMatrixWorld(true); range.renderView(r, holdCam); }
@@ -118,8 +118,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   };
 
   // ── 試射場 ──
-  $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
-    $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
+  $('enter').onclick = async () => { hold(false); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); lock(); };
+    $('back').onclick = () => { $('pause').hidden = true; const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
   // 暫停時的角色選單：點一位就換上並繼續射擊
   const faces = import.meta.glob('./assets/squad/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;

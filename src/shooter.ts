@@ -103,6 +103,8 @@ export abstract class Shooter {
   private stow() { this.tossed?.o.removeFromParent(); this.tossed = null; this.weapon.trigger(false); this.weapon.reload = null; this.gun.root.removeFromParent(); this.arms?.root.removeFromParent(); Object.assign(this.gun.pose, { bolt: 0, mag: 0, cover: 0, trigger: 0, lid: 0, fold: 0, magVisible: true, rounds: this.spec.clearMag ? this.spec.magSize : 2, charge: 0, turn: 0, feed: 1, optic: this.wasOptic }); }
   exit() { showScope(0); this.active = false; this.locked = false; this.aim = false; this.stow(); }
 
+  /** 打開選單：放開扳機、退出瞄準，按著的鍵也不算數 */
+  rest() { this.weapon.trigger(false); this.keys.clear(); this.aim = false; this.ads = 0; this.scoped = false; showScope(0); }
   protected on(evs: string[]) { for (const e of evs) { if (e === 'fire') this.fire(); if (e === 'dry' && !sfx.mech(this.spec.id, 'dry')) sfx.click(0, 2600, .35); if (e === 'boltLock' && this.spec.holdOpen) sfx.click(.05, 1800, .4); if (e === 'mode' && !sfx.mech(this.spec.id, 'mode')) sfx.click(0, 4200, .35);
       if (e === 'shell') { sound(this.spec.id, 'index'); sfx.mech(this.spec.id, 'seat', 1, .09); this.force.kick([0, .12, -.10, .7, .1, -.3]); }
       if (e === 'reloadStart') this.lastT = 0; } if (evs.length) this.hud(); }
@@ -216,6 +218,8 @@ export abstract class Shooter {
   demo(dt: number, act: { fire: boolean; aim: boolean }) { this.keys.clear(); this.locked = true; this.aim = act.aim; this.weapon.trigger(act.fire); this.update(dt); this.locked = false; showScope(0); }
   demoReload(empty: boolean) { const w = this.weapon, S = this.spec; w.trigger(false); w.reload = null; w.reserve = 999; w.mag = empty ? 0 : Math.floor(S.magSize / 2); w.chambered = !empty && !S.openBolt; this.on(w.startReload()); }
   demoRefill() { const w = this.weapon; w.reload = null; w.mag = this.spec.magSize; w.chambered = !this.spec.openBolt; w.reserve = 999; }
+  /** 展示間的射擊：接著打彈匣裡剩下的，打完才換新彈匣。回傳是否真的開了槍 */
+  demoFire() { const w = this.weapon; if (w.reload) this.demoRefill(); if (!this.spec.melee && !w.rounds) { this.demoReload(true); return false; } w.reserve = 999; return true; }
   get reloading() { return this.weapon.reload; }
   /** 腰射時槍身的世界矩陣（不含晃動），供展示間相機環繞 */
   hipMatrix() { const h = this.gun.view.hip, m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(h[0], -this.spec.sightHeight - h[1], this.gun.view.eye(this.gun.pose) - h[2]); return m.premultiply(this.rig.matrixWorld); }

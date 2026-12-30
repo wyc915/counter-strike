@@ -34,22 +34,27 @@ function start() {
   addEventListener('resize', size);
 
   // ── 滑鼠鎖定 ──
-  const shooter = () => mode === 'game' ? game : gallery?.range, lock = async () => { unlock(); const go = () => canvas.requestPointerLock(); try { await go(); } catch { // 按 Esc 後約 1.3 秒內瀏覽器不准再鎖定，等一下自動重試
-    $('resume').textContent = tr('請稍候…'); await new Promise(ok => setTimeout(ok, 1400)); if ($('range').hidden || $('pause').hidden || document.pointerLockElement) return; try { await go(); } catch { $('resume').textContent = tr('無法鎖定滑鼠，請再點一次'); } } };
-  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas, s = shooter(); if (s) s.locked = on; $('pause').hidden = on || mode === 'game' && game.over; $('resume').textContent = mode === 'game' ? tr('繼續遊戲') : tr('點一下繼續射擊'); });
-  $('resume').onclick = lock;
+  // 「正在玩」與「滑鼠已鎖定」分開記：瀏覽器規定按 Esc 解鎖後要隔 1.3 秒、而且要再按別的鍵或點一下才准鎖回去，
+  // 所以關上選單就直接開始玩，之後的第一次按鍵或點擊再把滑鼠鎖住；沒鎖住的空檔仍讀得到滑鼠移動。
+  let live = false, asking = false, lost = -1e9, tried = 0; const pane = () => $(mode === 'game' ? 'menu' : 'pause'), playing = () => mode === 'game' ? game.active && !game.over : mode === 'gallery' && !!gallery?.firing;
+  const free = () => { live = false; document.body.classList.remove('live'); document.exitPointerLock?.(); };
+  const grab = async () => { if (!live || asking || document.pointerLockElement) return; asking = true; tried = performance.now(); try { await canvas.requestPointerLock(); } catch { /* 還不准鎖，下次按鍵再試 */ } asking = false; };
+  const menu = (on: boolean) => { if (!playing()) return; const s = mode === 'game' ? game : gallery!.range; if (on) { free(); s.rest(); } else { live = true; document.body.classList.add('live'); unlock(); } s.locked = live; pane().hidden = !on; if (mode === 'game') game.menu(on); if (live) void grab(); };
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { if (!live) document.exitPointerLock(); return; } lost = performance.now(); if (live) menu(true); });
+  addEventListener('keydown', e => { if (!playing()) return; if (e.code !== 'Escape' && (e.code !== 'Tab' || e.altKey)) { void grab(); return; } e.preventDefault(); if (e.repeat || e.code === 'Escape' && performance.now() - lost < 250) return; sfx.click(); menu(live); }); // 有的瀏覽器在解鎖時也會送出 Esc，不可當成再按一次
+  addEventListener('mousedown', () => { void grab(); }); addEventListener('mousemove', () => { if (live && performance.now() - tried > 400) void grab(); }); addEventListener('blur', () => { if (live && !document.pointerLockElement) menu(true); });
 
   // ── 切換畫面 ──
-  function home() { document.exitPointerLock?.(); if (game.active) game.exit(); gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
+  function home() { free(); $('menu').hidden = true; if (game.active) game.exit(); gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
   const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
   const load = () => ready ??= (async () => { await wait(tr('正在載入模型…')); await shown; const steps = armory.all.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
-  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
+  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, () => menu(false), size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape') {
-    if (game.active) game.exit(); mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
-    const on = document.pointerLockElement === canvas; game.locked = on; $('pause').hidden = on; $('resume').textContent = tr('點一下進入戰場'); if (!on) lock();
+    if (game.active) game.exit(); mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
+    $('pause').hidden = true; $('who').textContent = names.find(([id]) => id === link!.me)?.[1] ?? ''; menu(!document.hasFocus());
   }
 
   // ── 單人與房間 ──
@@ -72,7 +77,7 @@ function start() {
   $('join').onclick = () => { const c = $<HTMLInputElement>('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) { state(tr('房號是 5 個英文字母或數字')); $('code').focus(); return; } room(c, false); };
   $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
   $('lobby-start').onclick = () => { unlock(); launch(); }; $('lobby-leave').onclick = $('end-home').onclick = $('quit').onclick = () => leave();
-  game.onOver = won => { document.exitPointerLock?.(); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end').classList.toggle('won', won); $('end-title').textContent = q.duel ? won ? tr('你贏了') : tr('你輸了') : won ? tr('成功撤離') : q.team.length > 1 ? tr('全員陣亡') : tr('你死了'); $('end-text').textContent = q.duel ? won ? tr('你活到了最後') : q.winner ? tr('{0}活到了最後', q.winner) : tr('沒有人活下來') : won ? tr(q.team.length > 1 ? '你們從{0}離開了廢城' : '你從{0}離開了廢城', tr(game.sim.exit.name)) : tr('暴君守在逃生點旁，先收集重武器再靠近'); const rows: [string, string][] = [[tr('存活時間'), q.time], [tr('你的擊殺'), String(q.kills)], [tr('命中率'), `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [tr('{0} 的擊殺', p.name), String(p.kills)] as [string, string]) : [])];
+  game.onOver = won => { free(); $('menu').hidden = true; game.menu(false); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end').classList.toggle('won', won); $('end-title').textContent = q.duel ? won ? tr('你贏了') : tr('你輸了') : won ? tr('成功撤離') : q.team.length > 1 ? tr('全員陣亡') : tr('你死了'); $('end-text').textContent = q.duel ? won ? tr('你活到了最後') : q.winner ? tr('{0}活到了最後', q.winner) : tr('沒有人活下來') : won ? tr(q.team.length > 1 ? '你們從{0}離開了廢城' : '你從{0}離開了廢城', tr(game.sim.exit.name)) : tr('暴君守在逃生點旁，先收集重武器再靠近'); const rows: [string, string][] = [[tr('存活時間'), q.time], [tr('你的擊殺'), String(q.kills)], [tr('命中率'), `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [tr('{0} 的擊殺', p.name), String(p.kills)] as [string, string]) : [])];
     $('end-stats').replaceChildren(...rows.flatMap(([a, b]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = b; return [d, e]; })); $('again').hidden = !link?.host; $('end-lobby').hidden = !link?.host || !link.code; $('again').textContent = tr('再玩一次'); if (!link?.host) $('end-text').textContent += tr('。等待房主再開一局'); }, won ? 900 : 2200); };
   $('end-lobby').onclick = () => { home(); lobby(); };
   $('again').onclick = () => { unlock(); launch(); };
