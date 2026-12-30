@@ -118,10 +118,6 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   };
 
   // ── 試射場 ──
-  { // 密位點瞄準鏡：座標單位為 mil，10 倍時畫面高 84.8 mil
-    const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
-    $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
-  }
   $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
     $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
