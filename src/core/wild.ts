@@ -3,6 +3,7 @@ import { type Box, type Building, type Prop, type PropKind, rng, type Spot } fro
 import { AREAS, corners, gap, GRAVES, GREEN, into, type Lot, LOTS, out, RAIL, type Rect, type Street, STREETS, TRACKS, type V2, walk, WATERTOWER, within } from './town';
 import { cover, openShops, supply, type Trade } from './shops';
 import { enrich, type Garage, storey } from './extras';
+import { thicken } from './grove';
 import { tidy } from './place';
 import { type Decor, furnish, type Room, THICK } from './rooms';
 type RNG = () => number;
@@ -121,7 +122,7 @@ export function settle(R: RNG, size: Record<PropKind, [number, number, number, n
   for (const s of o.sheds) { if (!['house', 'motel', 'store', 'shop'].includes(s.kind)) continue; const Q = rng(s.seed + 5), n = s.inner.length, b = base(s.x, s.z), yard = o.boxes.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 32), near = <T extends { x: number; z: number }>(a: T[]) => a.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 20);
     furnish(s, Q, size, (kind, u, v, yaw) => { const [x, z] = out(s, u, v), [hx, hz, h] = size[kind], a = s.yaw + yaw; o.props.push({ kind, x, z, yaw: a, seed: Math.floor(Q() * 1e6) }); o.boxes.push({ x, z, hx, hz, yaw: a, y0: 0, y1: h, kind, base: b }); }, near([...o.loot, ...o.arms]), near(o.props), (x, z) => busy(x, z, .43, yard));
     for (const [u, v, hx, hz, y0 = 0] of s.inner.slice(n)) { const [x, z] = out(s, u, v); o.boxes.push({ x, z, hx, hz, yaw: s.yaw, y0, y1: s.h, kind: 'shed', base: b }); } }
-  tidy(o, size); supply(o, (x, z, r) => busy(x, z, r, o.boxes)); return o;
+  tidy(o, size); supply(o, (x, z, r) => busy(x, z, r, o.boxes)); thicken(o); return o;
 }
 /** 到最近房舍外牆的距離 */
 const gapAll = (x: number, z: number) => { let m = 1e9; for (const l of LOTS) if (Math.abs(l.x - x) < 40 && Math.abs(l.z - z) < 40) m = Math.min(m, gap(l, x, z)); return m; };

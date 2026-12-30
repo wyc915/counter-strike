@@ -53,7 +53,7 @@ export const crown = (t: Tree) => t.s * (t.kind === 'oak' ? 4.5 : 1.9) + .5;
 export const reach = (t: Tree) => t.s * (t.kind === 'oak' ? 5.4 : t.kind === 'pine' ? 3 : 3.4);
 /** 樹要避開的房舍，含車庫 */
 export const houses = (o: { buildings: Rect[]; sheds: Shed[] }): Rect[] => [...o.buildings, ...o.sheds, ...o.sheds.flatMap(s => s.garage ? [s.garage] : [])];
-const foot = ([a, b]: [V2, V2], x: number, z: number): V2 => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [a[0] + dx * t, a[1] + dz * t]; };
+export const foot = ([a, b]: [V2, V2], x: number, z: number): V2 => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [a[0] + dx * t, a[1] + dz * t]; };
 export const wireGap = (l: [V2, V2][], x: number, z: number) => Math.min(...l.map(s => { const f = foot(s, x, z); return Math.hypot(x - f[0], z - f[1]); }));
 
 /** 斷橋東側殘存的橋面 */
