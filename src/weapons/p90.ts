@@ -84,7 +84,7 @@ export function buildP90(): Gun {
   // ── 霧面彈匣 ── 外殼、四條邊框與尾端轉盤；子彈與托彈板另外畫，隨彈量往後推
   const x0 = X(985), x1 = X(247), y0 = Y(264.4), y1 = Y(205), HW = 22, D = 8.7, first = X(972), FULL = P90.magSize, ROW = 3.35;
   // 子彈、托彈板與彈簧都是立體的，隔著霧面外殼看進去
-  const SX = X(700), SY = (y0 + y1) / 2, { inside, shell } = frosted([(x0 + X(262)) / 2 - SX, 0, 0], [(X(262) - x0) / 2, (y1 - y0) / 2, HW], 15, 0x33291f), skin = shell(box(x0, X(262), y0 + .2, y1 - .2, -HW + .4, HW - .4, .6), .4);
+  const SX = X(700), SY = (y0 + y1) / 2, { inside, shell } = frosted([(x0 + X(262)) / 2 - SX, 0, 0], [(X(262) - x0) / 2, (y1 - y0) / 2, HW], 12, 0x33291f), skin = shell(box(x0, X(262), y0 + .2, y1 - .2, -HW + .4, HW - .4, .6), .58);
   const edge = [1, -1].flatMap(s => [[y0, y0 + 2.6], [y1 - 2.6, y1]].map(([a, b]) => box(x0, X(262), a, b, s > 0 ? HW - 2.2 : -HW, s > 0 ? HW : -HW + 2.2, .5))), ribs = [0, 1, 2, 3, 4, 5].flatMap(i => [1, -1].map(s => box(X(335 + i * 110), X(332 + i * 110), y0 + 1, y1 - 1, s > 0 ? HW - 1 : -HW - .1, s > 0 ? HW + .1 : -HW + 1, .3)));
   const cap = box(X(266), x1, y0, y1, -HW, HW, 1.4), tail = merge([box(X(1033), x0 + 1, y0, y1, -HW, HW, 1.6), rot(rod(Y(296), y0 + 2, 13, .8, 48), 'z', P / 2).translate(X(995), 0, 0) as Geo, box(X(1031), X(960), Y(296), y0 + 2, -15, 15, 3)]);
   mats.magazine.color.set(0x2c241d); mats.magazine.roughness = .5; mats.magazine.metalness = 0;

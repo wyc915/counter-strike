@@ -57,7 +57,7 @@ export function frosted(mid: number[], half: number[], deep: number, fog: number
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMag; varying vec3 vEye;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 q=vMag-${v(mid)}, e=vEye-${v(mid)}, r=q-e, w=(-sign(r)*${v(half)}-e)/(sign(r)*max(abs(r),vec3(1e-4)));
           float t=clamp(max(w.x,max(w.y,w.z)),0.,1.), far=(1.-t)*length(r), k=1.;
-          if(all(lessThan(abs(q),${v(half)}+.6))) k=exp(-far/${deep.toFixed(1)})*smoothstep(.05,.8,abs(dot(normal,normalize(vViewPosition))));
+          if(all(lessThan(abs(q),${v(half)}+.6))) k=exp(-far/${deep.toFixed(1)})*smoothstep(.1,.98,abs(dot(normal,normalize(vViewPosition))));
           diffuseColor.rgb=mix(vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)}),diffuseColor.rgb,k); metalnessFactor*=k; roughnessFactor=mix(.7,roughnessFactor,k); normal=normalize(mix(normalize(vViewPosition),normal,.35+.65*k)); }`);
     }; m.customProgramCacheKey = () => `frost${mid}|${half}|${deep}|${fog}`; return m;
   };

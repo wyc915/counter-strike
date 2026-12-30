@@ -88,9 +88,9 @@ export function buildAUG(): Gun {
   G.selector = part().add('polymer', box(bx - 5.4, bx + 5.4, by - 5.4, by + 5.4, -21.4, 21.4, 1.4), ...[-2.6, 0, 2.6].flatMap(o => [1, -1].map(q => box(bx - 4.4, bx + 4.4, by + o - .5, by + o + .5, q > 0 ? 21 : -22, q > 0 ? 22 : -21, .3)))).done(bx, by, 0);
 
   // ── 霧面彈匣 ── 外殼有 4×6 格補強；子彈、托彈板與彈簧都是立體的，隔著霧面外殼看進去
-  const FOG = 0x4a443a, { inside, shell } = frosted([1, -47, 0], [42, 59, 11.4], 14, FOG), pane = new THREE.MeshStandardMaterial({ color: 0x6b6355, roughness: .6, metalness: 0, transparent: true, opacity: .16, depthWrite: false });
+  const FOG = 0x4a443a, { inside, shell } = frosted([1, -47, 0], [42, 59, 11.4], 11, FOG), pane = new THREE.MeshStandardMaterial({ color: 0x6b6355, roughness: .6, metalness: 0, transparent: true, opacity: .16, depthWrite: false });
   const cells = [1, -1].flatMap(q => [...Array(6)].flatMap((_, j) => [...Array(4)].map((_, i) => plate(poly([[-25 + i * 14.6, -98 + j * 17.6, 1.4], [-25 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -98 + j * 17.6, 1.4]]), 2.6, 1.2, q * 11.8, 2, 1.1, 3))));
-  const walls = shell(tilt(box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4)), .46), spine = new THREE.Mesh(merge([1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1)).map(tilt)), new THREE.MeshStandardMaterial({ color: FOG, roughness: .68, metalness: 0 })), panes = new THREE.Mesh(merge(cells.map(tilt)), pane); spine.castShadow = spine.receiveShadow = true; panes.renderOrder = 3;
+  const walls = shell(tilt(box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4)), .63), spine = new THREE.Mesh(merge([1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1)).map(tilt)), new THREE.MeshStandardMaterial({ color: FOG, roughness: .68, metalness: 0 })), panes = new THREE.Mesh(merge(cells.map(tilt)), pane); spine.castShadow = spine.receiveShadow = true; panes.renderOrder = 3;
   // 30 發交錯雙排，每射一發少一發：i 由上往下數，左右側由匣底起算，剩下的子彈往上推時不會換邊
   const stack = new THREE.Group(); stack.rotation.z = TILT; stack.position.set(MX, MY, 0); const FULL = AUG.magSize, STEP = 5.1, one = new THREE.Object3D();
   (round556(mats).children as THREE.Mesh[]).forEach(c => { const m = new THREE.InstancedMesh(c.geometry, inside(tint(c, mats)), FULL); m.name = 'rounds'; m.count = 0; stack.add(m); });
