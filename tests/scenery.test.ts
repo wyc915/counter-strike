@@ -8,7 +8,7 @@ import { FACADE, MODULE_X } from '../src/world/kit';
 import { panels } from '../src/world/outskirts';
 import { makeCity, SIZE } from '../src/core/city';
 import { ground } from '../src/core/land';
-import { Around, crown, drops, fronts, lean, level, overlap, PILES, rest, spans, twist, wireGap } from '../src/core/place';
+import { Around, crown, drops, fronts, houses, lean, level, overlap, PILES, reach, rest, spans, twist, wireGap } from '../src/core/place';
 import { gap, into, out } from '../src/core/town';
 const city = makeCity();
 describe('街景', () => {
@@ -45,5 +45,9 @@ describe('街景', () => {
   it('接戶線停在屋簷外側，電線不穿過樹冠', () => {
     const D = drops(city), L = spans(city); expect(D.length).toBeGreaterThan(15); expect(city.trees.filter(t => wireGap(L, t.x, t.z) < crown(t))).toEqual([]);
     for (const d of D) { const g = gap(d.shed, ...d.head), [u, v] = into(d.shed, ...d.head); expect(g).toBeGreaterThan(0); expect(g).toBeLessThan(.1); expect(d.shed.ridge === 'z' ? Math.abs(u) > d.shed.w / 2 : Math.abs(v) > d.shed.d / 2).toBe(true); expect(d.y).toBeGreaterThan(d.wall); }
+  });
+  it('樹冠不伸進房舍與車庫，樹幹碰撞跟著樹移動', () => {
+    const H = houses(city), T = new Map(city.boxes.filter(b => b.kind === 'tree').map(b => [`${b.x},${b.z}`, b])); expect(city.trees.length).toBeGreaterThan(1400);
+    expect(city.trees.filter(t => H.some(h => gap(h, t.x, t.z) < reach(t)))).toEqual([]); for (const t of city.trees) expect(T.get(`${t.x},${t.z}`)?.hx).toBeCloseTo(.24 * t.s, 1);
   });
 });

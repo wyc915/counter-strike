@@ -1,7 +1,7 @@
 /** 擺放規則：東西不插牆、不懸空、不互相卡住，電線接在屋簷上、不穿過樹冠。純函式，場景與碰撞共用 */
 import type { Box, Prop, PropKind } from './city';
-import { base, dirt, ground, HALF_X, HALF_Z, river, tar } from './land';
-import { gap, into, LOTS, out, type Rect, type V2 } from './town';
+import { base, dirt, ground, HALF_X, HALF_Z, HILL, river, tar } from './land';
+import { AREAS, gap, into, LOTS, out, type Rect, type V2 } from './town';
 import { DOCKS, GATES, type Outskirts, type Shed, STARTS, type Tree } from './wild';
 type Size = Record<PropKind, [number, number, number, number?]>;
 const rect = (b: Box): Rect => ({ x: b.x, z: b.z, w: b.hx * 2, d: b.hz * 2, yaw: b.yaw });
@@ -49,6 +49,10 @@ export function drops(o: { sheds: Shed[]; wires: V2[][] }): Drop[] {
 export const spans = (o: { sheds: Shed[]; wires: V2[][] }): [V2, V2][] => [...o.wires.flatMap(l => l.slice(1).map((b, i): [V2, V2] => [l[i], b])).filter(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 48), ...drops(o).map((d): [V2, V2] => [d.pole, d.head])];
 /** 樹冠在電線高度的半徑 */
 export const crown = (t: Tree) => t.s * (t.kind === 'oak' ? 4.5 : 1.9) + .5;
+/** 樹冠的水平半徑：房舍要離這麼遠，枝葉才不會穿進屋裡 */
+export const reach = (t: Tree) => t.s * (t.kind === 'oak' ? 5.4 : t.kind === 'pine' ? 3 : 3.4);
+/** 樹要避開的房舍，含車庫 */
+export const houses = (o: { buildings: Rect[]; sheds: Shed[] }): Rect[] => [...o.buildings, ...o.sheds, ...o.sheds.flatMap(s => s.garage ? [s.garage] : [])];
 const foot = ([a, b]: [V2, V2], x: number, z: number): V2 => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [a[0] + dx * t, a[1] + dz * t]; };
 export const wireGap = (l: [V2, V2][], x: number, z: number) => Math.min(...l.map(s => { const f = foot(s, x, z); return Math.hypot(x - f[0], z - f[1]); }));
 
@@ -82,8 +86,12 @@ export function tidy(o: Outskirts, size: Size) {
   const stuck = (b: Box) => { let best: { d: number; x: number; z: number; b: Box } | null = null; for (const q of by(b)) { if (!level(b, q)) continue; const v = overlap(b, q); if (v && v.d > .05 && (!best || v.d > best.d)) best = { ...v, b: q }; } return best; };
   for (const b of o.boxes) { if (FIRM.has(b.kind) || lost.has(b)) continue; const x0 = b.x, z0 = b.z; for (let n = 0; ; n++) { const v = stuck(b); if (!v || !n && !FIRM.has(v.b.kind) && v.b.hx * v.b.hz < b.hx * b.hz && !by(b).some(q => FIRM.has(q.kind) && level(b, q) && (overlap(b, q)?.d ?? 0) > .05)) break; if (n > 8 || Math.hypot(b.x - x0, b.z - z0) > 2) { lost.add(b); break; } move(b, b.x + v.x * (v.d + .02), b.z + v.z * (v.d + .02)); } }
   if (lost.size) { o.props = o.props.filter(p => ![...lost].some(b => b.x === p.x && b.z === p.z && b.kind === p.kind)); o.boxes = o.boxes.filter(b => !lost.has(b)); }
-  // 電線下的樹：往旁邊移到樹冠碰不到為止，沒位置就砍掉
-  const lines = spans(o), cut = new Set<Tree>(); for (const t of o.trees) { const r = crown(t), hit = lines.filter(l => { const f = foot(l, t.x, t.z); return Math.hypot(t.x - f[0], t.z - f[1]) < r; }); if (!hit.length) continue; const b = o.boxes.find(q => q.kind === 'tree' && q.x === t.x && q.z === t.z), spot = (() => { for (let q = 1; q < 12; q += .5) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, x = t.x + Math.cos(a) * q, z = t.z + Math.sin(a) * q; if (Math.abs(x) > HALF_X - 3 || Math.abs(z) > HALF_Z - 3 || wireGap(lines, x, z) < r || tar(x, z) < 1.8 || dirt(x, z) < 1.1 || Math.abs(x - river(z)) < 11 || LOTS.some(l => gap(l, x, z) < 2.4) || [...home, ...spots].some(l => Math.hypot(l.x - x, l.z - z) < 1.6) || o.boxes.some(c => c !== b && c.y0 < 2 && Math.abs(c.x - x) < 12 && Math.abs(c.z - z) < 12 && gap(rect(c), x, z) < 1.2)) continue; return [x, z] as V2; } return null; })();
-    if (spot && b) { [t.x, t.z] = spot; b.x = t.x; b.z = t.z; b.base = base(t.x, t.z); } else { cut.add(t); if (b) o.boxes.splice(o.boxes.indexOf(b), 1); } }
+  // 樹：樹冠碰到電線或房舍就往旁邊移，沒位置就換小一點的樹，再不行才砍掉
+  const lines = spans(o), H = houses(o), cut = new Set<Tree>(), clear = (t: Tree, x: number, z: number, s = t.s) => { const q = { ...t, s }, r = reach(q); return H.every(h => Math.abs(h.x - x) > 40 || Math.abs(h.z - z) > 40 || gap(h, x, z) >= r) && wireGap(lines, x, z) >= crown(q); };
+  for (const t of o.trees) { if (clear(t, t.x, t.z)) continue; const b = o.boxes.find(q => q.kind === 'tree' && q.x === t.x && q.z === t.z), all = o.boxes.filter(c => c !== b && c.y0 < 2 && Math.abs(c.x - t.x) < 20 + c.hx && Math.abs(c.z - t.z) < 20 + c.hz);
+    const free = (x: number, z: number) => Math.abs(x) < HALF_X - 3 && Math.abs(z) < HALF_Z - 3 && clear(t, x, z) && tar(x, z) >= 1.8 && dirt(x, z) >= 1.1 && Math.abs(x - river(z)) >= 11 && Math.hypot(x - HILL.x, z - HILL.z) > 11 && !AREAS.some(l => gap(l, x, z) < 2.4) && ![...home, ...spots].some(l => Math.hypot(l.x - x, l.z - z) < 1.6) && !o.drives.some(([ax, az, bx, bz]) => { const f = foot([[ax, az], [bx, bz]], x, z); return Math.hypot(x - f[0], z - f[1]) < 2; }) && !all.some(c => gap(rect(c), x, z) < 1.2);
+    let spot: V2 | null = null; for (let q = .5; q < 9 && !spot; q += .5) for (let k = 0; k < 16 && !spot; k++) { const a = k / 16 * Math.PI * 2, x = t.x + Math.cos(a) * q, z = t.z + Math.sin(a) * q; if (free(x, z)) spot = [x, z]; }
+    if (spot) { [t.x, t.z] = spot; if (b) { b.x = t.x; b.z = t.z; b.base = base(t.x, t.z); } continue; }
+    let s = t.s; while (s > .5 && !clear(t, t.x, t.z, s)) s -= .05; if (s > .5) { t.s = s; if (b) { b.hx = b.hz = .24 * s; b.y1 = 7 * s; } } else { cut.add(t); if (b) o.boxes.splice(o.boxes.indexOf(b), 1); } }
   o.trees = o.trees.filter(t => !cut.has(t));
 }
