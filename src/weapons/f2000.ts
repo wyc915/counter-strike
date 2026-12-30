@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { F2000 } from '../data/weapons';
 import { alongX, box, cut, lathe, pin, plate, poly, rod, rot, slot, wire, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { lens, screws } from './common';
+import { lens, redDot, screws, seeThrough } from './common';
 import { assemble, holed, mark, newPose, Part, round556, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** FN F2000：標準型，原廠 1.6 倍瞄具罩。輪廓依左側照描出（座標 T，槍口朝左），原點為槍管軸線；全長 688 mm。寬度沒有照片可量，依總寬 81.3 mm 估計。 */
@@ -49,10 +49,10 @@ export function buildF2000(): Gun {
   const cap2 = trim(slab([[1040, 2, 1], [1199, 2, 2], [1210, 6, 2], [1262, 210, 1], [1040, 210, 1]], 47, 12, 5, 0, 8), [[1138, -20], [1138, 3, 1], [1131, 25, 3], [1150, 68, 10], [1180, 108, 10], [1229, 139, 4], [1247, 149, 1], [1290, 149], [1290, 260], [1000, 260], [1000, -20]]);
   const main = slab([[466, 151, 1], [600, 26, 2], [1204, 25, 1], [1243, 150, 1], [1080, 152, 20], [900, 160, 20], [700, 177, 20], [520, 202, 10], [418, 221, 1], [440, 190, 2]], 43, 12, 6, 0, 8);
   const skirt = slab([[402, 226, 1], [420, 196, 3], [520, 190, 10], [700, 166, 20], [900, 150, 20], [1190, 143, 1], [1190, 232, 1], [1107, 232, 1]], 38, 4, 2, 0, 5);
-  const front = plate(poly([[X(690), Y(118)], [X(690), Y(30)], [X(380), Y(30)], [X(380), Y(118)]]), 29, 0), rear = box(X(1300), X(1196), Y(118), Y(28), -14.5, 14.5, 3);
+  const front = plate(poly([[X(690), Y(118)], [X(690), Y(30)], [X(380), Y(30)], [X(380), Y(118)]]), 29, 0), rear = box(X(1300), X(1196), Y(122.5), Y(23.5), -17, 17, 4);
   G.scope = part().add('polymer', cut(cap1, front), cut(cut(main, front), rear), skirt).add('olive', cut(cap2, rear))
-    .add('dark', box(X(692), X(686), Y(122), Y(26), -16, 16, .2), box(X(1196), X(1191), Y(122), Y(26), -16, 16, .2)).add('steel', rod(X(1206), X(1196), 13, 1, 40).translate(0, Y(73), 0) as Geo, rod(X(686), X(676), 13.4, 1, 40).translate(0, Y(73), 0) as Geo).done();
-  G.scope.add(lens(X(1206) - .3, Y(73), 11, 0x3a4a6a, .8), lens(X(676) + .3, Y(73), 11.6, 0x5a3f6a, .8));
+    .add('dark', box(X(692), X(686), Y(122), Y(26), -16, 16, .2), box(X(1196), X(1191), Y(122), Y(24), -17, 17, .2)).add('steel', rod(X(1206), X(1196), 16.6, 1, 40).translate(0, Y(73), 0) as Geo, rod(X(686), X(676), 13.4, 1, 40).translate(0, Y(73), 0) as Geo).done();
+  G.scope.add(lens(X(1206) - .3, Y(73), 15.8, 0x3a4a6a, .8), seeThrough(X(1206) - .8, Y(73), 15.6), redDot(X(1206) - 1.4, Y(73), 15.4, .0125), lens(X(676) + .3, Y(73), 11.6, 0x5a3f6a, .8));
 
   // ── 上機匣 ── 左側拉柄槽、右側兩道長槽與前方拋殼口
   const Z = 22, shell = trim(slab([[402, 226, 3], [352, 236, 8], [300, 262, 10], [262, 291, 4], [241, 332, 2], [266, 387, 2], [274, 385, 2], [302, 338, 2], [1180, 338, 1], [1180, 226, 1]], Z * 2, 8, 4.4, 0, 7), [[1200, 380], [1018, 380], [1018, 338, 2], [1036, 328, 4], [1108, 226, 1], [1150, 160], [1200, 160]]);
@@ -117,5 +117,5 @@ export function buildF2000(): Gun {
   };
   update();
   return { spec: F2000, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round556(mats, live), options: {},
-    show: { scale: 1.2, center: [10, -20], round: [120, -150] }, view: { eye: () => -.135, hip: [.09, .055, .0], flip: .5 } };
+    show: { scale: 1.2, center: [10, -20], round: [120, -150] }, view: { eye: () => -.17, hip: [.09, .055, .0], flip: .5 } };
 }

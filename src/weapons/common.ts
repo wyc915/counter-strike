@@ -45,6 +45,15 @@ export function flipSight(mats: GunMats, x: number, y: number, axis: number, fro
   g.add(new Part(mats).add('anodized', clamp(x - 13, x + 13, y, 5), ...[1, -1].map(s => box(x - 6, x + 6, y + 3, y + 10, s > 0 ? 7.8 : -11, s > 0 ? 11 : -7.8, 1))).add('steel', pin(x, py, 1.9, -12, 12)).done(), flip);
   return { g, flip };
 }
+/** 目鏡看得穿：眼睛靠近鏡軸時先寫入深度，擋住瞄具內部與槍身，露出已畫好的場景；要與手上的槍一起在場景之後畫。r 為半徑，x 要在實體鏡片後方一點 */
+export function seeThrough(x: number, y: number, r: number) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.ShaderMaterial({ colorWrite: false, uniforms: { uCam: { value: new THREE.Vector3() } },
+    vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 vP; uniform vec3 uCam; void main(){ if(uCam.z<0.||uCam.z>240.||length(vP)>${r.toFixed(1)}*(1.-smoothstep(10.,28.,length(uCam.xy)))) discard; gl_FragColor=vec4(0.); }` }));
+  m.name = 'window'; m.rotation.y = -P / 2; m.position.set(x, y, 0); m.renderOrder = -10; const inv = new THREE.Matrix4();
+  m.onBeforeRender = (_r, _s, cam) => { const u = m.material as THREE.ShaderMaterial; u.uniforms.uCam.value.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv.copy(m.matrixWorld).invert()); u.uniformsNeedUpdate = true; };
+  return m;
+}
 /** 準直光點：依視線方向計算，移動頭部時光點仍指向同一遠點。ring 為外圈半徑（rad），0 表示只有紅點；ink 為刻在玻璃上的黑色圓環分劃 */
 export function redDot(x: number, y: number, r: number, ring = 0, color: [number, number, number] = [1, .07, .03], shape?: THREE.Shape, ink = false) {
   const m = new THREE.Mesh(shape ? new THREE.ShapeGeometry(shape) : new THREE.CircleGeometry(r, 40), new THREE.ShaderMaterial({

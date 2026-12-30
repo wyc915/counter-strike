@@ -189,11 +189,11 @@ export const P90: WeaponSpec = {
   effectiveRange: 150, weight: 3, casing: 28.8, length: [505, 505], barrel: 264,
   sightHeight: .0965, zero: 100, moa: 5, reloadTactical: 2.7, reloadEmpty: 3.4,
 };
-/** 初速、射速為公開值；重量為空槍 3.6 kg 加裝滿的 30 發彈匣約 0.5 kg；lift 為估計。打空後不掛機。實槍的彈殼會先存在管道裡、幾發後才從右前方掉出，遊戲中簡化為每發都拋。 */
+/** 初速、射速為公開值；重量為空槍 3.6 kg 加裝滿的 30 發彈匣約 0.5 kg；lift 為估計。打空後不掛機。實槍的彈殼會先存在管道裡、幾發後才從右前方掉出，遊戲中簡化為每發都拋。內建瞄具不用狙擊鏡的全黑鏡筒：一般瞄準的視角 70°→46° 就是約 1.6 倍，周圍保持看得見。 */
 export const F2000: WeaponSpec = {
   id: 'f2000', kind: '突擊步槍', name: 'FN F2000', caliber: '5.56×45 mm M855', intro: '比利時無托步槍，內建 1.6 倍瞄具，彈殼由右前方拋出，由菁英怪掉落', cyclic: '約 850 發/分',
   magSize: 30, rpm: 850, modes: ['semi', 'auto'], muzzleVelocity: 900, bulletMass: .00402, powderMass: .0017, bcG7: .151,
-  gasFactor: 1.75, brake: 0, stocked: true, lift: .95, holdOpen: false, scope: 1.6,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: .95, holdOpen: false,
   effectiveRange: 500, weight: 4.1, casing: 45, length: [688, 688], barrel: 400,
   sightHeight: .0826, zero: 300, moa: 3, reloadTactical: 2.5, reloadEmpty: 3.3,
 };
