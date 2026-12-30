@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { P90 } from '../data/weapons';
 import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rod, rot, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { lens, redDot, round57 } from './common';
+import { coilRun, coilShade, lens, redDot, round57 } from './common';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';
 
@@ -21,12 +21,13 @@ const INFO: Record<string, PartInfo> = {
 };
 /** 隔著霧面塑膠看到的模糊影子。ink 回傳該點離輪廓邊緣的距離（公釐，內部為正）；near、far 為貼著外殼與較遠一排的濃度，分占貼圖下、上半 */
 function haze(w: number, h: number, ink: (x: number, y: number) => number, rgb: (y: number) => number[], near: number, far: number) {
-  const W = 64, H = 128, d = new Uint8Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const up = j >= H / 2, x = ((i + .5) / W - .5) * w, y = ((j % (H / 2) + .5) / (H / 2) - .5) * h, rim = Math.min(1, (w / 2 - Math.abs(x)) / 1.2, (h / 2 - Math.abs(y)) / 1.2); d.set([...rgb(y), 255 * Math.max(0, rim) * (up ? far : near) / (1 + Math.exp(-ink(x, y) / (up ? 1.2 : .8)))], (j * W + i) * 4); }
+  const W = 64, H = 128, d = new Uint8Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const up = j >= H / 2, x = ((i + .5) / W - .5) * w, y = ((j % (H / 2) + .5) / (H / 2) - .5) * h, rim = Math.min(1, (w / 2 - Math.abs(x)) / 1.2, (h / 2 - Math.abs(y)) / 1.2); d.set([...rgb(y), 255 * Math.max(0, rim) * (up ? far : near) / (1 + Math.exp(-ink(x, y) / (up ? 1 : .45)))], (j * W + i) * 4); }
   const t = new THREE.DataTexture(d, W, H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
-const BRASS = [122, 94, 52], COPPER = [92, 62, 44], SHADE = {
-  top: haze(11, 44, (x, y) => { const r = y < 4 ? 3.2 : y < 8.4 ? 2.9 : 2.6 * Math.sqrt(Math.max(0, 1 - Math.max(0, y - 14) / 6.4)); return Math.min(r - Math.abs(x), y + 20.2, 20.2 - y); }, y => y > 8 ? COPPER : BRASS, .72, .14),
-  side: haze(11, 11, (x, y) => 3.2 - Math.hypot(x, y), () => BRASS, .62, .62),
+const BRASS = [152, 114, 52], COPPER = [116, 70, 44], SHADE = {
+  top: haze(11, 44, (x, y) => { const r = y < 4 ? 3.2 : y < 8.4 ? 2.9 : 2.6 * Math.sqrt(Math.max(0, 1 - Math.max(0, y - 14) / 6.4)); return Math.min(r - Math.abs(x), y + 20.2, 20.2 - y); }, y => y > 8 ? COPPER : BRASS, .88, .2),
+  side: haze(11, 11, (x, y) => 3.2 - Math.hypot(x, y), () => BRASS, .8, .8),
+  plate: haze(10, 44, x => 4 - Math.abs(x), () => [10, 9, 8], .95, .95),
 };
 const P = Math.PI, T = tracer(782, 316, 0, -.3382), { x: X, y: Y } = T, LEAN = .121;
 
@@ -92,8 +93,8 @@ export function buildP90(): Gun {
   G.catch = part().add('polymer', ...[1, -1].map(s => plate(poly(T.p([[1036, 224, 3], [1085, 224, 3], [1085, 267, 3], [1036, 267, 3]])), 4.4, 1.2, s * 25.6, 3)), ...[1, -1].flatMap(s => [0, 1, 2, 3].map(i => box(X(1078 - i * 7), X(1075 - i * 7), Y(262), Y(229), s > 0 ? 27.4 : -28.6, s > 0 ? 28.6 : -27.4, .3)))).done();
 
   // ── 霧面彈匣 ── 外殼、四條邊框與尾端轉盤；子彈與托彈板另外畫，隨彈量往後推
-  const x0 = X(985), x1 = X(247), y0 = Y(264.4), y1 = Y(205), HW = 22, D = 8.7, first = X(972), FULL = P90.magSize, ROW = 3.35;
-  // 霧面：外殼本身不透明，子彈的影子是貼在頂面與兩側的模糊貼圖，所以只看得到大概
+  const x0 = X(985), x1 = X(247), y0 = Y(264.4), y1 = Y(205), HW = 22, D = 8.7, first = X(972), FULL = P90.magSize, ROW = 3.35, TURN = 26;
+  // 霧面：外殼本身不透明；子彈、托彈板與彈簧都是貼在頂面與兩側、邊緣模糊的影子，看得出彈簧把子彈往後推
   const smoke = new THREE.MeshStandardMaterial({ color: 0x33291f, roughness: .62, metalness: 0 });
   const skin = new THREE.Mesh(merge([box(x0, X(262), y1 - 1.6, y1 - .2, -HW + .4, HW - .4, .4), box(x0, X(262), y0 + .2, y0 + 1.6, -HW + .4, HW - .4, .4), ...[1, -1].map(s => box(x0, X(262), y0 + 1.6, y1 - 1.6, s > 0 ? HW - 1.8 : -HW + .4, s > 0 ? HW - .4 : -HW + 1.8, .4))]), smoke); skin.castShadow = skin.receiveShadow = true;
   const edge = [1, -1].flatMap(s => [[y0, y0 + 2.6], [y1 - 2.6, y1]].map(([a, b]) => box(x0, X(262), a, b, s > 0 ? HW - 2.2 : -HW, s > 0 ? HW : -HW + 2.2, .5))), ribs = [0, 1, 2, 3, 4, 5].flatMap(i => [1, -1].map(s => box(X(335 + i * 110), X(332 + i * 110), y0 + 1, y1 - 1, s > 0 ? HW - 1 : -HW - .1, s > 0 ? HW + .1 : -HW + 1, .3)));
@@ -103,19 +104,21 @@ export function buildP90(): Gun {
   const stack = new THREE.Group(), SX = X(700), SY = (y0 + y1) / 2, one = new THREE.Object3D(); one.rotation.y = P / 2; stack.position.set(SX, SY, 0);
   for (const c of round57(mats).children as THREE.Mesh[]) { const m = new THREE.InstancedMesh(c.geometry, c.material, FULL); m.name = 'rounds'; m.count = 0; m.castShadow = m.receiveShadow = true; stack.add(m); }
   const follower = part().add('polymer', box(0, 9, y0 + 2 - SY, y1 - 2 - SY, -HW + 2.6, HW - 2.6, 1.4)).done(); follower.name = 'follower'; stack.add(follower);
-  const coil = [1, -1].map(s => { const pts = [...Array(121)].map((_, i) => new THREE.Vector3(i / 1.2, Math.cos(i / 120 * P * 18) * 5.6, Math.sin(i / 120 * P * 18) * 5.6)); const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, .55, 6), mats.bolt); m.name = 'spring'; m.position.set(0, 0, s * 11); return m; }); stack.add(...coil);
+  const coil = coilShade(4 * TURN); stack.add(coil);
   // 影子：頂面每發一片（上排清楚、下排淡而模糊），兩側每發一個圓點
   const film = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: .65, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const pick = (g: THREE.BufferGeometry, far: boolean) => { const v = g.attributes.uv; for (let i = 0; i < v.count; i++) v.setY(i, (v.getY(i) + (far ? 1 : 0)) / 2); return g; }, TOP = y1 - SY - .12, WALL = HW - .32;
   const rows = [false, true].map(far => new THREE.InstancedMesh(pick(new THREE.PlaneGeometry(11, 43.2), far).rotateX(-P / 2).rotateY(P).translate(0, TOP, 0), film(SHADE.top), FULL / 2)), dots = new THREE.InstancedMesh(mergeGeometries([1, -1].map(q => pick(new THREE.PlaneGeometry(9.6, 9.6), false).rotateY(q > 0 ? 0 : P).translate(0, 0, q * WALL))), film(SHADE.side), FULL);
   rows.forEach((m, i) => { m.name = i ? 'far' : 'near'; }); dots.name = 'dots'; for (const m of [...rows, dots]) { m.renderOrder = 2; stack.add(m); }
+  const plug = new THREE.Mesh(mergeGeometries([pick(new THREE.PlaneGeometry(10, 43.2), false).rotateX(-P / 2).translate(4.5, TOP, 0), ...[1, -1].map(q => pick(new THREE.PlaneGeometry(10, y1 - y0 - 3), false).rotateY(q > 0 ? 0 : P).translate(4.5, 0, q * WALL))]), film(SHADE.plate)); plug.renderOrder = 2; follower.add(plug);
   G.magazine.add(stack, skin);
-  const load = (mag: THREE.Object3D, want: number) => {
-    const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), at = first - SX + n * D / 2 + 1.6, end = X(266) - SX - 1;
-    if (f) f.position.x = at; for (const s of mag.getObjectsByProperty('name', 'spring')) { s.position.x = at + 9; s.scale.x = Math.max(2, end - at - 9) / 100; }
-    if (!ammo.length || ammo[0].count === n) return; for (let i = 0; i < n; i++) { one.position.set(first - SX + i * D / 2 + .4, (n - i) % 2 ? -ROW : ROW, 20.2); one.updateMatrix(); for (const m of ammo) m.setMatrixAt(i, one.matrix); } for (const m of ammo) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+  const load = (mag: THREE.Object3D, want: number, push = 0) => {
+    const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), at = first - SX + (n + push) * D / 2 + 1.6, end = X(266) - SX - 1, key = n + push; if (mag.userData.shown === key) return; mag.userData.shown = key;
+    if (f) f.position.x = at; const c = mag.getObjectByName('coil') as THREE.InstancedMesh | undefined, gap = Math.max(1, end - at - 9) / TURN;
+    if (c) { let i = 0; const wave = (k: number, r: number) => (k % 2 ? r : -r); for (const z of [11, -11]) i = coilRun(c, i, TURN, 3, new THREE.Vector3(0, 1, 0), k => new THREE.Vector3(at + 9 + k * gap, TOP, z + wave(k, 6.4))); for (const q of [1, -1]) i = coilRun(c, i, TURN, 3, new THREE.Vector3(0, 0, q), k => new THREE.Vector3(at + 9 + k * gap, wave(k, 5.8), q * WALL)); }
+    for (let i = 0; i < n; i++) { one.position.set(first - SX + (i + push) * D / 2 + .4, (n - i) % 2 ? -ROW : ROW, 20.2); one.updateMatrix(); for (const m of ammo) m.setMatrixAt(i, one.matrix); } for (const m of ammo) { m.count = n; m.instanceMatrix.needsUpdate = true; }
     const [near, far, dots] = ['near', 'far', 'dots'].map(k => mag.getObjectByName(k) as THREE.InstancedMesh); one.rotation.set(0, 0, 0); let a = 0, b = 0;
-    for (let i = 0; i < n; i++) { const low = (n - i) % 2; one.position.set(first - SX + i * D / 2 + .4, low ? -ROW : ROW, 0); one.updateMatrix(); dots.setMatrixAt(i, one.matrix); one.position.y = 0; one.updateMatrix(); if (low) far.setMatrixAt(b++, one.matrix); else near.setMatrixAt(a++, one.matrix); }
+    for (let i = 0; i < n; i++) { const low = (n - i) % 2; one.position.set(first - SX + (i + push) * D / 2 + .4, low ? -ROW : ROW, 0); one.updateMatrix(); dots.setMatrixAt(i, one.matrix); one.position.y = 0; one.updateMatrix(); if (low) far.setMatrixAt(b++, one.matrix); else near.setMatrixAt(a++, one.matrix); }
     one.rotation.y = P / 2; near.count = a; far.count = b; dots.count = n; for (const m of [near, far, dots]) m.instanceMatrix.needsUpdate = true;
   };
   load(G.magazine, FULL); for (const m of stack.children) if (m instanceof THREE.InstancedMesh) { m.computeBoundingSphere(); m.computeBoundingBox(); }
@@ -130,7 +133,7 @@ export function buildP90(): Gun {
     G.selector.rotation.y = (pose.mode - 1) * .5; G.catch.position.x += Math.min(1, m * 14) * (m < .2 ? 1 : 0) * 2.4;
     // 彈匣：先抬起尾端離開轉盤，再沿斜線往後抽出
     const tilt = Math.min(1, m / .16), out = Math.max(0, (m - .16) / .84), r = -LEAN * tilt; G.magazine.rotation.z = r; const c = Math.cos(r), s = Math.sin(r);
-    G.magazine.position.x += px - px * c + py * s - out * 330 * c; G.magazine.position.y += py - px * s - py * c - out * 330 * s; G.magazine.visible = pose.magVisible; load(G.magazine, pose.rounds);
+    G.magazine.position.x += px - px * c + py * s - out * 330 * c; G.magazine.position.y += py - px * s - py * c - out * 330 * s; G.magazine.visible = pose.magVisible; load(G.magazine, pose.rounds, pose.push);
   };
   pose.rounds = FULL; update();
   return { spec: P90, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round57(mats, live), load, options: {},

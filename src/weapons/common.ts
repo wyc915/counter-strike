@@ -45,6 +45,18 @@ export function flipSight(mats: GunMats, x: number, y: number, axis: number, fro
   g.add(new Part(mats).add('anodized', clamp(x - 13, x + 13, y, 5), ...[1, -1].map(s => box(x - 6, x + 6, y + 3, y + 10, s > 0 ? 7.8 : -11, s > 0 ? 11 : -7.8, 1))).add('steel', pin(x, py, 1.9, -12, 12)).done(), flip);
   return { g, flip };
 }
+/** 隔著霧面外殼看到的彈簧：一條折線，每段是一片邊緣模糊的亮條，伸長時只有間距變寬、粗細不變 */
+export function coilShade(cap: number) {
+  const W = 32, d = new Uint8Array(W * W * 4); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = Math.min(i + .5, W - i - .5) / 3, y = Math.abs((j + .5) / W - .5) * 2; d.set([164, 160, 150, 255 * .86 * Math.min(1, x) * Math.exp(-y * y * 3.6) * Math.min(1, (1 - y) * 4)], (j * W + i) * 4); }
+  const t = new THREE.DataTexture(d, W, W); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, roughness: .6, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), cap);
+  m.name = 'coil'; m.count = 0; m.renderOrder = 2; m.frustumCulled = false; return m;
+}
+/** 從第 i 段起畫 n 段折線；at(k) 為第 k 個轉折點，up 為外殼那一面的法線，keep 可略過看不到的段。回傳下一段的編號 */
+export function coilRun(m: THREE.InstancedMesh, i: number, n: number, thick: number, up: THREE.Vector3, at: (k: number) => THREE.Vector3, keep: (p: THREE.Vector3) => boolean = () => true) {
+  const M = new THREE.Matrix4(); for (let k = 0; k < n; k++) { const a = at(k), b = at(k + 1), c = a.clone().add(b).multiplyScalar(.5); if (!keep(c)) continue; const x = b.sub(a), y = up.clone().cross(x).normalize().multiplyScalar(thick); x.setLength(x.length() + thick * .5); m.setMatrixAt(i++, M.makeBasis(x, y, up).setPosition(c)); }
+  m.count = i; m.instanceMatrix.needsUpdate = true; return i;
+}
 /** 目鏡看得穿：眼睛靠近鏡軸時先寫入深度，擋住瞄具內部與槍身，露出已畫好的場景；要與手上的槍一起在場景之後畫。r 為半徑，x 要在實體鏡片後方一點 */
 export function seeThrough(x: number, y: number, r: number) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.ShaderMaterial({ colorWrite: false, uniforms: { uCam: { value: new THREE.Vector3() } },

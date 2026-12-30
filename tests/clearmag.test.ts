@@ -29,3 +29,13 @@ it('M10 彈巢：每射一發轉 60 度、留一個空彈殼；退殼後膛室�
   for (let mag = 6; mag >= 0; mag--) { st(mag); expect([n('live'), n('spent')]).toEqual([mag, 6 - mag]); expect(c.rotation.x).toBeCloseTo((6 - mag) * Math.PI / 3); }
   st(0, .2); expect(g.pose.lid).toBe(1); expect(n('spent')).toBe(6); st(0, .40); expect([n('live'), n('spent')]).toEqual([0, 0]); st(0, .74); expect([n('live'), n('spent')]).toEqual([6, 0]); st(0, 1); expect(g.pose.lid).toBe(0);
 }, 30000);
+it('霧面彈匣：射擊後子彈、托彈板被彈簧推一格，連發時在下一發前到位，彈簧越推越長', () => {
+  for (const [S, g, axis] of [[AUG, buildAUG(), 'y'], [P90, buildP90(), 'x']] as const) {
+    const n = 12, at = (mag: number, boltT: number, mode = 1, rounds = mag + 1) => { g.pose.mode = mode; pose({ S, r: null, boltT, mag, reserve: 90, rounds, held: false }, g.pose); g.update(); return g.root.getObjectByName('follower')!.position[axis]; };
+    const before = at(n + 1, 9), t = [0, .03, .06, .09, .12, .2].map(b => at(n, b)), after = at(n, 9); expect(t[0]).toBeCloseTo(before); expect(t[5]).toBeCloseTo(after);
+    for (let i = 1; i < t.length; i++) expect(Math.abs(t[i] - after)).toBeLessThanOrEqual(Math.abs(t[i - 1] - after)); expect(Math.abs(t[2] - after)).toBeGreaterThan(.1);
+    expect(at(n, 60 / S.rpm, 2)).toBeCloseTo(after); expect(at(0, 0, 1, 0)).toBeCloseTo(at(0, 9)); // 連發趕得上；最後一發打完沒有東西可推
+    const coil = g.parts.magazine.getObjectByName('coil') as THREE.InstancedMesh, m = new THREE.Matrix4(), gap = (mag: number) => { at(mag, 9); coil.getMatrixAt(coil.count - 2, m); const a = m.elements[axis === 'x' ? 12 : 13]; coil.getMatrixAt(coil.count - 1, m); return Math.abs(m.elements[axis === 'x' ? 12 : 13] - a); };
+    expect(gap(2)).toBeGreaterThan(gap(S.magSize / 2)); expect(gap(S.magSize / 2)).toBeGreaterThan(gap(S.magSize - 2));
+  }
+}, 30000);
