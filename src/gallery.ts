@@ -67,7 +67,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   scrub.oninput = () => { if (!range.reloading) range.demoReload(true); paused = true; const q = range.reloading!; q.t = Math.min(.995, +scrub.value / 100) * q.dur; };
   function holdFrame(dt: number) {
     const pull = fire > 0; fire = Math.max(0, fire - dt); range.demo(paused ? 1e-5 : dt, { fire: pull, aim: isOn('do-aim') }); const q = range.reloading; if (!paused) scrub.value = String(q ? q.t / q.dur * 100 : 0);
-    r.autoClear = true; r.toneMappingExposure = .7;
+    r.autoClear = true; r.toneMappingExposure = 1;
     if (isOn('fp')) range.renderView(r, range.viewCam);
     else { orbit.update(); const k = 1 / Math.min(1.25, gun.show.scale * .85); holdCam.copy(cam, false); holdCam.near = .01; holdCam.updateProjectionMatrix(); cam.updateMatrixWorld(); M.copy(cam.matrixWorld); S3.setFromMatrixPosition(M).multiplyScalar(k); S3.x += (gun.show.center[0] - 40) / 1000; S3.y += gun.show.center[1] / 1000 - .02; M.setPosition(S3).premultiply(range.hipMatrix()); M.decompose(holdCam.position, holdCam.quaternion, holdCam.scale); holdCam.scale.setScalar(1); holdCam.updateMatrixWorld(true); range.renderView(r, holdCam); }
     r.toneMappingExposure = 1;

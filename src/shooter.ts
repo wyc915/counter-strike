@@ -223,6 +223,7 @@ export abstract class Shooter {
   get reloading() { return this.weapon.reload; }
   /** 腰射時槍身的世界矩陣（不含晃動），供展示間相機環繞 */
   hipMatrix() { const h = this.gun.view.hip, m = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(h[0], -this.spec.sightHeight - h[1], this.gun.view.eye(this.gun.pose) - h[2]); return m.premultiply(this.rig.matrixWorld); }
-  renderView(r: THREE.WebGLRenderer, c: THREE.Camera) { r.render(this.viewScene, c); }
+  /** 展示間的握持檢視。主燈跟著鏡頭走，從哪一側看都不會背光 */
+  renderView(r: THREE.WebGLRenderer, c: THREE.Camera) { const s = this.viewSun, p = s.position.clone(); s.position.set(-1.6, 2.6, 3.4).applyQuaternion(c.quaternion); r.render(this.viewScene, c); s.position.copy(p); }
   resize(a: number) { this.cam.aspect = this.viewCam.aspect = a; this.cam.updateProjectionMatrix(); this.viewCam.updateProjectionMatrix(); }
 }
