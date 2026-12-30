@@ -42,7 +42,7 @@ export class Items {
   clear() { this.root.clear(); this.shown.clear(); }
   update(dt: number, list: Pickup[]) {
     this.t += dt; const seen = new Set<number>(); for (const m of Object.values(this.rings)) m.opacity = .38 + .22 * Math.sin(this.t * 3);
-    for (const p of list) { seen.add(p.id); if (this.shown.has(p.id)) continue; const g = new THREE.Group(), r = new THREE.Mesh(this.ringG, this.rings[p.kind]); const sunk = Math.max(0, depth(p.x, p.z) - .28); r.position.y = sunk ? .30 : .015; if (p.kind === 'gun') r.scale.setScalar(1.5); g.add(r); g.position.set(p.x, ground(p.x, p.z) + sunk, p.z); g.rotation.y = p.id * 2.4;
+    for (const p of list) { seen.add(p.id); if (this.shown.has(p.id)) continue; const g = new THREE.Group(), r = new THREE.Mesh(this.ringG, this.rings[p.kind]); const sunk = depth(p.x, p.z) <= 0 ? 0 : Math.max(0, depth(p.x, p.z) - /* 槍是深色的，要浮在水面才看得到 */ (p.kind === 'gun' ? -.01 : .13)); r.position.y = sunk > .02 ? p.kind === 'gun' ? .03 : .15 : .015; if (p.kind === 'gun') r.scale.setScalar(1.5); g.add(r); g.position.set(p.x, ground(p.x, p.z) + sunk, p.z); g.rotation.y = p.id * 2.4;
       if (p.kind === 'gun') { const q = this.guns(p.gun!, p.sight); if (q) { const w = new THREE.Group(), c = q.clone(); w.add(c); w.rotation.x = -Math.PI / 2; const b = new THREE.Box3().setFromObject(w), k = b.getCenter(new THREE.Vector3()); w.position.set(-k.x, -b.min.y + .012, -k.z); g.add(w); } } else g.add((p.kind === 'ammo' ? this.ammoBox : this.medBox).clone()); this.root.add(g); this.shown.set(p.id, g); }
     for (const [id, g] of this.shown) if (!seen.has(id)) { g.removeFromParent(); this.shown.delete(id); }
   }

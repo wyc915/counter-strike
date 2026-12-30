@@ -204,7 +204,7 @@ export class Game extends Shooter {
   private sting(dt: number) { const me = this.me; let on = false; if (!me.gone && this.feet < .4) for (const a of this.sim.acids) if (a.pool > 0 && Math.hypot(a.x - me.x, a.z - me.z) < 1.25) on = true; this.hudx.sting(dt, on); if (on && (this.stingT -= dt) <= 0) { this.stingT = .38; sfx.sizzle(me.x, me.z, .7); this.hudx.acid(1); this.hurtKick += (Math.random() - .5) * .02; } }
   /** 自爆：火光、血霧、濃煙、四濺的血肉，越近畫面晃得越大 */
   private boom(x: number, z: number) {
-    const y = ground(x, z), c = new THREE.Vector3(x, y + 1.05, z), d = this.cam.position.distanceTo(c), up = new THREE.Vector3(0, 1, 0); sfx.boom(x, z); if (depth(x, z) > .05) { ripple(x, z, 2.4); this.wet(x, z, 90, 6.5, 3.2); } this.sparks.burst(c, up, 46, 15, 1.6, .7, .010, 1.3, 2.6); this.sparks.burst(c, up, 30, 6, 2.5, .28, .045, 1.6, 6);
+    const y = ground(x, z), c = new THREE.Vector3(x, Math.max(y + 1.05, depth(x, z) > .05 ? WATER + .5 : -99), z), d = this.cam.position.distanceTo(c), up = new THREE.Vector3(0, 1, 0); sfx.boom(x, z); if (depth(x, z) > .05) { ripple(x, z, 2.4); this.wet(x, z, 90, 6.5, 3.2); } this.sparks.burst(c, up, 46, 15, 1.6, .7, .010, 1.3, 2.6); this.sparks.burst(c, up, 30, 6, 2.5, .28, .045, 1.6, 6);
     this.burst.go(c, this.ambient);
     this.decals.splat(x, z, 1.9); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, r = .7 + Math.random() * 3.2; this.decals.splat(x + Math.cos(a) * r, z + Math.sin(a) * r, .12 + Math.random() * .55 / (1 + r * .3)); }
     if (d < 16) { const k = 1 - d / 16; this.hurtKick += (Math.random() < .5 ? -1 : 1) * .22 * k * k; if (d < 4.5) this.hudx.hurt(x, z, 1); }
