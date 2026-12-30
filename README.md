@@ -57,6 +57,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 樹木：松、枯松、冷杉、橡、白蠟、樺與枯木共 16 款造型，由 `src/world/trees.ts` 建模，哪裡長哪一種由 `species()` 決定。枝葉與樺樹皮來自 ez-tree（MIT，授權文字在 `src/assets/scene/LICENSE-ez-tree.txt`），冷杉小枝、常春藤葉（LeafSet019、LeafSet017）與橡樹皮（Bark001）來自 ambientCG（CC0），松樹皮（pine_bark）來自 Poly Haven（CC0），由 `tools/tree_textures.py` 處理。
 
+樹下地面：`floor.webp`（松針、落葉、苔蘚）由 `tools/floor_textures.py` 用 Poly Haven 的 forest_leaves_03／04 與 ambientCG 的 Ground003、PineNeedles001、LeafSet012／030（皆 CC0）合成；鋪在哪裡由 `src/world/terrain.ts` 的 `canopy()` 依每棵樹決定。
+
 城外素材：`wild.glb`（石頭、倒木、營地用品等）與森林地面、草地、樹皮貼圖來自 Poly Haven（CC0）；貼圖由 `tools/wild_textures.py` 處理，樹木、房舍、農具與碼頭由程式建模。
 
 音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與怪物種類各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
