@@ -60,7 +60,7 @@ function start() {
 
   // ── 單人與房間 ──
   const lobby = () => { const names = [...roster.values()]; $('lobby-code').textContent = link!.code; $('lobby-list').replaceChildren(...names.map((n, i) => { const e = document.createElement('li'); e.textContent = n + (i ? '' : tr('（房主）')); return e; })); const host = link!.host, duel = rules === 'duel', alone = duel && names.length < 2; $('lobby-start').hidden = !host; $<HTMLButtonElement>('lobby-start').disabled = alone; $('lobby-hint').textContent = !host ? tr('等待房主開始遊戲') : alone ? tr('把房號傳給朋友，至少 2 人才能對戰') : duel ? tr('把房號傳給朋友') : tr('把房號傳給朋友。難度：{0}', tr(DIFFICULTY[difficulty].name));
-    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('lobby-hour').textContent = tr('時間：{0}', tr((host ? hour : today) === 'dawn' ? '清晨' : '半夜')); $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，每種槍只有一把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
+    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('lobby-hour').textContent = tr('時間：{0}', tr((host ? hour : today) === 'dawn' ? '清晨' : '半夜')); $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，長槍每種只有一把，手槍各兩把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
   const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules, hour }); lobby(); };
   for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.onchange = () => { unlock(); sfx.click(); rules = i.value as Rules; if (link?.host) tell(); };
   const rulesOf = (v: unknown): Rules => v === 'duel' ? 'duel' : 'escape';

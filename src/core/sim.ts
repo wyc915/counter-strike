@@ -19,11 +19,11 @@ export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: numbe
 export const EXIT_R = 4.5, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
-/** 對戰模式放在屋內的槍，每種只有一把；開場身上只有球棒 */
-export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 120, DUEL_MED = 38;
+/** 對戰模式出現的槍；開場身上只有球棒 */
+export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; /** 手槍只放在住宅，每種兩把；其餘每種只有一把 */ export const DUEL_SIDE = ['glock17', 'deagle', 'm10'], DUEL_STOCK = [...DUEL_GUNS, ...DUEL_SIDE]; const DUEL_AMMO = 120, DUEL_MED = 38;
 /** 對戰模式一定有一把槍的重點建築；同類有好幾間時抽一間 */
 export const DUEL_SURE = ['sheriff', 'chapel', 'school', 'hall', 'gas', 'motel', 'hardware', 'barn', 'mill', 'dock', 'ware'];
-/** 住宅；重點建築以外的槍除了留給其他商店與倉庫的 DUEL_SHOPS 把，都從這裡抽 */
+/** 住宅；手槍全放這裡，長槍扣掉重點建築與留給其他商店、倉庫的 DUEL_SHOPS 把後也放這裡。一間只放一把 */
 const HOMES = ['house', 'farm', 'cabin', 'hut'], DUEL_SHOPS = 2, /** 出生點離最近一把槍的距離上限（m） */ DUEL_NEAR = 45, /** 子彈與急救箱放在屋內的比例 */ DUEL_IN = .5;
 
 export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
@@ -56,9 +56,10 @@ export class Sim {
     const lane = lanes(this.city);
     const road = (wood = 1) => { for (;;) { const l = one(lane); if (l.wood && R() > wood) continue; const o = (R() * 2 - 1) * Math.max(.4, l.w.w - .9), x = l.x - l.dz * o, z = l.z + l.dx * o, c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) continue; const k = x * l.dx + z * l.dz > 0 ? 1 : -1; return { x: c % this.nav.w + .5 - HALF_X, z: Math.floor(c / this.nav.w) + .5 - HALF_Z, yaw: Math.atan2(l.dx * k, l.dz * k) }; } }; // 沿路面向地圖中央
     const rooms = roomsOf(this.city, this.nav, this.reach);
-    const guns = [...DUEL_GUNS], left = new Set(rooms), arm = (q?: typeof rooms[number]) => { if (!q || !guns.length) return; left.delete(q); const p = one(q.clear); this.drop('gun', p.x, p.z, guns.splice(Math.floor(R() * guns.length), 1)[0]); }, name = (q: typeof rooms[number]) => q.s.trade ?? q.s.use, home = (q: typeof rooms[number]) => HOMES.includes(name(q));
+    const guns = DUEL_GUNS.filter(g => !DUEL_SIDE.includes(g)), left = new Set(rooms), arm = (q?: typeof rooms[number]) => { if (!q || !guns.length) return; left.delete(q); const p = one(q.clear); this.drop('gun', p.x, p.z, guns.splice(Math.floor(R() * guns.length), 1)[0]); }, name = (q: typeof rooms[number]) => q.s.trade ?? q.s.use, home = (q: typeof rooms[number]) => HOMES.includes(name(q));
     for (const n of DUEL_SURE) arm(one(rooms.filter(q => name(q) === n)));
-    while (guns.length) { const other = guns.length <= DUEL_SHOPS, l = [...left].filter(q => home(q) !== other), apart = l.filter(q => far(this.pickups, q.s.x, q.s.z) > 35); arm(one(apart.length ? apart : l)); }
+    const deal = (homes: boolean, keep: number) => { while (guns.length > keep) { const l = [...left].filter(q => home(q) === homes), apart = l.filter(q => far(this.pickups, q.s.x, q.s.z) > 35); arm(one(apart.length ? apart : l)); } };
+    deal(false, guns.length - DUEL_SHOPS); guns.push(...DUEL_SIDE, ...DUEL_SIDE); deal(true, 0);
     const near = (q: { x: number; z: number }) => { const d = far(this.pickups, q.x, q.z); return d > 12 && d < DUEL_NEAR; }, pool: ReturnType<typeof road>[] = []; for (let i = 0; i < 6000 && pool.length < 420; i++) { const q = road(); if (near(q)) pool.push(q); }
     const add = (q: typeof pool[number]) => S.push({ name: '', ...q }), rim = pool.filter(q => Math.abs(q.x) > HALF_X * .7 || Math.abs(q.z) > HALF_Z * .7); add(one(rim) ?? pool[0]);
     while (S.length < 8) { const D = pool.map(q => far(S, q.x, q.z)), best = Math.max(...D); add(one(pool.filter((_, i) => D[i] >= best * .88))); }

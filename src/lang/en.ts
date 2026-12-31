@@ -210,7 +210,7 @@ export const EN: Record<string, string> = {
   "把房號傳給朋友，至少 2 人才能對戰": "Send the room code to friends. Versus needs at least 2 players",
   "把房號傳給朋友": "Send the room code to friends",
   "把房號傳給朋友。難度：{0}": "Send the room code to friends. Difficulty: {0}",
-  "沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，每種槍只有一把，安全區會越縮越小。": "No monsters. Everyone spawns far apart with only a bat, there is one of each gun, and the safe zone keeps shrinking. Last one standing wins.",
+  "沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，長槍每種只有一把，手槍各兩把，安全區會越縮越小。": "No monsters. Everyone spawns far apart with only a bat, there is one of each long gun and two of each pistol, and the safe zone keeps shrinking. Last one standing wins.",
   "一起對抗怪物，抵達逃生點撤離。": "Fight the monsters together and reach the extraction point.",
   "正在建立房間…": "Creating room…",
   "正在加入房間…": "Joining room…",
