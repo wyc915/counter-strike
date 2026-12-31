@@ -84,19 +84,19 @@ export class Creatures {
   readonly root = new THREE.Group(); views = new Map<number, View>(); mates = new Map<string, View & { gun?: THREE.Object3D; id: string; look: string; tag: THREE.Sprite; pitch: number; crouch: number; act?: MateGun }>(); private lods = new Map<string, (THREE.BufferGeometry | null)[]>(); private built = new Map<string, Built>(); private free = new Map<string, View[]>(); private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private frame = 0;
   /** 叫聲與倒地聲；look 為外觀（感染者有兩種） */ onVoice: (look: string, mood: Mood | 'fall', x: number, z: number) => void = () => { /* 由遊戲設定 */ };
   onStep: (x: number, z: number, who: string, pace: number, y: number) => void = () => { /* 由遊戲設定 */ };
-  constructor(private r: THREE.WebGLRenderer, private low: boolean, private guns: (id: string, sight: Sight) => THREE.Object3D | undefined, private stance: (id: string) => Stance | undefined = () => undefined, private real: (id: string) => Gun | undefined = () => undefined, private sound: (id: string, s: Sound) => void = () => { /* 由遊戲設定 */ }) {}
+  constructor(private r: THREE.WebGLRenderer, private tier: number, private guns: (id: string, sight: Sight) => THREE.Object3D | undefined, private stance: (id: string) => Stance | undefined = () => undefined, private real: (id: string) => Gun | undefined = () => undefined, private sound: (id: string, s: Sound) => void = () => { /* 由遊戲設定 */ }) {}
   static readonly names = Object.keys(LOOKS);
   /** 隊員外觀；不認得的名稱一律用第一位 */ static squad = (id: string) => (id in SQUAD ? id : SQUAD_IDS[0]) as keyof typeof SQUAD;
   /** 下載貼圖並建好外觀 */
-  async load(name: string) { const mate = SQUAD[name as keyof typeof SQUAD]; await Promise.all([loadBodies(), loadMaps(name, this.low), mate && loadMaps('soldier', this.low)]); if (!this.built.has(name)) { const B = buildLook(this.r, mate ?? LOOKS[name], 1024, name); if (mate) knuckles(B.A); this.built.set(name, B); if (!mate) this.slice(name, B); } }
+  async load(name: string) { const mate = SQUAD[name as keyof typeof SQUAD]; await Promise.all([loadBodies(), loadMaps(name, this.tier < 2), mate && loadMaps('soldier', this.tier < 2)]); if (!this.built.has(name)) { const B = buildLook(this.r, mate ?? LOOKS[name], 1024, name); if (mate) knuckles(B.A); this.built.set(name, B); if (!mate) this.slice(name, B); } }
   /** 先切好每一肢，打斷當下才不會卡頓 */
   private slice(name: string, B: Built) { const G = this.gore(name); for (const q of [B.skin, B.cloth, B.armor]) if (q) for (let l = 0; l < 4; l++) { G.body(q.geo, 1 << l); G.limb(q.geo, l); } for (let l = 0; l < 4; l++) { G.cap(l, false); const c = G.cap(l, true); if (!this.sample) { this.sample = c; c.visible = false; this.root.add(c); } } }
   /** 讓斷面材質隨場景一起編譯 */ private sample?: THREE.Object3D;
   private silent = false; private floor = ground;
   /** 鏡中的自己：沿用同一份外觀與動作，站在平地上、不出聲 */
-  twin() { const c = new Creatures(this.r, this.low, this.guns, this.stance, this.real); c.built = this.built; c.lods = this.lods; c.silent = true; c.floor = () => 0; return c; }
+  twin() { const c = new Creatures(this.r, this.tier, this.guns, this.stance, this.real); c.built = this.built; c.lods = this.lods; c.silent = true; c.floor = () => 0; return c; }
   /** 先在背景下載，進場時就不必等 */
-  prefetch() { for (const n of [...Creatures.names, 'soldier']) loadMaps(n, this.low).catch(() => { /* 進場時會重試 */ }); }
+  prefetch() { for (const n of [...Creatures.names, 'soldier']) loadMaps(n, this.tier < 2).catch(() => { /* 進場時會重試 */ }); }
   /** 展示間用的單獨一隻 */
   exhibit(type: MonsterId, look: string = type) { const v = this.shown.get(look) ?? this.make(look, type); this.shown.set(look, v); this.whole(v); v.m = newMotion(GAIT[type], .82); v.group.visible = true; v.group.position.set(0, 0, 0); v.group.rotation.y = 0; this.detail(v, 0); animate(v.rig, v.m, 1); return v; }
   /** 電鋸的引擎：斷了右手或倒下就熄火。回傳轉速 0–1，沒有在運轉時為 -1 */
@@ -149,7 +149,7 @@ export class Creatures {
     for (const s of v.skins) if (!s.far) { const m = new THREE.SkinnedMesh(G.limb(s.g, l), s.m.material); m.bind(rig.sk, new THREE.Matrix4()); m.castShadow = true; m.receiveShadow = true; m.boundingSphere = ball; inner.add(m); }
     o.add(inner); o.position.copy(at); this.root.add(o); const side = V(dir.z, 0, -dir.x), u = Math.random() - .5;
     this.meat.push({ o, sk: rig.sk, v: dir.clone().multiplyScalar(1.1 + Math.random() * 1.3).addScaledVector(side, u * 1.6).setY(1.2 + Math.random() * 1.6), axis: side.clone().addScaledVector(dir, u).normalize(), w: 5 + Math.random() * 6, t: 0, pts: [top, V(), end], r: (l < 2 ? .042 : .062) * k * (B.A.thick ?? 1), floor: null, hops: 0 });
-    while (this.meat.length > (this.low ? 6 : 14)) this.discard(this.meat.shift()!); this.onSever(top.clone().add(at), dir, torn);
+    while (this.meat.length > [6, 10, 14][this.tier]) this.discard(this.meat.shift()!); this.onSever(top.clone().add(at), dir, torn);
   }
   private discard(q: Meat) { q.o.removeFromParent(); q.sk.dispose(); }
   private tumble(dt: number) {

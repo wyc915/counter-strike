@@ -35,7 +35,7 @@ export const setPhoto = (n: string, t: THREE.Texture) => TEX.set(n, t);
 const MAP_URLS = import.meta.glob('../assets/maps/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, MAPS = new Map<string, THREE.Texture>(), mapJobs = new Map<string, Promise<void>>();
 interface MapInfo { /** 著色器與參數的指紋，用來發現忘了重新烘焙 */ hash: string; /** 高度範圍（m） */ span: number }
 const INFO = mapInfo as Record<string, MapInfo>;
-/** 下載並解碼某個角色的貼圖；`half` 為低畫質 */
+/** 下載並解碼某個角色的貼圖；`half` 為中、低畫質 */
 export function loadMaps(who: string, half = false): Promise<void> {
   let j = mapJobs.get(who); if (j) return j;
   j = Promise.all(Object.entries(MAP_URLS).map(async ([p, u]) => {

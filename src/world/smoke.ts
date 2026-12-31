@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { picture } from '../render/quality';
 import flameUrl from '../assets/scene/flame.webp';
 import puffUrl from '../assets/scene/puff.webp';
 
 /** 煙、火、火星放在獨立圖層：後製先畫好場景，再用半解析度畫這一層，拿場景深度柔化與地面、牆面的交界，最後疊回去 */
 export const FX_LAYER = 1;
 export const fx = { dep: { value: null as THREE.Texture | null }, px: { value: new THREE.Vector2(1, 1) }, nf: { value: new THREE.Vector2(.05, 400) }, /** 天光的倍數：清晨的煙要亮得多 */ day: { value: 1 } };
-const tex = (u: string) => { const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
+const tex = (u: string) => { const t = picture(u); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 let flameT: THREE.Texture, puffT: THREE.Texture;
 
 const VERT = `attribute vec4 at; attribute vec2 id; uniform float t; uniform vec2 px; varying vec2 u; varying vec3 s; varying float vz;

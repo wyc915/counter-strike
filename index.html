@@ -45,7 +45,7 @@
     <button id="make" type="button">建立多人房間</button>
     <div class="join"><label for="code">房號</label><input id="code" maxlength="5" placeholder="例如 K7M2P" autocapitalize="characters"><button id="join" type="button">加入</button></div>
     <p id="net-state" role="status"></p>
-    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button class="music" type="button"></button><button id="quality" type="button"></button><button id="lang" type="button"></button></div>
+    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button class="music" type="button"></button><div id="quality" role="radiogroup" aria-labelledby="quality-name"><span id="quality-name">畫質</span><label><input type="radio" name="quality" value="low"><span>低</span></label><label><input type="radio" name="quality" value="medium"><span>中</span></label><label><input type="radio" name="quality" value="high" checked><span>高</span></label></div><button id="lang" type="button"></button></div>
   </form>
   <section id="lobby" hidden>
     <div class="sheet">

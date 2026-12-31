@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { by, picture } from '../render/quality';
 import { BRIDGES, HALF_Z, relief, river, ROAD, WATER } from '../core/land';
 import { rng } from '../core/city';
 import { FLOW, FLOW_GEO, FLOW_UNIFORMS } from './flow';
@@ -19,13 +20,13 @@ export function water(root: THREE.Group, time: { value: number }, quality: numbe
         foam=fd*smoothstep(9.8,7.,abs(q.x))*smoothstep(.50,.72,n1*.72+n2*.36); foam=max(foam,.55*smoothstep(.085,.0,dep+(n2-.5)*.10)*smoothstep(.34,.66,n1));
         ${BRIDGES.map(z => `{ float d=q.y-(${(z + ROAD + .7).toFixed(2)}); if(d>-.6&&d<8.){ float t=abs(abs(q.x)-5.4); foam=max(foam,(1.-max(d,0.)/8.)*(.45+.55*n2)*smoothstep(.50,.80,n1*.45+n2*.62)*smoothstep(.9+d*.18,.1,t)); } }`).join(' ')}
         thru=exp(-path*1.25)*(1.-fr)*(1.-foam*.85); diffuseColor.rgb=mix(vec3(.024,.030,.017)*(1.-exp(-path*1.25)),vec3(.33,.36,.35),foam*.55);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.07,.24,clamp(span/90.,0.,1.)),.75,foam);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mat3(viewMatrix)*normalize(vec3(-wF.x,1.,-wF.y)));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n/* 月光斜射的高光很寬，整片會發白，壓低只留波峰；高畫質的天光與倒影由後製算，才會被對岸的樹擋住 */ reflectedLight.directSpecular*=.45; reflectedLight.indirectSpecular*=${quality ? .12 : .45};`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=thru;'); };
-  const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = -1; o.name = 'river'; root.add(o); drift(root, quality ? 1300 : 400);
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.07,.24,clamp(span/90.,0.,1.)),.75,foam);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mat3(viewMatrix)*normalize(vec3(-wF.x,1.,-wF.y)));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n/* 月光斜射的高光很寬，整片會發白，壓低只留波峰；高畫質的天光與倒影由後製算，才會被對岸的樹擋住 */ reflectedLight.directSpecular*=.45; reflectedLight.indirectSpecular*=${quality > 1 ? .12 : .45};`).replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=thru;'); };
+  const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = -1; o.name = 'river'; root.add(o); drift(root, by(400, 800, 1300, quality));
   if (quality) { const L: number[][] = [], R = rng(77); for (let z = -HALF_Z + 6; z < HALF_Z; z += 15) L.push([river(z) + (R() - .5) * 13, WATER + .12, z + R() * 8, 1]); root.add(plume(L, time, { n: 4, life: 17, rise: .55, r: [1.5, 3.3], lean: .9, alpha: .030, tint: [.50, .56, .62], glow: [0, 0, 0], reach: 1, sky: [.055, .066, .085] })); }
 }
 /** 順流漂的落葉：位置全由時間算出，不佔 CPU；越靠河心越快 */
 function drift(root: THREE.Group, n: number) {
-  const R = rng(808), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), im = new THREE.InstancedMesh(g, undefined, n), M = new THREE.Matrix4(), id = new Float32Array(n * 4), t = new THREE.TextureLoader().load(sceneUrl('drift')); t.colorSpace = THREE.SRGBColorSpace; for (let i = 0; i < n; i++) { im.setMatrixAt(i, M); const e = R() < .45 ? (R() < .5 ? -1 : 1) * (7 + R() * 2) : (R() - .5) * 14; id.set([e, R() * 472, R(), .11 + R() * .10], i * 4); }
+  const R = rng(808), g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), im = new THREE.InstancedMesh(g, undefined, n), M = new THREE.Matrix4(), id = new Float32Array(n * 4), t = picture(sceneUrl('drift')); t.colorSpace = THREE.SRGBColorSpace; for (let i = 0; i < n; i++) { im.setMatrixAt(i, M); const e = R() < .45 ? (R() < .5 ? -1 : 1) * (7 + R() * 2) : (R() - .5) * 14; id.set([e, R() * 472, R(), .11 + R() * .10], i * 4); }
   g.setAttribute('id4', new THREE.InstancedBufferAttribute(id, 4)); const m = new THREE.MeshStandardMaterial({ map: t, alphaTest: .4, side: THREE.DoubleSide, roughness: .6, color: 0xffe9c8 });
   m.onBeforeCompile = s => { s.uniforms.fT = FLOW_UNIFORMS.fT; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 id4; uniform float fT; ${FLOW_GEO}`).replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vec2((vMapUv.x+floor(id4.z*3.999))*.25,vMapUv.y);')
     .replace('#include <begin_vertex>', `float a=id4.z*40.+fT*(.10+.25*fract(id4.z*7.))*(id4.z>.5?1.:-1.),z=mod(id4.y+fT*mix(.30,1.15,1.-smoothstep(0.,10.5,abs(id4.x))),472.)-236.; vec3 transformed=vec3(mat2(cos(a),sin(a),-sin(a),cos(a))*position.xz*id4.w,0.).xzy; transformed+=vec3(rvx(z)+id4.x+sin(fT*.21+id4.z*50.)*.5,${(WATER + .012).toFixed(3)}+.006*sin(fT*1.3+id4.z*30.),z);`); };
@@ -33,7 +34,7 @@ function drift(root: THREE.Group, n: number) {
 }
 /** 順流漂的枯枝：半沉在水裡，大致順著水流方向慢慢擺，避開橋墩 */
 export function driftwood(root: THREE.Group, kit: Kit, quality: number) {
-  const R = rng(911), N = quality ? 16 : 6; for (let k = 0; k < 3; k++) for (const p of kit['branch' + k] ?? []) {
+  const R = rng(911), N = by(6, 11, 16, quality); for (let k = 0; k < 3; k++) for (const p of kit['branch' + k] ?? []) {
     const b = p.g.boundingBox ?? (p.g.computeBoundingBox(), p.g.boundingBox!), long = b.max.z - b.min.z > b.max.x - b.min.x ? 0 : 1.571, mid = (b.min.y + b.max.y) / 2, im = new THREE.InstancedMesh(p.g.clone(), undefined, N), id = new Float32Array(N * 4), M = new THREE.Matrix4();
     for (let i = 0; i < N; i++) { im.setMatrixAt(i, M); id.set([(R() - .5) * 7.6, (i + R()) * 472 / N, R(), .8 + R() * .8], i * 4); } im.geometry.setAttribute('id4', new THREE.InstancedBufferAttribute(id, 4));
     const m = (p.m as THREE.MeshStandardMaterial).clone(); m.roughness = .5; m.color.setRGB(.75, .7, .62); m.onBeforeCompile = s => { s.uniforms.fT = FLOW_UNIFORMS.fT; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 id4; uniform float fT; ${FLOW_GEO} mat2 turn(){ float a=${long.toFixed(3)}+(id4.z-.5)*1.3+.35*sin(fT*.13+id4.z*40.); return mat2(cos(a),sin(a),-sin(a),cos(a)); }`)

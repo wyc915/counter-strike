@@ -14,6 +14,7 @@ import { bindPage, lang, onLang, setLang, tr } from './lang';
 import { music } from './music';
 import type { Rules } from './core/sim';
 import { type Hour, hourOf } from './world/daylight';
+import { by, level, LEVELS, nearFirst, span, TIER } from './render/quality';
 import { store } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -22,17 +23,17 @@ type Mode = 'home' | 'gallery' | 'game';
 function start() {
   music.ready('menu');
   bindPage(document.documentElement);
-  const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal'; /** 進場時間：自己選的，與這一局實際用的（多人時由房主決定） */ let hour = hourOf(store.get('hour')), today = hour;
+  const canvas = $<HTMLCanvasElement>('gl'), r = new THREE.WebGLRenderer({ canvas, antialias: TIER > 0, alpha: true, powerPreference: 'high-performance' });
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setOpaqueSort(nearFirst); if (TIER < 2) { const most = Math.min(by(2, 4, 16), r.capabilities.getMaxAnisotropy()); r.capabilities.getMaxAnisotropy = () => most; }
+  const armory = new Armory(), game = new Game(r, armory, TIER); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal'; /** 進場時間：自己選的，與這一局實際用的（多人時由房主決定） */ let hour = hourOf(store.get('hour')), today = hour;
   const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; $('loading').classList.remove('busy'); await game.compile(r); $('loading').hidden = true; };
   const shown = game.loaded.then(() => warm(tr('正在點亮城市…'))); shown.then(() => { game.creatures.prefetch(); void fetchSounds().catch(() => 0); void fetchCries().catch(() => 0); });
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || tr('玩家'), state = (t: string) => { $('net-state').textContent = t; };
 
   // ── 畫面大小與動態解析度 ──
-  const top = Math.min(devicePixelRatio, high ? 1.5 : 1); let ratio = top, slow = 0, fast = 0;
+  let [least, top] = span(innerWidth, innerHeight, devicePixelRatio), ratio = top, slow = 0, fast = 0, drag = 0;
   function size() { const full = mode !== 'gallery' || !!gallery?.firing; canvas.style.height = full ? '100%' : ''; r.setPixelRatio(mode === 'game' ? ratio : Math.min(devicePixelRatio, mode === 'home' ? 1.5 : 2)); const w = canvas.clientWidth, h = canvas.clientHeight; r.setSize(w, h, false); game.resize(w / h); gallery?.size(w, h); }
-  addEventListener('resize', size);
+  addEventListener('resize', () => { const was = top; [least, top] = span(innerWidth, innerHeight, devicePixelRatio); ratio = Math.min(top, Math.max(least, ratio * top / was)); size(); });
 
   // ── 滑鼠鎖定 ──
   // 「正在玩」與「滑鼠已鎖定」分開記：瀏覽器規定按 Esc 解鎖後要隔 1.3 秒、而且要再按別的鍵或點一下才准鎖回去，
@@ -90,7 +91,7 @@ function start() {
   const showLevel = () => { $('level-note').textContent = tr(DIFFICULTY[difficulty].note); };
   onLang(() => { $('levels').replaceChildren(...Object.entries(DIFFICULTY).map(([id, d]) => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'level'; i.value = id; i.checked = id === difficulty; s.textContent = tr(d.name); i.onchange = () => { unlock(); sfx.click(); difficulty = id as Difficulty; store.set('difficulty', id); showLevel(); }; l.append(i, s); return l; })); showLevel(); });
   /* 首頁背景跟著換，先看得到效果；進場後不能再改 */ for (const i of document.querySelectorAll<HTMLInputElement>('#hours input')) { i.checked = i.value === hour; i.onchange = () => { unlock(); sfx.click(); hour = hourOf(i.value); store.set('hour', hour); game.view.setHour(hour); }; } void shown.then(() => { if (mode !== 'game') game.view.setHour(hour); });
-  onLang(() => { $('quality').textContent = high ? tr('畫質：高（切換為低）') : tr('畫質：低（切換為高）'); }); $('quality').onclick = () => { store.set('quality', high ? 'low' : 'high'); location.reload(); };
+  for (const i of document.querySelectorAll<HTMLInputElement>('#quality input')) { i.checked = i.value === level; i.onchange = () => { unlock(); sfx.click(); store.set('quality', LEVELS.find(k => k === i.value) ?? 'high'); /* 去掉網址上的暫時指定，否則會蓋過剛選的 */ const u = new URL(location.href); for (const k of LEVELS) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.replace(u); }; }
   // ── 語言 ──
   const title = document.querySelector<HTMLImageElement>('#home h1 img')!; onLang(() => { title.src = lang() === 'en' ? titleEn : titleZh; $('lang').textContent = lang() === 'en' ? 'Language: English (中文)' : '語言：中文（English）'; state(''); });
   $('lang').onclick = () => { unlock(); sfx.click(); setLang(lang() === 'en' ? 'zh' : 'en'); };
@@ -109,7 +110,7 @@ function start() {
   r.setAnimationLoop(now => {
     const dt = Math.min((now - last) / 1000, .05); last = now; score();
     if (mode === 'game') { r.toneMappingExposure = .5; game.update(dt); if (!game.warming) game.render(r); r.toneMappingExposure = 1;
-      if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
+      if (dt > .024) { slow++; drag += dt; fast = 0; } else if (dt < .0175) fast++; /* 掉得越多，一次降得越多 */ if (slow > 30 && ratio > least) { ratio = Math.max(least, ratio * (drag / slow > .038 ? .74 : .86)); slow = drag = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = drag = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }
     if (!lit || game.warming || !$('loading').hidden) return; // 載入時停畫背景，把時間留給載入
     if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = bg.view.hour === 'dawn' ? .95 : 1.35; bg.render(r); r.toneMappingExposure = 1;

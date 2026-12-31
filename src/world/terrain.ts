@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { picture } from '../render/quality';
 import { BRIDGES, core, dirt, EDGE_X, EDGE_Z, HALF_X, HALF_Z, HILL, KERB, lot, noise, PLAZA, relief, river, ROAD, tar } from '../core/land';
 import { type City, rng } from '../core/city';
 import { trails } from '../core/rooms';
@@ -23,7 +24,7 @@ export function canopy(city: City) { const W = HALF_X * 4, H = HALF_Z * 4, px = 
 function floors(wait: Promise<unknown>[]) { const N = 512, t = new THREE.DataArrayTexture(new Uint8Array(N * N * 16), N, N, 4); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; wait.push(new Promise<void>(ok => new THREE.ImageLoader().load(sceneUrl('floor'), im => { const c = document.createElement('canvas'); c.width = N; c.height = N * 4; const g = c.getContext('2d')!; g.drawImage(im, 0, 0); (t.image.data as Uint8Array).set(g.getImageData(0, 0, N, N * 4).data); t.needsUpdate = true; ok(); }, undefined, () => ok()))); return t; }
 /** 地形：柏油、土路、草地、落葉、田土依遮罩混合，40 m 一塊 */
 export function terrain(city: City, root: THREE.Group, t: Record<TileName, Tile>, wait: Promise<unknown>[], /** 場景環境光；要單獨調亮城外就得掛在材質上 */ env: THREE.Texture | null) {
-  const wear = trodden(city), L = new THREE.TextureLoader(), one = (n: string, srgb: boolean) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const x = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
+  const wear = trodden(city), one = (n: string, srgb: boolean) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const x = picture(sceneUrl(n), () => ok()); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
   // 遮罩：R 離柏油、G 離土路（m）、B 田地（負值為裸露泥地）、A 森林
   const W = HALF_X * 2 + OUT * 2, H = HALF_Z * 2 + OUT * 2, px = new Uint16Array(W * H * 4), h = THREE.DataUtils.toHalfFloat; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i + .5 - W / 2, z = j + .5 - H / 2, f = city.fields.reduce((m, q) => Math.max(m, Math.min(1, Math.max(0, Math.min(x - q[0], q[1] - x, z - q[2], q[3] - z) / 1.5))), 0); px.set([h(tar(x, z)), h(dirt(x, z)), h(f || -wear(x, z)), h(woods(x, z))], (j * W + i) * 4); }
   // 遮罩與樹下地面上下併成一張（中間空一列）：多數顯示卡一個材質最多用 16 張貼圖，超過時整片地形都畫不出來

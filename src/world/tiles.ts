@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { picture, TIER } from '../render/quality';
 /** 週期雜訊：所有貼圖都能無縫重複 */
 const LIB = `
 float h2(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);} vec2 h22(vec2 p){return vec2(h2(p),h2(p+17.7));}
@@ -13,6 +14,7 @@ float crack(vec2 u,float n,float w){vec2 q=u+(vec2(fb(u,8.),fb(u+.37,8.))-.5)*.1
 export interface Tile { map: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; size: number }
 /** body 需寫入 col（線性）、rough、metal、hgt（m）、alpha；u 為 0–1，T 為邊長（m） */
 export function bake(r: THREE.WebGLRenderer, body: string, T: number, px: number, T2 = T): Tile {
+  if (!TIER && px >= 1024) px /= 2;
   const opt = { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, depthBuffer: false } as const, a = new THREE.WebGLRenderTarget(px, px, { ...opt, count: 2 });
   a.textures.forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
   const b = new THREE.WebGLRenderTarget(px, px, { count: 3, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
@@ -47,7 +49,7 @@ export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wea
   }; m.customProgramCacheKey = () => `s|${repeat}|${glsl}`; return m;
 }
 /** 樹皮：只有顏色與法線，粗糙度沿用土地的 */
-export const barkTile = (soil: Tile, wait: Promise<unknown>[], name = 'bark'): Tile => { const L = new THREE.TextureLoader(), one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one(`${name}.d`); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one(`${name}.n`), orm: soil.orm, size: 1 }; };
+export const barkTile = (soil: Tile, wait: Promise<unknown>[], name = 'bark'): Tile => { const one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = picture(sceneUrl(n), () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one(`${name}.d`); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one(`${name}.n`), orm: soil.orm, size: 1 }; };
 /** 表面掃描（Poly Haven，CC0），由 tools/scene_textures.py 打包；r 檔為 AO／粗糙／金屬 */
 const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 export const sceneUrl = (n: string) => URLS[`../assets/scene/${n}.webp`];
@@ -55,7 +57,7 @@ export const SIZES = { brick: 2.6, plaster: 3, concrete: 3.2, panel: 3.4, asphal
 export type TileName = keyof typeof SIZES;
 const cache = new Map<string, [THREE.Texture, Promise<void>]>();
 export function makeTiles(r: THREE.WebGLRenderer, ready: Promise<unknown>[], names = Object.keys(SIZES) as TileName[]) {
-  NOISE2.value ??= bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map; const L = new THREE.TextureLoader();
-  const one = (f: string, color: boolean) => { const had = cache.get(f); if (had) { ready.push(had[1]); return had[0]; } let ok = () => { /* 載入完成 */ }; const done = new Promise<void>(q => { ok = q; }); ready.push(done); const t = L.load(sceneUrl(f), () => ok(), undefined, () => ok()); cache.set(f, [t, done]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  NOISE2.value ??= bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map;
+  const one = (f: string, color: boolean) => { const had = cache.get(f); if (had) { ready.push(had[1]); return had[0]; } let ok = () => { /* 載入完成 */ }; const done = new Promise<void>(q => { ok = q; }); ready.push(done); const t = picture(sceneUrl(f), () => ok()); cache.set(f, [t, done]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
   return Object.fromEntries(names.map(k => [k, { map: one(`${k}.d`, true), normal: one(`${k}.n`, false), orm: one(`${k}.r`, false), size: SIZES[k] }])) as Record<TileName, Tile>;
 }
