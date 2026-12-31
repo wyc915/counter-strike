@@ -5,7 +5,7 @@ export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpst
 export interface Building extends Rect { floors: number; style: number; seed: number; ruin: number; /** 沒有店面 */ plain: boolean; /** 店面朝 +v（1）或 -v（-1） */ front: 1 | -1; use: 'shop' | 'hall' | 'school'; /** 一樓開放進入（牆面改由 Shed 畫） */ open?: Trade }
 export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed: number; /** 疊放高度 */ y?: number }
 export interface Spot { x: number; z: number; yaw: number; name: string }
-export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires']; drives: Outskirts['drives'] }
+export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires']; bits: Outskirts['bits']; drives: Outskirts['drives'] }
 
 import { carOf, CARS } from './cars';
 import { type Fixture, fixtureSizes } from './fixtures';

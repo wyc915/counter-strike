@@ -1,28 +1,9 @@
 /** 各場所專用器物的外形（程式建模）：中心在原點、底部在 0，正面朝 +z。尺寸見 core/fixtures.ts */
 import { rng } from '../core/city';
 import type { MADE, SHOW } from '../core/fixtures';
-import { decal, type Mat } from './buildings';
+import { depotFixtures, depotShown } from './depots';
 import { Mesher } from './mesh';
-type P = [number, number, number]; export type Part = [Mesher, Mat];
-const TAU = Math.PI * 2, STEEL: P = [.42, .43, .42], IRON: P = [.16, .16, .16], BRASS: P = [.60, .46, .18], OAK: P = [.60, .42, .27], DARK: P = [.40, .26, .17], PINE: P = [.95, .76, .52], GREY: P = [.66, .60, .52], RUST: P = [.42, .24, .15], WAX: P = [.86, .82, .70], HAY: P = [1.15, 1.05, .95];
-const both = (m: Mesher, a: P, b: P, c: P, d: P, uv: number, t: P) => { m.quad(a, b, c, d, uv, t); m.quad(b, a, d, c, uv, t); }, shade = (c: P, k: number) => c.map(v => v * k) as P;
-/** 沿 y 軸的旋轉體 */
-const lathe = (m: Mesher, x: number, z: number, prof: [number, number][], n: number, uv: number, t: P) => { for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, q = (v: number, [r, y]: [number, number]): P => [x + Math.cos(v) * r, y, z - Math.sin(v) * r]; m.quad(q(a, prof[k]), q(b, prof[k]), q(b, prof[k + 1]), q(a, prof[k + 1]), uv, t); } };
-/** 直立圓盤（面朝 z），齒數大於 0 時邊緣有鋸齒 */
-const disc = (m: Mesher, x: number, y: number, z: number, r: number, t: P, teeth = 0, n = 28) => { for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, k = teeth ? .93 : 1; both(m, [x + Math.cos(a) * r, y + Math.sin(a) * r, z], [x + Math.cos(b) * r * k, y + Math.sin(b) * r * k, z], [x, y, z], [x, y, z], 1.4, t); } };
-/** 一疊貼在牆上的紙：用貼花圖集裡的傳單 */
-const sheets = (d: Mesher, R: () => number, W: number, H: number, y: number, z: number, n: number) => { for (let k = 0; k < n; k++) { const w = .09 + R() * .06, h = w * 1.35, x = (R() - .5) * (W - w * 2), c = y + (R() - .5) * (H - h * 2), a = (R() - .5) * .24, q = (i: number, j: number): P => [x + i * w * Math.cos(a) - j * h * Math.sin(a), c + i * w * Math.sin(a) + j * h * Math.cos(a), z + k * .0012], e = Math.floor(R() * 4); decal(d, 4, [q(-1, -1), q(1, -1), q(1, 1), q(-1, 1)], shade([.92, .90, .82], .75 + R() * .3), [e % 2 * .5, e > 1 ? 0 : .5, e % 2 * .5 + .5, e > 1 ? .5 : 1]); } };
-/** 掛在板上的手工具 */
-const tools = (w: Mesher, t: Mesher, R: () => number, W: number, y: number, z: number) => { for (let x = -W / 2 + .12, k = 0; x < W / 2 - .08; x += .15 + R() * .07, k++) { const c = R() < .5 ? STEEL : RUST, l = .2 + R() * .14, o = y - R() * .05; if (k % 4 === 0) { w.box(x, o - l / 2, z, .028, l, .026, 1, OAK); t.box(x, o, z + .01, .12, .035, .035, 1, c); } else if (k % 4 === 1) { t.box(x, o - l * .45, z, .022, l, .012, 1, c); for (const e of [-1, 1]) t.box(x + e * .016, o + .02, z, .012, .06, .014, 1, c); } else if (k % 4 === 2) { t.tube([[x, o, z], [x, o - l * .6, z]], .008, 5, 1, STEEL); w.tube([[x, o - l * .6, z], [x, o - l, z]], .017, 6, 1, R() < .5 ? [.6, .14, .1] : [.75, .55, .12]); } else for (const e of [-1, 1]) t.tube([[x + e * .012, o, z], [x + e * .03, o - l * .5, z], [x + e * .02, o - l, z]], .008, 5, 1, e > 0 ? c : [.5, .12, .1]); } };
-/** 圓木：樹皮色側面、淺色斷面 */
-const trunk = (w: Mesher, x0: number, x1: number, y: number, z: number, r: number, t: P) => { w.tube([[x0, y, z], [(x0 + x1) / 2, y + .015, z], [x1, y, z]], [r * 1.04, r, r * .94], 13, .9, t); for (const [x, e, R] of [[x0, -1, r * 1.03], [x1, 1, r * .93]] as const) for (let i = 0; i < 13; i++) { const a = i / 13 * TAU, b = (i + 1) / 13 * TAU, p = (v: number): P => [x, y + Math.sin(v) * R, z + Math.cos(v) * R]; if (e > 0) w.quad(p(b), p(a), [x + .002, y, z], [x + .002, y, z], .7, [1.25, .98, .66]); else w.quad(p(a), p(b), [x - .002, y, z], [x - .002, y, z], .7, [1.25, .98, .66]); } };
-/** 草捆：散著短草的方塊，兩道麻繩 */
-const bale = (c: Mesher, t: Mesher, R: () => number, x: number, y: number, z: number, yaw: number, L = .92, H = .4, D = .46) => { const k = .82 + R() * .3; c.box(x, y + H / 2, z, L, H, D, 1, shade(HAY, k), yaw); const C = Math.cos(yaw), S = Math.sin(yaw); for (const e of [-.24, .24]) { const q = (a: number, b: number, d: number): P => [x + a * C + d * S, y + b, z - a * S + d * C]; t.tube([q(e, 0, D / 2 + .004), q(e, H + .004, D / 2 + .004), q(e, H + .004, -D / 2 - .004), q(e, 0, -D / 2 - .004)], .006, 4, 1, [.42, .32, .18]); } for (let i = 0; i < 16; i++) { const a = (R() - .5) * L, b = R() * H, s = R() < .5 ? 1 : -1, d = s * D / 2, l = .05 + R() * .08, g = shade(HAY, .8 + R() * .6), q = (A: number, B: number, E: number): P => [x + A * C + E * S, y + B, z - A * S + E * C]; both(c, q(a, b, d), q(a + .012, b, d), q(a + l * (R() - .5), b + l * (R() - .3), d + s * l * .6), q(a + l * (R() - .5), b + l * (R() - .3), d + s * l * .6), .4, g); } };
-/** 麻布袋：上下收圓的枕形，seam 為束口方向 */
-const sack = (c: Mesher, x: number, y: number, z: number, yaw: number, t: P, L = .62, H = .19, D = .42) => { const C = Math.cos(yaw), S = Math.sin(yaw), N = 7, q = (i: number, j: number): P => { const u = i / N * 2 - 1, v = j / 10 * TAU, k = Math.pow(1 - Math.pow(Math.abs(u), 5), .5) * .92 + .08, a = u * L / 2, b = H / 2 + Math.sin(v) * H / 2 * k, d = Math.cos(v) * D / 2 * (k * .85 + .15); return [x + a * C + d * S, y + Math.max(0, b), z - a * S + d * C]; }; for (let i = 0; i < N; i++) for (let j = 0; j < 10; j++) c.quad(q(i, j + 1), q(i + 1, j + 1), q(i + 1, j), q(i, j), .5, t); };
-/** 貼在四面的線板框 */
-const panel = (w: Mesher, x: number, y: number, z: number, W: number, H: number, t: P) => { for (const e of [-1, 1]) { w.box(x + e * W / 2, y, z, .045, H + .045, .03, 1.2, t); w.box(x, y + e * H / 2, z, W, .045, .03, 1.2, t); } };
-
+import { BRASS, DARK, GREY, HAY, IRON, OAK, PINE, RUST, STEEL, TAU, WAX, bale, both, disc, lathe, panel, sack, shade, sheets, tools, trunk, type P, type Part } from './parts';
 /** 彩繪玻璃：菱格拼片，藍框、金十字與紅綠底；有幾片破了。用相乘混色，外面的光透進來才有顏色。at 把窗面座標換成世界座標 */
 export function stained(glass: Mesher, lead: Mesher, seed: number, W: number, H: number, at: (a: number, h: number, o: number) => P) {
   const R = rng(seed), X = 5, Y = 11, C: Record<string, P> = { b: [.10, .22, .85], r: [.85, .07, .08], g: [.14, .62, .24], y: [1, .66, .12], w: [.92, .86, .66], v: [.48, .14, .62] }, p = (i: number, j: number, o = 0): P => at((i / X - .5) * W, j / Y * H, o), hue = (i: number, j: number, k: number): P => { const e = i === 0 || i === X - 1 || j === 0 || j === Y - 1, c = e ? (i + j) % 2 ? 'b' : 'v' : i === 2 && j > 2 && j < 9 || j === 7 ? 'y' : j < 3 ? (i + j + k) % 2 ? 'g' : 'w' : (i + j + k) % 3 === 0 ? 'w' : (i + j) % 2 ? 'r' : 'b', t = .55 + R() * .5; return C[c].map(v => Math.min(1, v * t + .02)) as P; };
@@ -32,7 +13,7 @@ export function stained(glass: Mesher, lead: Mesher, seed: number, W: number, H:
 }
 /** 有碰撞的器物 */
 export function fixtures(): Record<keyof typeof MADE, Part[]> {
-  const G = {} as Record<keyof typeof MADE, Part[]>, M = () => new Mesher(), R = rng(4177);
+  const G = depotFixtures() as Record<keyof typeof MADE, Part[]>, M = () => new Mesher(), R = rng(4177);
   { // 祭壇：鑲板木座，鋪白色長巾
     const w = M(), c = M(), t = M(); w.box(0, .45, 0, 2.1, .9, .72, 1.4, OAK); w.box(0, .06, 0, 2.24, .12, .84, 1.4, DARK); w.box(0, .93, 0, 2.3, .08, .84, 1.4, DARK); for (const x of [-.72, 0, .72]) panel(w, x, .5, .365, .5, .6, DARK); c.box(0, .977, 0, .95, .012, .86, 1, [.80, .77, .68]); for (let k = 0; k < 8; k++) { const a = -.475 + k * .95 / 8, b = a + .95 / 8, o = k % 2 ? .012 : 0; both(c, [a, .52 + (k % 3) * .008, .432 + o], [b, .52 + (k % 2) * .008, .444 - o], [b, .98, .43], [a, .98, .43], 1, shade([.80, .77, .68], k % 2 ? 1 : .86)); } t.box(0, .72, .452, .05, .3, .004, 1, BRASS); t.box(0, .77, .452, .18, .05, .004, 1, BRASS); G.altar = [[w, 'wood'], [c, 'fabric'], [t, 'trim']]; }
   { // 講道臺：八角木桶、斜面讀經臺與攤開的書
@@ -87,7 +68,7 @@ export function fixtures(): Record<keyof typeof MADE, Part[]> {
 
 /** 只供觀看的裝飾：掛牆的底部在 0、背面貼 -z；鋪地的由 0 往上 */
 export function shown(): Record<keyof typeof SHOW, Part[]> {
-  const G: Record<string, Part[]> = {}, M = () => new Mesher(), R = rng(8123);
+  const G: Record<string, Part[]> = depotShown(), M = () => new Mesher(), R = rng(8123);
   { // 舊鐵床上的薄墊與毯子
     const c = M(), q = (i: number, j: number): P => [-.88 + i * .176, .13 + .02 * Math.sin(i * 1.7 + j * 1.1) - (j === 0 || j === 6 ? .1 : 0), -.42 + j * .14]; c.box(0, .05, 0, 1.8, .11, .76, .8, [.66, .60, .48]); for (let i = 3; i < 10; i++) for (let j = 0; j < 6; j++) both(c, q(i, j + 1), q(i + 1, j + 1), q(i + 1, j), q(i, j), .8, i === 3 || i === 8 ? [.60, .52, .36] : j % 3 ? [.36, .16, .12] : [.16, .17, .15]); G.mattress = [[c, 'fabric']]; }
   { const w = M(); w.box(0, .25, 0, .06, .5, .05, 1.2, DARK); w.box(0, .34, 0, .3, .06, .05, 1.2, DARK); G.smallcross = [[w, 'wood']]; }

@@ -59,7 +59,8 @@ export const wireGap = (l: [V2, V2][], x: number, z: number) => Math.min(...l.ma
 /** 斷橋東側殘存的橋面 */
 export const STUMP = { x: river(150) + 14, z: 150, w: 9, d: 7.4, top: .525 };
 /** 橋面與水泥車道：不長植物 */
-export function built(o: { drives: [number, number, number, number][] }, x: number, z: number) {
+export function built(o: { drives: [number, number, number, number][]; bits?: { n: string; x: number; z: number }[] }, x: number, z: number) {
+  /* 帳篷裡鋪了帆布 */ if (o.bits?.some(b => b.n === 'tarpfloor' && Math.abs(b.x - x) < 2.6 && Math.abs(b.z - z) < 4.3)) return true;
   const r = Math.abs(x - river(z)); if (r < 16.6 && BRIDGES.some(b => Math.abs(z - b) < ROAD + 1.2) || Math.abs(x - STUMP.x - .9) < 5.8 && Math.abs(z - STUMP.z) < 4.4) return true;
   for (const [ax, az, bx, bz] of o.drives) { if (Math.abs(x - ax) > 24 || Math.abs(z - az) > 24) continue; const f = foot([[ax, az], [bx, bz]], x, z); if (Math.hypot(x - f[0], z - f[1]) < 1.6) return true; } return false;
 }

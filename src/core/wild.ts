@@ -1,6 +1,7 @@
 import { base, BRIDGES, core, deep, dirt, EDGE_X, ground, HALF_X, HALF_Z, HILL, lot, noise, river, ROAD, tar } from './land';
 import { type Box, type Building, type Prop, type PropKind, rng, type Spot } from './city';
 import { AREAS, corners, gap, GRAVES, GREEN, into, type Lot, LOTS, out, RAIL, type Rect, type Street, STREETS, TRACKS, type V2, walk, WATERTOWER, within } from './town';
+import { depot, encamp, STOCK } from './venues';
 import { cover, openShops, supply, type Trade } from './shops';
 import { enrich, type Garage, storey } from './extras';
 import { thicken } from './grove';
@@ -21,7 +22,7 @@ export function wallsOf(s: Shed): Wall[] {
     let a = -L / 2; for (const h of s.holes.filter(q => q.side === side).sort((p, q) => p.at - q.at)) { put(a, h.at - h.w / 2, 0, s.h); put(h.at - h.w / 2, h.at + h.w / 2, 0, h.y0); put(h.at - h.w / 2, h.at + h.w / 2, h.y1, s.h); a = h.at + h.w / 2; } put(a, L / 2, 0, s.h); }
   for (const [x, z, hx, hz, y0 = 0] of s.inner) o.push({ x, z, hx, hz, y0, y1: s.h, side: 4 }); return o;
 }
-export interface Outskirts { buildings: Building[]; sheds: Shed[]; trees: Tree[]; props: Prop[]; boxes: Box[]; loot: { x: number; z: number }[]; /** 軍用武器箱 */ arms: { x: number; z: number }[]; /** 田地（x0,x1,z0,z1） */ fields: [number, number, number, number][]; /** 沿街電線經過的電桿 */ wires: V2[][]; /** 車道的起訖點 */ drives: [number, number, number, number][] }
+export interface Outskirts { /** 屋外的裝飾（世界座標，沒有碰撞）：n 為模型或 SHOW 名稱 */ bits: { n: string; x: number; z: number; yaw: number; y: number; lean?: number }[]; buildings: Building[]; sheds: Shed[]; trees: Tree[]; props: Prop[]; boxes: Box[]; loot: { x: number; z: number }[]; /** 軍用武器箱 */ arms: { x: number; z: number }[]; /** 田地（x0,x1,z0,z1） */ fields: [number, number, number, number][]; /** 沿街電線經過的電桿 */ wires: V2[][]; /** 車道的起訖點 */ drives: [number, number, number, number][] }
 /** 碼頭棧板（x0,x1,z0,z1），頂面高 .12 m */
 export const DOCKS: [number, number, number, number][] = [4, 14].map(z => { const x = river(z); return [x + 6.4, x + 14, z - 1.3, z + 1.3]; });
 /** 街道與邊界附近某條線的交點 */
@@ -41,7 +42,7 @@ function fit(s: Shed) {
 }
 /** 整張地圖的布局。R 為亂數；size 為各障礙尺寸 */
 export function settle(R: RNG, size: Record<PropKind, [number, number, number, number?]>): Outskirts {
-  const o: Outskirts = { buildings: [], sheds: [], trees: [], props: [], boxes: [], loot: [], arms: [], fields: [[-165, -141, 122, 206], [-128, -108, 172, 186]], wires: [], drives: [] }, own = new Map<Shed, Box[]>(), open = [...GATES, ...STARTS], id = () => Math.floor(R() * 1e6), H = Math.PI / 2;
+  const o: Outskirts = { bits: [], buildings: [], sheds: [], trees: [], props: [], boxes: [], loot: [], arms: [], fields: [[-165, -141, 122, 206], [-128, -108, 172, 186]], wires: [], drives: [] }, own = new Map<Shed, Box[]>(), open = [...GATES, ...STARTS], id = () => Math.floor(R() * 1e6), H = Math.PI / 2;
   /** 碰到已放好的東西 */ const busy = (x: number, z: number, r: number, list = o.boxes) => list.some(b => { if (b.y0 > 2 || Math.abs(x - b.x) > 24 || Math.abs(z - b.z) > 24) return false; const c = Math.cos(b.yaw), n = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * n) < b.hx + r && Math.abs(dx * n + dz * c) < b.hz + r; });
   /** 房舍、場地或已放好的東西 */ const over = (x: number, z: number, r: number) => lot(x, z) < r || busy(x, z, r), clear = (x: number, z: number, r: number) => open.every(s => Math.hypot(s.x - x, s.z - z) > r), wet = (x: number, z: number, m = 12) => Math.abs(x - river(z)) < m, inside = (x: number, z: number) => Math.abs(x) < HALF_X - 3 && Math.abs(z) < HALF_Z - 3;
   const rails = (x: number, z: number) => { let m = 1e9; for (let i = 1; i < RAIL.length; i++) { const [ax, az] = RAIL[i - 1], dx = RAIL[i][0] - ax, dz = RAIL[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
@@ -118,12 +119,13 @@ export function settle(R: RNG, size: Record<PropKind, [number, number, number, n
   for (const [x, z] of [[-150, -120], [-90, -190], [-10, -140], [100, -170], [-175, -100], [-170, 70], [130, -130], [185, -190], [0, -195], [-120, -90], [-125, 60], [120, 185], [-60, -120], [70, -140]]) if (!over(x, z, .6) && !deep(x, z)) loot(x, z);
   openShops(o, own, fit, walls); const put = (kind: PropKind, x: number, z: number, yaw = 0) => { const [hx, hz, h] = size[kind]; o.props.push({ kind, x, z, yaw, seed: Math.floor((Math.abs(x * 7.13 + z * 3.77) * 1000) % 1e6) }); o.boxes.push({ x, z, hx, hz, yaw, y0: 0, y1: h, kind, base: base(x, z) }); }; enrich(o, own, size, put, walls); cover(o, size, put);
   /* 形狀一致的物件，碰撞查詢才快 */ o.boxes = o.boxes.map(({ x, z, hx, hz, yaw, y0, y1, kind, base }) => ({ x, z, hx, hz, yaw, y0, y1, kind, base }));
+  /* 倉庫依用途清掉不合的貨架，由室內擺設重新安排 */ for (const s of o.sheds) { const keep = s.kind === 'warehouse' ? STOCK[depot(s)] : s.use === 'sheriff' || s.use === 'gas' ? () => false : undefined; if (!keep) continue; const drop = (q: { kind: string; x: number; z: number }) => (q.kind === 'rack' || q.kind === 'crate' || q.kind === 'drum' || q.kind === 'milcrate' || s.use === 'sheriff' && q.kind === 'shelfs' || s.use === 'gas' && q.kind === 'counter') && gap(s, q.x, q.z) < 0 && !keep(q.kind), gone = new Set(o.props.filter(q => drop(q)).map(q => `${q.x},${q.z}`)); o.props = o.props.filter(q => !gone.has(`${q.x},${q.z}`)); o.boxes = o.boxes.filter(q => q.kind === 'shed' || q.kind === 'roof' || !gone.has(`${q.x},${q.z}`)); }
   /* 教堂的長椅由室內擺設重新排過 */ { const c = o.sheds.find(s => s.kind === 'chapel')!, mine = (q: { kind: string; x: number; z: number }) => q.kind === 'pew' && gap(c, q.x, q.z) < 0; o.props = o.props.filter(q => !mine(q)); o.boxes = o.boxes.filter(q => !mine(q)); }
   // ── 隔間與家具：自成一組亂數，不影響屋外的擺設 ──
   for (const s of o.sheds) { const Q = rng(s.seed + 5), n = s.inner.length, b = base(s.x, s.z), yard = o.boxes.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 32), near = <T extends { x: number; z: number }>(a: T[]) => a.filter(q => Math.hypot(q.x - s.x, q.z - s.z) < 20);
     furnish(s, Q, size, (kind, u, v, yaw, y = 0) => { const [x, z] = out(s, u, v), [hx, hz, h] = size[kind], a = s.yaw + yaw; o.props.push({ kind, x, z, yaw: a, seed: Math.floor(Q() * 1e6), ...(y ? { y } : {}) }); o.boxes.push({ x, z, hx, hz, yaw: a, y0: y, y1: y + h, kind, base: b }); }, near([...o.loot, ...o.arms]), near(o.props), (x, z) => busy(x, z, .43, yard));
     for (const [u, v, hx, hz, y0 = 0] of s.inner.slice(n)) { const [x, z] = out(s, u, v); o.boxes.push({ x, z, hx, hz, yaw: s.yaw, y0, y1: s.h, kind: 'shed', base: b }); } }
-  tidy(o, size); supply(o, (x, z, r) => busy(x, z, r, o.boxes)); thicken(o); return o;
+  tidy(o, size); supply(o, (x, z, r) => busy(x, z, r, o.boxes)); thicken(o); encamp(o, size); return o;
 }
 /** 到最近房舍外牆的距離 */
 const gapAll = (x: number, z: number) => { let m = 1e9; for (const l of LOTS) if (Math.abs(l.x - x) < 40 && Math.abs(l.z - z) < 40) m = Math.min(m, gap(l, x, z)); return m; };
