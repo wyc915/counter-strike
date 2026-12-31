@@ -1,6 +1,6 @@
 /** 廢棄小鎮的場景資料：建物、障礙、出生點與逃生點。純資料，畫面與判定共用同一份。單位 m，y 向上。 */
 export interface Box { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number; kind: PropKind | 'building' | 'shed' | 'roof' | 'wall' | 'rail' | 'dock'; /** 所在地形高度；y0、y1 由此起算 */ base?: number }
-export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter' | 'drum' | 'bin' | 'utility' | 'hydrant' | 'sofa' | 'stove' | 'rack' | 'shelfs' | 'milcrate' | 'tank' | 'boxcar' | 'tower' | 'tent' | 'camp' | 'generator' | 'swing' | 'picnic' | 'picket' | 'silo' | 'hay' | 'tractor' | 'boat' | 'logpile' | 'firepit' | 'log' | 'stump' | 'rock' | 'mast' | 'post' | 'pole' | 'watertower' | 'grave' | 'bench' | 'mailbox' | 'pew' | 'bed' | 'counter' | 'schoolbus' | 'pylon' | 'table' | 'wardrobe' | 'dresser' | 'tv' | 'fridge' | 'cabinet' | 'armchair' | 'nightstand' | 'bookcase' | 'coffee' | 'burner' | 'conveyor' | 'lumber' | 'sawdust' | 'sawbench' | 'burnbarrel' | 'hesco' | 'flag' | 'dish' | 'fueltank' | 'radio' | 'windpump' | 'trough' | 'wagon' | 'scarecrow' | 'slide' | 'climber' | 'seesaw' | 'bleacher' | 'hedge' | 'firewood' | 'stonewall' | 'camper' | 'range' | 'hutch' | 'rocker' | 'desk' | 'sink' | 'bath' | 'toilet' | 'clock' | 'cooler' | 'chairlift' | 'toolcart' | 'drill' | 'barrel' | 'patio' | 'bike' | 'settle' | 'flowerbox';
+export type PropKind = 'car' | 'van' | 'bus' | 'barrier' | 'container' | 'dumpster' | 'rubble' | 'lamp' | 'tree' | 'kiosk' | 'sandbag' | 'fence' | 'crate' | 'pump' | 'canopy' | 'planter' | 'drum' | 'bin' | 'utility' | 'hydrant' | 'sofa' | 'stove' | 'rack' | 'shelfs' | 'milcrate' | 'tank' | 'boxcar' | 'tower' | 'tent' | 'camp' | 'generator' | 'swing' | 'picnic' | 'picket' | 'silo' | 'hay' | 'tractor' | 'boat' | 'logpile' | 'firepit' | 'log' | 'stump' | 'rock' | 'mast' | 'post' | 'pole' | 'watertower' | 'grave' | 'bench' | 'mailbox' | 'pew' | 'bed' | 'counter' | 'schoolbus' | 'pylon' | 'table' | 'wardrobe' | 'dresser' | 'tv' | 'fridge' | 'cabinet' | 'armchair' | 'nightstand' | 'bookcase' | 'coffee' | 'burner' | 'conveyor' | 'lumber' | 'sawdust' | 'sawbench' | 'burnbarrel' | 'hesco' | 'flag' | 'dish' | 'fueltank' | 'radio' | 'windpump' | 'trough' | 'wagon' | 'scarecrow' | 'slide' | 'climber' | 'seesaw' | 'bleacher' | 'hedge' | 'firewood' | 'stonewall' | 'camper' | 'range' | 'hutch' | 'rocker' | 'desk' | 'sink' | 'bath' | 'toilet' | 'clock' | 'cooler' | 'chairlift' | 'toolcart' | 'drill' | 'barrel' | 'patio' | 'bike' | 'settle' | 'flowerbox' | Fixture;
 /** 進不去的樓房：位置與方向同 town.ts 的矩形 */
 export interface Building extends Rect { floors: number; style: number; seed: number; ruin: number; /** 沒有店面 */ plain: boolean; /** 店面朝 +v（1）或 -v（-1） */ front: 1 | -1; use: 'shop' | 'hall' | 'school'; /** 一樓開放進入（牆面改由 Shed 畫） */ open?: Trade }
 export interface Prop { kind: PropKind; x: number; z: number; yaw: number; seed: number; /** 疊放高度 */ y?: number }
@@ -8,6 +8,7 @@ export interface Spot { x: number; z: number; yaw: number; name: string }
 export interface City { buildings: Building[]; props: Prop[]; boxes: Box[]; spawns: Spot[]; exits: Spot[]; loot: { x: number; z: number }[]; sheds: Outskirts['sheds']; trees: Outskirts['trees']; arms: Outskirts['arms']; fields: Outskirts['fields']; wires: Outskirts['wires']; drives: Outskirts['drives'] }
 
 import { carOf, CARS } from './cars';
+import { type Fixture, fixtureSizes } from './fixtures';
 import { settleIn, STYLES } from './furniture';
 import { base, depth, HALF_X, HALF_Z } from './land';
 import { gap, type Rect } from './town';
@@ -16,7 +17,7 @@ import { GATES, type Outskirts, settle, STARTS } from './wild';
 export { base, depth, drag, ground, HALF_X, HALF_Z, KERB, ROAD, stand, WALK } from './land';
 export function rng(seed: number) { let a = seed | 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 /** 各障礙的半長、半寬與高度（沿 yaw=0 時 x 為長邊） */
-export const SIZE: Record<PropKind, [number, number, number, number?]> = {
+export const SIZE: Record<PropKind, [number, number, number, number?]> = { ...fixtureSizes(),
   car: [2.25, .9, 1.42], van: [2.6, 1.0, 2.15], bus: [5.8, 1.25, 3.05], barrier: [1.5, .3, .82], container: [3.05, 1.22, 2.6], dumpster: [.95, .62, 1.3], rubble: [2.1, 1.7, 1.1], lamp: [.12, .12, 7], tree: [.22, .22, 6],
   kiosk: [1.5, 1.1, 2.6], sandbag: [1.3, .35, .95], fence: [2, .05, 2.2], crate: [.6, .6, 1.1], pump: [.45, .3, 1.7], canopy: [0, 0, 0], planter: [1.1, 1.1, .6],
   drum: [.32, .32, .9], bin: [.36, .28, .9], utility: [.46, .22, 1.12], hydrant: [.15, .15, .8], sofa: [.9, .435, .88], stove: [.3, .3, .86],

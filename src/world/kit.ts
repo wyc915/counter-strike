@@ -6,6 +6,7 @@ import wildUrl from '../assets/scene/wild.glb?url';
 import floraUrl from '../assets/scene/flora.glb?url';
 import carsUrl from '../assets/scene/cars.glb?url';
 import homeUrl from '../assets/scene/home.glb?url';
+import venueUrl from '../assets/scene/venue.glb?url';
 import { bytes } from '../core/bytes';
 export interface Part { g: THREE.BufferGeometry; m: THREE.MeshStandardMaterial }
 export type Kit = Record<string, Part[]>;
@@ -25,6 +26,9 @@ export const loadCars = () => cars ??= parse(carsUrl);
 let home: Promise<Kit> | undefined;
 /** 家具與日用品，由 tools/home.mjs 打包；尺寸表在 home.json */
 export const loadHome = () => home ??= parse(homeUrl);
+let venue: Promise<Kit> | undefined;
+/** 教堂、農場、倉庫、學校等場所的專用器物，同樣由 tools/home.mjs 打包 */
+export const loadVenue = () => venue ??= parse(venueUrl);
 /** 立面模組寬 3 m，原點在右緣；擺放時一律以中心對位 */
 export const MODULE_X = 1.5, FACADE = /^(win_|door_|crown)/;
 async function parse(url: string): Promise<Kit> {

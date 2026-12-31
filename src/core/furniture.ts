@@ -1,8 +1,8 @@
 /** 家具的款式：同一種家具有好幾件模型，依擺放時的亂數決定用哪一件。畫面、碰撞與桌上物品共用這份表。純資料 */
-import sizes from '../assets/scene/home.json';
+import { DIM } from './dims';
 import type { Prop, PropKind } from './city';
-/** 模型的寬、高、深（m），由 tools/home.mjs 量得 */
-export const DIM = sizes as unknown as Record<string, [number, number, number]>;
+import { fixtureStyles } from './fixtures';
+export { DIM };
 /** 可以放東西的平面：高度、左右各多寬、前後範圍、上方淨空 */
 export type Top = [y: number, w: number, z0: number, z1: number, room: number];
 export interface Style { /** 名稱與相對位置 */ parts: [n: string, x?: number, y?: number, z?: number, turn?: number][]; /** 半長、半寬、高 */ size: [number, number, number]; tops: Top[] }
@@ -11,7 +11,7 @@ const up = 9, DRESSER_A = one('dresser_a', [[.78, .56, -.22, .20, up]]), STAND =
 /** 電視機擺在矮櫃上 */
 const set = (tv: string, base: Style, y: number): Style => ({ parts: [...base.parts, [tv, 0, y]], size: [Math.max(base.size[0], DIM[tv][0] / 2), Math.max(base.size[1], DIM[tv][2] / 2), y + DIM[tv][1]], tops: base === STAND ? base.tops : [] });
 const shelves = (ys: number[], w: number, z0: number, z1: number, last = up): Top[] => ys.map((y, i) => [y, w, z0, z1, i < ys.length - 1 ? ys[i + 1] - y - .035 : last]);
-export const STYLES: Partial<Record<PropKind, Style[]>> = {
+export const STYLES: Partial<Record<PropKind, Style[]>> = { ...fixtureStyles(),
   bed: [one('bed_a', [], .62), one('bed_b', [], .62), one('bed_c', [], .5)],
   wardrobe: [one('wardrobe_a', [[2, .5, -.26, .18, .6]]), one('wardrobe_b', [[1.7, .5, -.28, .18, .8]])],
   dresser: [DRESSER_A, one('dresser_b', [[1, .5, -.22, .21, up]]), one('dresser_c', [[1.05, .53, -.25, .18, up]])],

@@ -25,6 +25,10 @@ export function bake(r: THREE.WebGLRenderer, body: string, T: number, px: number
   const old = r.getRenderTarget(); for (const [m, t] of [[m1, a], [m2, b]] as const) { q.material = m; r.setRenderTarget(t); r.render(sc, cam); } r.setRenderTarget(old); a.dispose(); m1.dispose(); m2.dispose();
   return { map: b.textures[0], normal: b.textures[1], orm: b.textures[2], size: T };
 }
+/** 乾草：一根根交錯的草莖，數層剪切過的長條格疊起來，四邊可以接續 */
+export const strawTile = (r: THREE.WebGLRenderer) => bake(r, `float top=-1.; col=vec3(.10,.065,.022); for(int i=0;i<14;i++){ float f=float(i),k=float(i%5-2),n=i%2==0?96.:120.; vec2 q=i%3==0?u.yx:u; float x=(q.x+k*q.y)*n+f*7.,c=mod(floor(x),n),a=fract(x)-.5,m=3.+float(i%3),y=q.y*m+h2(vec2(c+3.,f))*m,j=mod(floor(y),m),b=fract(y)-.5; vec2 s=vec2(c*1.3+f*11.,j+f*5.); if(h2(s)<.42)continue; float w=.30+.2*h2(s+4.),e=1.-abs(a+.1*sin(b*5.+c))/w; if(e<0.||abs(b)>.30+.19*h2(s+8.))continue; float z=h2(s+2.)*.7+f*.05+e*.12; if(z<top)continue; top=z; float t=h2(s+6.); col=mix(vec3(.34,.225,.075),vec3(.66,.50,.23),t)*(.45+.55*sqrt(e))*(.55+.45*z); if(t>.93)col*=vec3(.75,.95,.7); hgt=z*.012; } rough=.93; col=pow(col,vec3(2.2)); /* 直接存線性值 */`, 1.1, 1024);
+/** 布料：平織紋理，帶一點皺褶與褪色 */
+export const fabricTile = (r: THREE.WebGLRenderer) => bake(r, `vec2 q=u*180.,c=floor(q),f=fract(q)-.5; float o=mod(c.x+c.y,2.),w=o>.5?1.-abs(f.x)*1.7:1.-abs(f.y)*1.7,fold=fb(u,3.),dye=fb(u+.4,6.); col=vec3(.80)*(.62+.38*w)*(.84+.32*dye)*(.94+.12*h2(vec2(o>.5?c.x:c.y,o)+9.)); float st=sm(.60,.72,fb(u+.2,4.)); col*=mix(vec3(1.),vec3(.80,.74,.64),st); hgt=w*.0006+fold*.02; rough=.96; col=pow(col,vec3(2.2));`, 1, 1024);
 export const NOISE2 = { value: null as THREE.Texture | null };
 /** 帶風化效果的標準材質：以世界座標疊上污漬、雨痕與青苔，避免重複感 */
 export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wear?: number; moss?: number; streak?: number; glsl?: string; repeat?: number } = {}) {

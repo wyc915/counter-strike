@@ -8,7 +8,7 @@ import { Forest } from './forest';
 import { setClock } from './flow';
 import { driftwood, water } from './water';
 import { LINING } from './interior';
-import { loadFlora, loadCars, loadHome, loadKit, loadWild } from './kit';
+import { loadFlora, loadCars, loadHome, loadKit, loadVenue, loadWild } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
 import { blinds, outskirts } from './outskirts';
@@ -19,7 +19,7 @@ import { Stream } from './stream';
 import { bridges, terrain } from './terrain';
 import { Skin, type Skinned } from './skin';
 import { CARS, weathered } from './vehicles';
-import { makeTiles, NOISE2, sceneUrl, surface } from './tiles';
+import { makeTiles, NOISE2, sceneUrl, surface, strawTile, fabricTile } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
 /** 天上看到的月亮比打光的方向低，平視就看得見；方位相同，影子方向仍一致 */
@@ -40,7 +40,7 @@ const FLAT = new Set<Mat>(['decal', 'sign', 'rubble', 'paving', 'paint', 'lining
 function paint() { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.onBeforeCompile = s => { s.uniforms.nz = NOISE2; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=(modelMatrix*vec4(position,1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; uniform sampler2D nz;').replace('#include <color_fragment>', '#include <color_fragment>\n{ float a=texture2D(nz,vQ*.6).b,b=texture2D(nz,vQ*.13+.3).g,c=texture2D(nz,vQ*2.7).r; if(a*.45+b*.35+c*.2<.46)discard; diffuseColor.rgb*=.55+.6*a; }'); }; return m; }
 
 /** 各材質被子彈打到時算哪一種；沒列的（貼花、標線）子彈直接穿過 */
-const SURF: Partial<Record<Mat, Skinned>> = { brick: 'stone', plaster: 'stone', concrete: 'stone', panel: 'stone', lining: 'stone', rubble: 'stone', asphalt: 'stone', paving: 'stone', metal: 'metal', corrug: 'metal', shutter: 'metal', sign: 'metal', trim: 'trim', wood: 'wood', siding: 'wood', cloth: 'soft', soil: 'soil', dark: 'soft' };
+const SURF: Partial<Record<Mat, Skinned>> = { brick: 'stone', plaster: 'stone', concrete: 'stone', panel: 'stone', lining: 'stone', rubble: 'stone', asphalt: 'stone', paving: 'stone', metal: 'metal', corrug: 'metal', shutter: 'metal', sign: 'metal', trim: 'trim', wood: 'wood', siding: 'wood', cloth: 'soft', straw: 'soft', fabric: 'soft', soil: 'soil', dark: 'soft' };
 /** 場景模型與其他材質，由名稱判斷 */
 export function surfOf(m: THREE.Material): Skinned | undefined { const s = m as THREE.MeshStandardMaterial; if (m instanceof THREE.ShaderMaterial || m.alphaTest > 0 || m.transparent && !m.depthWrite) return; if (m.transparent && !/utility|aircon/.test(m.name) || /pane|glass/i.test(m.name) || m instanceof THREE.MeshBasicMaterial) return 'glass'; if (!s.isMeshStandardMaterial) return; /* 木紋旅行車也是鐵皮 */ if (m.name.startsWith('veh_')) return 'metal'; const n = m.name, h = /^home_(cloth|wood|metal|stone|glass)_/.exec(n)?.[1]; if (h) return h === 'cloth' ? 'soft' : h as Skinned;
   return /sofa|trashbag|cardboard|tyre|cloth|covered|plastic/i.test(n) ? 'soft' : /wood|crate|stump|trunk/i.test(n) ? 'wood' : /rock|stone|barrier|concrete|facade/i.test(n) ? 'stone' : /veh_|metal|steel|barrel|hydrant|utility|lamp|fence|jerry|generator|aircon|shutter|escape|can_/i.test(n) ? 'metal' : 'stone'; }
@@ -54,7 +54,7 @@ export class CityView {
     this.mats = {
       brick: surface(t.brick, { ...v, wear: .5, streak: .35 }), plaster: surface(t.plaster, { ...v, wear: .45, streak: .45 }), concrete: surface(t.concrete, { ...v, wear: .5, streak: .4 }), panel: surface(t.panel, { ...v, wear: .5, streak: .45 }), dark: new THREE.MeshStandardMaterial({ color: 0x060606, roughness: 1, ...ds }),
       metal: surface(t.metal, { ...v, moss: .2, metalness: .4, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.6)*.8;' }), wood: surface(t.wood, { ...v, moss: .2 }), corrug: surface(t.corrug, { ...v, moss: .3, streak: .35, metalness: .45, glsl: CORRUG }), shutter: surface(t.shutter, { ...v, moss: .1, streak: .5, metalness: .5, ...ds }), paving: surface(t.paving, { ...v, moss: 0, glsl: 'wet=.55*sm(.63,.71,n1*.5+n2*.5); diffuseColor.rgb*=1.-.4*wet;' }), soil: surface(t.soil, { ...v, moss: 0, glsl: 'wet=.6*sm(.67,.73,n1*.6+n2*.4); diffuseColor.rgb*=.75-.3*wet;' }), trim: surface(t.metal, { ...v, moss: .1, metalness: .35, glsl: 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.45);' }), rubble: surface(t.rubble, { ...v, moss: .15 }),
-      cloth: surface(t.concrete, { ...v, moss: 0, wear: .8, ...ds }), sign: signMaterial(this.time), decal: new THREE.MeshStandardMaterial({ map: dm, vertexColors: true, roughness: .85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      fabric: surface(fabricTile(r), { ...v, moss: 0, wear: .5, ...ds }), straw: surface(strawTile(r), { ...v, moss: 0, wear: .35, ...ds }), cloth: surface(t.concrete, { ...v, moss: 0, wear: .8, ...ds }), sign: signMaterial(this.time), decal: new THREE.MeshStandardMaterial({ map: dm, vertexColors: true, roughness: .85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       asphalt: surface(t.asphalt, { ...v, moss: 0, glsl: 'wet=.88*sm(.585,.65,n1*.55+n2*.45); diffuseColor.rgb*=1.-.5*wet;' }), paint: paint(),
       lining: surface(t.concrete, { ...v, wear: 0, moss: 0, streak: .12, glsl: LINING }),
       siding: surface(t.wood, { ...v, normalScale: new THREE.Vector2(.25, .25), aoMapIntensity: .2, wear: .7, moss: .5, streak: .45, glsl: 'if(abs(wn.y)<.5){ float b=fract(vW.y/.19); diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*.30,.88)*mix(.34,1.,sm(.0,.16,b))*(1.12-.22*b); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.17,.135)*(.5+n3),sm(.60,.72,n2*.6+n3*.4)*.8); }' }),
@@ -67,7 +67,7 @@ export class CityView {
     this.far.kinds(['milcrate', 'jerry', 'generator', 'picnic', 'log', 'stump', 'rock_b', 'firepit'], 80, 60, true); this.far.kinds(['shelf'], 32, 44);
     { /* 家具看得遠一點，小東西走近才畫；放在屋外的會投影 */ const big = new Set(Object.values(STYLES).flatMap(l => l.flatMap(s => s.parts.map(q => q[0])))), OPEN = /^(arm_c|patio|bike|seatbench|planterbox|gas|gnome|chalk|pot|compost|bucket|hose)$/; for (const n of Object.keys(DIM)) { const l = Math.max(...DIM[n]); (big.has(n) ? this.far : this.near).kinds([n], big.has(n) ? 38 : l > .5 ? 26 : 15, big.has(n) ? 48 : 90, OPEN.test(n)); } }
     this.sky(scene, view); terrain(this.city, this.root, t, wait, scene.environment); water(this.root, this.time, quality); this.forest = new Forest(r, city, this.root, t.soil, wait, this.time, quality, scene.environment); this.dress(); this.makeFlare(); if (!quality) this.night.spots.forEach(q => { q.castShadow = false; }); scene.userData.fx = true; scene.add(this.root, ...this.night.spots, ...this.night.spots.map(s => s.target));
-    this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora(), loadCars(), loadHome()]).then(([a, b, c, d, e]) => { const k = { ...a, ...b, ...c, ...weathered(d), ...e }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); driftwood(this.root, k, quality); }), ...wait]).then(() => { const go = () => { if (this.skin.warm()) setTimeout(go, 4); }; go(); });
+    this.ready = Promise.all([Promise.all([loadKit(), loadWild(), loadFlora(), loadCars(), loadHome(), loadVenue()]).then(([a, b, c, d, e, v]) => { const k = { ...a, ...b, ...c, ...weathered(d), ...e, ...v }; this.near.attach(k); this.far.attach(k); this.forest.attach(k); driftwood(this.root, k, quality); }), ...wait]).then(() => { const go = () => { if (this.skin.warm()) setTimeout(go, 4); }; go(); });
   }
   private dress() {
     const inside = new Map<string, Partial<Record<Mat, Mesher>>>(), zones = new Map<string, { m: Partial<Record<Mat, Mesher>>; p: Panes }>(), at = (x: number, z: number) => { const k = zone(x, z); let q = zones.get(k); if (!q) zones.set(k, q = { m: {}, p: new Panes() }); return q; }, M = (x: number, z: number, m: Mat) => at(x, z).m[m] ??= new Mesher();

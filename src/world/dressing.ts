@@ -4,6 +4,7 @@ import { core, dirt, HALF_X, HALF_Z, lot, river, tar } from '../core/land';
 import { type City, ground as gy, type Prop, type PropKind, rng, SIZE } from '../core/city';
 import { Around, built, drops, lean, type Rest, rest, twist } from '../core/place';
 import { indoors } from '../core/rooms';
+import { surfaceOf } from '../core/fixtures';
 import { gap, GREEN, out, STREETS, type V2, walk, within } from '../core/town';
 import { decal, type Mat, type Panes } from './buildings';
 import { carOf } from '../core/cars';
@@ -44,7 +45,7 @@ export function props(Y: Yard) {
   const o = new THREE.Object3D(), col = new THREE.Color(), CON = [0x8a3020, 0x2c5a7a, 0x4c6a3c, 0xa07828], lamps: { i: number; m: THREE.Matrix4 }[] = [], plaza = (p: Prop) => within(GREEN, p.x, p.z);
   const cells = new Map<string, { ps: Prop[]; parts: Piece[]; k: string }>(), put = (k: string, parts: Piece[], p: Prop) => { const c = `${k}|${cellOf(p.x, p.z, 74)}`, l = cells.get(c); if (l) l.ps.push(p); else cells.set(c, { ps: [p], parts, k }); };
   let at: Rest = { y: 0, rx: 0, rz: 0 }; const air = new Around(city), kit = (n: string, p: Prop, dx = 0, dy = 0, dz = 0, s = 1, turn = 0, tint = 1) => { const [a, b, c] = lean(at, p.yaw, dx, dy, dz), [rx, rz] = twist(at, turn); far.add(n, p.x + a, at.y + b, p.z + c, p.yaw + turn, s, 0, 0, rx, rz, tint); }, fire = (x: number, y: number, z: number, s: number) => { fires.push([x, y, z, s]); night.add({ x, y: y + .85, z, color: 0xff7a26, power: 27 * s, range: 13, flick: 2 }); }, fires: number[][] = [];
-  for (const p of city.props) { const R = rng(p.seed + 9), k = p.kind; if (NEW.has(k)) continue; at = rest(p, SIZE[k], city.sheds); const y = at.y - (p.y ?? 0);
+  for (const p of city.props) { const R = rng(p.seed + 9), k = p.kind; if (NEW.has(k) || surfaceOf(k)) continue; at = rest(p, SIZE[k], city.sheds); const y = at.y - (p.y ?? 0);
     const car = carOf(k, p.seed); if (car === 'covered') kit('covered_car', p, 0, 0, 0, 1, Math.PI / 2, .8 + R() * .5);
     else if (car) { /* 癟胎讓車身略沉、歪一邊；校車保留黃色，市區公車是褪色的灰綠 */ const own = car === 'sedan' || car === 'wagon' || car === 'saloon', c = k === 'schoolbus' ? SCHOOL : k === 'bus' ? CITY : own ? COATS[Math.floor(R() * COATS.length)] : car === 'woody' ? COATS[[3, 9, 1, 4][Math.floor(R() * 4)]] : (car.startsWith('burnt') ? .5 : .82) + R() * .22, [a, b, d] = lean(at, p.yaw, 0, -.03, 0), [rx, rz] = twist(at, 0), roll = (R() - .5) * .035, pitch = (R() - .5) * .018;
       for (const [set, n] of [[near, car], [far, `${car}_far`]] as const) set.add(n, p.x + a, at.y + b, p.z + d, p.yaw, 1, 0, 0, rx + roll, rz + pitch, c);
