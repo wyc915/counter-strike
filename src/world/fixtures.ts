@@ -2,6 +2,7 @@
 import { rng } from '../core/city';
 import type { MADE, SHOW } from '../core/fixtures';
 import { depotFixtures, depotShown } from './depots';
+import { groundFixtures, groundShown } from './monuments';
 import { Mesher } from './mesh';
 import { BRASS, DARK, GREY, HAY, IRON, OAK, PINE, RUST, STEEL, TAU, WAX, bale, both, disc, lathe, panel, sack, shade, sheets, tools, trunk, type P, type Part } from './parts';
 /** 彩繪玻璃：菱格拼片，藍框、金十字與紅綠底；有幾片破了。用相乘混色，外面的光透進來才有顏色。at 把窗面座標換成世界座標 */
@@ -13,7 +14,7 @@ export function stained(glass: Mesher, lead: Mesher, seed: number, W: number, H:
 }
 /** 有碰撞的器物 */
 export function fixtures(): Record<keyof typeof MADE, Part[]> {
-  const G = depotFixtures() as Record<keyof typeof MADE, Part[]>, M = () => new Mesher(), R = rng(4177);
+  const G = ({ ...depotFixtures(), ...groundFixtures() }) as Record<keyof typeof MADE, Part[]>, M = () => new Mesher(), R = rng(4177);
   { // 祭壇：鑲板木座，鋪白色長巾
     const w = M(), c = M(), t = M(); w.box(0, .45, 0, 2.1, .9, .72, 1.4, OAK); w.box(0, .06, 0, 2.24, .12, .84, 1.4, DARK); w.box(0, .93, 0, 2.3, .08, .84, 1.4, DARK); for (const x of [-.72, 0, .72]) panel(w, x, .5, .365, .5, .6, DARK); c.box(0, .977, 0, .95, .012, .86, 1, [.80, .77, .68]); for (let k = 0; k < 8; k++) { const a = -.475 + k * .95 / 8, b = a + .95 / 8, o = k % 2 ? .012 : 0; both(c, [a, .52 + (k % 3) * .008, .432 + o], [b, .52 + (k % 2) * .008, .444 - o], [b, .98, .43], [a, .98, .43], 1, shade([.80, .77, .68], k % 2 ? 1 : .86)); } t.box(0, .72, .452, .05, .3, .004, 1, BRASS); t.box(0, .77, .452, .18, .05, .004, 1, BRASS); G.altar = [[w, 'wood'], [c, 'fabric'], [t, 'trim']]; }
   { // 講道臺：八角木桶、斜面讀經臺與攤開的書
@@ -68,7 +69,7 @@ export function fixtures(): Record<keyof typeof MADE, Part[]> {
 
 /** 只供觀看的裝飾：掛牆的底部在 0、背面貼 -z；鋪地的由 0 往上 */
 export function shown(): Record<keyof typeof SHOW, Part[]> {
-  const G: Record<string, Part[]> = depotShown(), M = () => new Mesher(), R = rng(8123);
+  const G: Record<string, Part[]> = { ...depotShown(), ...groundShown() }, M = () => new Mesher(), R = rng(8123);
   { // 舊鐵床上的薄墊與毯子
     const c = M(), q = (i: number, j: number): P => [-.88 + i * .176, .13 + .02 * Math.sin(i * 1.7 + j * 1.1) - (j === 0 || j === 6 ? .1 : 0), -.42 + j * .14]; c.box(0, .05, 0, 1.8, .11, .76, .8, [.66, .60, .48]); for (let i = 3; i < 10; i++) for (let j = 0; j < 6; j++) both(c, q(i, j + 1), q(i + 1, j + 1), q(i + 1, j), q(i, j), .8, i === 3 || i === 8 ? [.60, .52, .36] : j % 3 ? [.36, .16, .12] : [.16, .17, .15]); G.mattress = [[c, 'fabric']]; }
   { const w = M(); w.box(0, .25, 0, .06, .5, .05, 1.2, DARK); w.box(0, .34, 0, .3, .06, .05, 1.2, DARK); G.smallcross = [[w, 'wood']]; }

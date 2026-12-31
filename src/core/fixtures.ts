@@ -19,17 +19,21 @@ export const MADE = {
   boatstand: [2.3, .85, 1.55, 'wood'], outboard: [.34, .34, 1.32, 'metal'], crabpot: [.42, .32, .8, 'wood'],
   // 軍營
   litter: [1.05, .32, .82, 'cloth'], drip: [.22, .22, 1.85, 'metal'], maptable: [1.05, .6, .84, 'wood'], fieldradio: [.55, .32, 1.25, 'metal'], ammostack: [.82, .56, .86, 'wood'], fieldstove: [.5, .4, 1.0, 'metal'],
+  // 屋外：廣場、墓園、水塔、貨運場與學校
+  plinth: [1.25, .85, 1.5, 'stone'], plinth_s: [.8, .85, .7, 'stone'], flowerbed: [1.0, 1.0, .56, 'stone'], gazebopost: [.08, .08, 2.6, 'wood'], awningpole: [.04, .04, 2.2, 'metal'], queue: [1.04, .22, 1.08, 'metal'], noticeboard: [.92, .1, 2.0, 'wood'], tomb: [1.65, 1.35, 3.15, 'stone'], gatepost: [.3, .3, 2.3, 'stone'], mound: [.55, 1.1, .55, 'cloth'], coffin: [.36, 1.0, .5, 'wood'],
+  ctrlbox: [.55, .42, 1.7, 'metal'], valves: [1.1, .3, 1.2, 'metal'], craneleg: [.3, 2.3, 8.9, 'metal'], reel: [.42, .62, 1.24, 'wood'], bikerack: [1.35, .4, .85, 'metal'], hoop: [.7, .62, 3.6, 'metal'], schoolsign: [1.35, .16, 1.9, 'wood'],
   // 獵屋與廣播站
   heater: [.3, .32, 1.1, 'metal'], bunk: [1.0, .42, 1.62, 'wood'], racks: [.31, .3, 1.96, 'metal'], mixer: [.95, .42, .8, 'metal'],
 } satisfies Record<string, [number, number, number, Kind, Top[]?]>;
 /** 模型器物：名稱與模型相同（assets/scene/venue.glb） */
 export const MODEL = {
-  statue: ['stone'], handtruck: ['metal'], compressor: ['metal'], welder: ['metal'], shopcart: ['metal', [[1.36, .7, -.45, .45, 9]]], bedframe: ['metal', [[.42, .8, -.34, .34, up]]], stepladder: ['wood'], tub: ['wood'], spinwheel: ['wood'], chest_a: ['wood', [[.347, .36, -.17, .17, up]]], chest_b: ['wood', [[.463, .52, -.22, .22, up]]], drawers: ['wood', [[1.0, .5, -.2, .2, .4], [1.44, .5, -.2, .2, .34]]], foldtable: ['wood', [[.44, .22, -.23, .23, up]]], roundtable: ['wood', [[.78, .36, -.36, .36, up]]], daybed: ['cloth'], ammocase: ['wood', [[.28, .28, -.18, .18, up]]], cubby: ['wood', [[1.556, .48, -.15, .15, .5]]],
+  statue: ['stone'], handtruck: ['metal'], compressor: ['metal'], irongate: ['metal'], welder: ['metal'], shopcart: ['metal', [[1.36, .7, -.45, .45, 9]]], bedframe: ['metal', [[.42, .8, -.34, .34, up]]], stepladder: ['wood'], tub: ['wood'], spinwheel: ['wood'], chest_a: ['wood', [[.347, .36, -.17, .17, up]]], chest_b: ['wood', [[.463, .52, -.22, .22, up]]], drawers: ['wood', [[1.0, .5, -.2, .2, .4], [1.44, .5, -.2, .2, .34]]], foldtable: ['wood', [[.44, .22, -.23, .23, up]]], roundtable: ['wood', [[.78, .36, -.36, .36, up]]], daybed: ['cloth'], ammocase: ['wood', [[.28, .28, -.18, .18, up]]], cubby: ['wood', [[1.556, .48, -.15, .15, .5]]],
 } satisfies Record<string, [Kind, Top[]?]>;
 export type Fixture = keyof typeof MADE | keyof typeof MODEL;
 /** 只看得到、沒有碰撞的裝飾：寬、高、深。掛牆的中心貼牆、鋪地的高度為 0 */
 export const SHOW: Record<string, [number, number, number]> = {
   oars: [.5, 2.4, .1], wanted: [.95, .7, .02], cigs: [1.9, .85, .2], strip: [2.3, 2.7, .1], chiller: [1.5, .6, .55], floormark: [6, .01, 4], tarpfloor: [8, .02, 4.9], cable: [3, .02, .4],
+  gazebo: [6, 4.4, 6], awning: [4.4, 1, 3.4], wreath: [.5, .1, .5], graveflowers: [.4, .3, .3], pit: [1.0, .02, 2.2], crane: [18, 9.6, 5], court: [10, .04, 7.4],
   smallcross: [.3, .5, .05], cross: [1.25, 2.3, .09], banner: [.62, 1.9, .03], hymns: [.5, .74, .04], corkboard: [1.3, .92, .05], runner: [1.4, .02, 11.6], straw: [2.6, .04, 2.2], chips: [1.6, .03, 1.3], toolwall: [1.9, .95, .1], antlers: [.72, .62, .3], hide: [.95, 1.15, .03], bearskin: [1.5, .06, 1.9], rods: [.9, 1.9, .12], net: [1.7, 1.1, .1], wallmap: [1.2, .88, .02], hoist: [.5, 1.7, .5], tack: [.95, .9, .2], mattress: [1.84, .16, .8], ladderwall: [.55, 2.9, .5],
 };
 const box = (k: keyof typeof MADE): readonly [number, number, number, Kind, Top[]?] => MADE[k];
