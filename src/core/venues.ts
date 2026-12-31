@@ -1,6 +1,7 @@
 /** 沒有隔間的大空間各自的陳設：教堂、穀倉、鋸木廠、獵屋、廣播站。座標為房舍局部座標，v 乘上 f 後正值朝正門 */
 import type { PropKind } from './city';
 import type { Decor } from './rooms';
+import { CIVICS } from './civics';
 import { base } from './land';
 import { out } from './town';
 import type { Outskirts, Shed } from './wild';
@@ -18,7 +19,7 @@ export interface Tools {
 }
 const VENUE: Partial<Record<Shed['use'], (s: Shed, t: Tools) => void>> = { chapel, barn, mill, cabin, hut, sheriff, gas, ware, dock };
 /** 有專屬陳設就照著擺，回傳 true */
-export function dressed(s: Shed, t: Tools) { const v = VENUE[s.use]; if (!v) return false; v(s, t); return true; }
+export function dressed(s: Shed, t: Tools) { const v = s.trade && s.trade in CIVICS ? CIVICS[s.trade as keyof typeof CIVICS] : VENUE[s.use]; if (!v) return false; v(s, t); return true; }
 
 /** 教堂：後端祭壇，前端是鎮民撤離前打地鋪的地方 */
 function chapel(_: Shed, { R, f, F, B, side, at, wall, stand, mount, thing, deco, mess }: Tools) {

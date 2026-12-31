@@ -4,14 +4,16 @@ import type { Trade } from '../core/shops';
 import { decal, type Mat } from './buildings';
 import type { Mesher } from './mesh';
 import type { Sink } from './local';
-import { NEON_COLORS, signUv } from './signs';
+import { AUTO, NEON_COLORS, signUv } from './signs';
 type P = [number, number, number];
 /** 各行業的招牌（圖集格）、雨棚與門面顏色 */
-export const TRADE: Record<Trade, { sign: number; awning?: P; trim: P }> = { diner: { sign: 28, trim: [.46, .47, .46] }, grocery: { sign: 9, awning: [.14, .30, .18], trim: [.22, .30, .24] }, hardware: { sign: 2, trim: [.45, .20, .13] }, pharmacy: { sign: 0, awning: [.12, .26, .34], trim: [.56, .56, .50] }, saloon: { sign: 26, trim: [.24, .15, .10] } };
+export const TRADE: Record<Trade, { sign: number; awning?: P; trim: P }> = { diner: { sign: 28, trim: [.46, .47, .46] }, grocery: { sign: 9, awning: [.14, .30, .18], trim: [.22, .30, .24] }, hardware: { sign: 2, trim: [.45, .20, .13] }, pharmacy: { sign: 0, awning: [.12, .26, .34], trim: [.56, .56, .50] }, saloon: { sign: 26, trim: [.24, .15, .10] }, laundry: { sign: 6, awning: [.16, .28, .44], trim: [.42, .46, .48] }, barber: { sign: 29, trim: [.44, .14, .12] }, garage: { sign: AUTO, trim: [.24, .28, .30] }, hall: { sign: 0, trim: [.62, .60, .54] }, school: { sign: 0, trim: [.60, .58, .52] } };
+/** 樓上另有字牌的公共建築：不掛店招 */
+const CIVIC = new Set<Trade>(['hall', 'school']);
 /** 開放店面的正面：招牌、雨棚、碎玻璃與門口燈。s 與 S 為局部座標 */
 export function storefront(s: Shed, S: Pick<Sink, 'M' | 'night'>) {
   const t = TRADE[s.trade!], M = (m: Mat) => S.M(0, 0, m), R = rng(s.seed + 3), T = M('trim'), f = s.front ? -1 : 1, z0 = f * s.d / 2, y = s.y, at = (u: number, k: number, o: number): P => [u * f, y + k, z0 + f * o], door = s.holes[0], neon = t.sign >= 16, sign = (u: number, w: number, k: number) => { const h = w * .27; T.box(u * f, y + k, z0 + f * .1, w + .1, h + .08, .2, 1, [.14, .13, .13]); M('sign').quad(at(u - w / 2, k - h / 2, .206), at(u + w / 2, k - h / 2, .206), at(u + w / 2, k + h / 2, .206), at(u - w / 2, k + h / 2, .206), signUv(t.sign), [neon ? 4.2 : t.sign === 9 ? 1 : .26, 3, 1]); };
-  sign(door.at * f, 2.7, 3.08); S.night.add({ x: door.at, y: y + 2.5, z: z0 + f * 1.9, color: neon ? NEON_COLORS[t.sign - 16] : 0xffe2b4, power: 26, range: 12, flick: neon ? 3 : 0 });
+  if (!CIVIC.has(s.trade!)) sign(door.at * f, 2.7, 3.08); if (!CIVIC.has(s.trade!)) S.night.add({ x: door.at, y: y + 2.5, z: z0 + f * 1.9, color: neon ? NEON_COLORS[t.sign - 16] : 0xffe2b4, power: 26, range: 12, flick: neon ? 3 : 0 });
   for (const h of s.holes) { if (h.side !== s.front || !h.y0) continue; const u0 = h.at * f - h.w / 2, u1 = u0 + h.w;
     T.box(h.at, y + h.y0 - .1, z0 + f * .05, h.w + .3, .16, .12, 1, t.trim); for (let k = 1; k < 3; k++) T.box(h.at - h.w / 2 + h.w * k / 3, y + (h.y0 + h.y1) / 2, z0 - f * .11, .06, h.y1 - h.y0, .08, 1, t.trim);
     // 窗框上殘留的碎玻璃

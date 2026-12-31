@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type Building, type City, KERB, rng } from '../core/city';
 import { Mesher } from './mesh';
-import { NEON_COLORS, signUv } from './signs';
+import { AUTO, NEON_COLORS, signUv } from './signs';
 import { local, type Sink } from './local';
 import { TRADE } from './store';
 import { gap } from '../core/town';
@@ -21,7 +21,7 @@ export function skin(b: Building) { const wall: Mat = (['brick', 'panel', 'plast
 const SIGNS = new WeakMap<City, { x: number; z: number; cell: number }[]>();
 /** 招牌不和 45 m 內的店重複：抽到用過的就換成同類裡離得最遠的一塊。燈箱 0–15、霓虹 16–31 */
 export function fresh(city: City, [x, , z]: P, cell: number) {
-  let all = SIGNS.get(city); if (!all) SIGNS.set(city, all = city.buildings.flatMap(b => b.open ? [{ x: b.x, z: b.z, cell: TRADE[b.open].sign }] : [])); const far = (c: number) => all.reduce((m, q) => q.cell === c ? Math.min(m, Math.hypot(q.x - x, q.z - z)) : m, 1e9), lo = cell & 16; let best = cell, d = far(cell);
+  let all = SIGNS.get(city); if (!all) SIGNS.set(city, all = city.buildings.flatMap(b => b.open && b.use === 'shop' ? [{ x: b.x, z: b.z, cell: TRADE[b.open].sign }] : [])); const far = (c: number) => c === AUTO ? 0 : all.reduce((m, q) => q.cell === c ? Math.min(m, Math.hypot(q.x - x, q.z - z)) : m, 1e9), lo = cell & 16; let best = cell, d = far(cell);
   if (d < 45) for (let k = 1; k < 16; k++) { const c = lo + (cell - lo + k * 5) % 16, e = far(c); if (e > d + 1) { best = c; d = e; if (d >= 45) break; } } all.push({ x, z, cell: best }); return best;
 }
 /** 各窗型的開間寬 */
@@ -46,7 +46,7 @@ export function building(o: Building, world: Ctx) {
       place(.35, a => { box('trim', a, y0 + 1.5, .08, .42, .6, .16, [.44, .46, .44]); box('trim', a, y0 + 1.6, .165, .2, .2, .02, [.12, .13, .13]); M('trim').tube([at(a, y0 + 1.8, .07), at(a, y0 + FLOOR - .1, .07)], .025, 6, 1, [.4, .4, .38]); M('trim').tube([at(a - .1, y0 + .05, .06), at(a - .1, y0 + 1.2, .06)], .03, 6, 1, [.4, .4, .38]); }); };
     const jut = (a: number, r: number) => { const c = at(a, 0); C.juts?.push({ x: c[0], z: c[2], r }); };
     const mark = (cell: number, a: number, y: number, w: number, h: number, t: P = [1, 1, 1], sub?: [number, number, number, number], roll = 0) => { const c = Math.cos(roll), n = Math.sin(roll), v = (i: number, j: number) => at(a + i * w / 2 * c - j * h / 2 * n, y + i * w / 2 * n + j * h / 2 * c, .012); decal(M('decal'), cell, [v(-1, -1), v(1, -1), v(1, 1), v(-1, 1)], t, sub); };
-    if (nb) { q(W, 0, s.L, b.open ? y0 + FLOOR : y0, H + .5); side(); continue; }
+    if (nb) { q(W, 0, s.L, b.open ? y0 + FLOOR : y0, H + .5); if (!b.plain) side(); continue; }
     const n = Math.max(1, Math.round(s.L / PITCH[wtype])), bw = s.L / n, street = !b.plain && s.n[1] === b.front, door = Math.floor(R() * n), fw = Math.min(wtype === 'win_d' && bw > 3.1 ? 2.34 : wtype === 'win_s' ? .9 : 1.76, bw - .7), wide = wtype === 'win_d' && bw <= 3.1 ? 'win_l' : wtype, native = { win_d: 2.34, win_l: 1.76, win_s: .86 }[wide as 'win_d'];
     const colH = Array.from({ length: n }, (_, i) => { const c = at(i * bw + bw / 2, 0); return top - cut((c[0] - b.x0) / sx, (c[2] - b.z0) / sz) + (b.ruin ? (R() - .5) * 1.2 : 1); });
     /* 開放的一樓由 Shed 畫 */ for (let f = b.open ? 1 : 0; f < top; f++) for (let i = 0; i < n; i++) {
@@ -77,11 +77,11 @@ export function building(o: Building, world: Ctx) {
       box('concrete', s.L / 2, y0 + FLOOR + .0, .07, s.L + .14, .14, .16, stone); box('concrete', s.L / 2, y0 + FLOOR - .12, .035, s.L + .06, .12, .08, stone); if (bands) for (let f = 2; f < top; f++) box('concrete', s.L / 2, y0 + f * FLOOR + .22, .03, s.L + .06, .13, .08, stone);
       const cn = Math.max(1, Math.round(s.L / 3)), cw = s.L / cn; if (b.style === 0 || b.style === 2) for (let i = 0; i < cn; i++) inst('crown', (i + 1) * cw - cw / 2, y0 + H - .1, 0, [cw / 3, 1, 1.1], stone[0]); else box('concrete', s.L / 2, y0 + H - .02, .16, s.L + .4, .24, .42, stone);
       box(wall, s.L / 2, y0 + H + .45, -.12, s.L, .9, .24, tint); box('concrete', s.L / 2, y0 + H + .93, -.1, s.L + .1, .1, .42, stone); }
-    if (b.open) { /* 一樓牆腳由 Shed 處理 */ } else if (street) box('concrete', s.L / 2, y0 + .08, .02, s.L, .2, .06, [.5, .48, .45]); else { box('concrete', s.L / 2, y0 + .28, .025, s.L, .56, .07, [.66, .63, .58]); }
+    if (b.open) { /* 一樓牆腳由 Shed 處理；沒有店招的公共建築在樓板處加一道腰線，蓋住兩層牆面的接縫 */ if (b.plain) box('concrete', s.L / 2, y0 + FLOOR - .06, .02, s.L + .1, .34, .09, stone); } else if (street) box('concrete', s.L / 2, y0 + .08, .02, s.L, .2, .06, [.5, .48, .45]); else { box('concrete', s.L / 2, y0 + .28, .025, s.L, .56, .07, [.66, .63, .58]); }
     // 牆面附掛：落水管、電管、電線、海報、塗鴉、滲水
     if (R() < .8 && !b.open) { const a = R() < .5 ? .3 : s.L - .3, hh = b.ruin ? H * .4 : H, o = piers ? .17 : .1; M('trim').tube([at(a, y0 + .1, o), at(a, y0 + hh, o)], .055, 8, 1, [.42, .38, .35]); for (let y = 1.2; y < hh; y += 1.7) box('trim', a, y, o * .6, .17, .05, .12, [.35, .32, .3]); }
     for (let k = 0; k < 3; k++) if (R() < .6 && !b.open) { const f = 1 + Math.floor(R() * Math.max(1, top - 2)), a0 = R() * s.L * .4, a1 = s.L * (.6 + R() * .4), y = y0 + f * FLOOR + .32 + R() * .2, p: P[] = []; for (let j = 0; j <= 12; j++) { const u = j / 12; p.push(at(a0 + (a1 - a0) * u, y - .05 * Math.abs(Math.sin(u * 14)), .05)); } M('trim').tube(p, .012, 4, 1, [.03, .03, .03]); if (R() < .6) M('trim').tube([at(a1, y, .05), at(a1 + .03, y - 1.1, .06), at(a1, y0 + FLOOR * .7, .05)], .014, 4, 1, [.03, .03, .03]); }
-    if (!street && b.open) side();
+    if (!street && b.open && !b.plain) side();
     if (!street && !b.open) for (let a = 2 + R() * 4; a < s.L - 2; a += 4 + R() * 8) { if (R() < .4) { const c = 8 + Math.floor(R() * 4), w = 1.8 + R() * 1.3, hf = R() < .5; mark(c, a, y0 + 1.35, w, w * .5, [.62, .62, .62], hf ? [0, 0, 1, .5] : [0, .5, 1, 1], (R() - .5) * .1); } else for (let k = 0; k < 1 + R() * 4; k++) { const c = Math.floor(R() * 3); mark(4, a + k * .52 + (R() - .5) * .1, y0 + 1.6 + (R() - .5) * .25, .46, .46, [.8, .78, .72], [c % 2 * .5, c > 1 ? 0 : .5, c % 2 * .5 + .5, c > 1 ? .5 : 1], (R() - .5) * .16); } }
     for (let a = 1.5; a < s.L - 1; a += 2.2 + R() * 3) if (R() < .5) mark(12 + Math.floor(R() * 2), a, y0 + (whole ? H - 1.1 : FLOOR * .6), 2 + R(), 2 + R() * 1.6, [.7, .7, .66]);
     // 直立招牌
@@ -89,7 +89,7 @@ export function building(o: Building, world: Ctx) {
     // 消防梯
     if ((b.style === 0 || b.style === 3) && s.L > 12 && top > 3 && whole && R() < .65) { const a = s.L * (.3 + R() * .4); jut(a, 2.6); for (let f = 1; f < top; f++) { inst('esc_floor', a, y0 + f * FLOOR + .12, .95); if (f < top - 1) inst('esc_stairs', a, y0 + f * FLOOR + 2.4, .95, [1, FLOOR / 3.4, 1]); } inst('esc_ladder', a + 1.6, y0 + 3.4, 1.3, [1, .62, 1]); }
   }
-  M('concrete').box(0, b.open ? -.2 : -.1, 0, sx + .12, .5, sz + .12, 3.2, [.6, .58, .54]); roof(b, C, R, M, { y0, H, top, sx, sz, T, tint, wall, cut }); if (b.use !== 'shop') civic(b, C, y0, H); L.done(); for (const j of juts) { const q = L.at([j.x, 0, j.z]); world.juts?.push({ x: q[0], z: q[2], r: j.r }); }
+  M('concrete').box(0, b.open ? -.3 : -.1, 0, sx + .12, .5, sz + .12, 3.2, [.6, .58, .54]); roof(b, C, R, M, { y0, H, top, sx, sz, T, tint, wall, cut }); if (b.use !== 'shop') civic(b, C, y0, H); L.done(); for (const j of juts) { const q = L.at([j.x, 0, j.z]); world.juts?.push({ x: q[0], z: q[2], r: j.r }); }
 }
 
 type Box4 = Building & { x0: number; x1: number; z0: number; z1: number };
@@ -110,7 +110,7 @@ function roof(b: Box4, C: Ctx, R: () => number, M: (m: Mat) => Mesher, o: { y0: 
 export function plate(M: (m: Mat) => Mesher, cell: number, x: number, y: number, z: number, w: number, f: 1 | -1, glow = 0) { const h = w * .27; M('trim').box(x, y, z, w + .12, h + .12, .1, 1, [.16, .15, .15]); const e = z + f * .056, a = -f * w / 2; M('sign').quad([x + a, y - h / 2, e], [x - a, y - h / 2, e], [x - a, y + h / 2, e], [x + a, y + h / 2, e], signUv(cell), [glow, 3, 1]); }
 /** 鎮公所與學校：門廊、山牆、鐘塔、校名 */
 function civic(b: Box4, C: Ctx, y0: number, H: number) {
-  const M = (m: Mat) => C.M(0, 0, m), f = b.front, z = f * b.d / 2, S: P = [.92, .89, .82], hall = b.use === 'hall', W = hall ? 8.4 : 6, D = hall ? 2.6 : 2.2, h = hall ? H - .3 : 3.5; for (let k = 0; k < 3; k++) M('concrete').box(0, y0 + .07, z + f * (D / 2 + .5 - k * .3), W + 1.4 - k * .5, .14 + k * .13, D + 1.2 - k * .6, 3, S);
+  const M = (m: Mat) => C.M(0, 0, m), f = b.front, z = f * b.d / 2, S: P = [.92, .89, .82], hall = b.use === 'hall', W = hall ? 8.4 : 6, D = hall ? 2.6 : 2.2, h = hall ? H - .3 : 3.5; for (let k = 0; k < 3; k++) M('concrete').box(0, y0 + (b.open ? .02 : .07), z + f * (D / 2 + .5 - k * .3), W + 1.4 - k * .5, b.open ? .05 + k * .04 : .14 + k * .13, D + 1.2 - k * .6, 3, S);
   for (let k = 0; k < 4; k++) { const x = (k - 1.5) * W / 3.3; M('concrete').tube([[x, y0 + .3, z + f * (D - .3)], [x, y0 + h * .5, z + f * (D - .3)], [x, y0 + h, z + f * (D - .3)]], [.27, .26, .22], 16, 3, S); for (const y of [.36, h - .06]) M('concrete').box(x, y0 + y, z + f * (D - .3), .72, .16, .72, 3, S); } M('concrete').box(0, y0 + h + .22, z + f * D / 2, W + .8, .44, D + .4, 3, S);
   if (hall) { const y = y0 + h + .44, a = W / 2 + .4, e = z + f * (D + .2); const tri = (k: number): [P, P, P] => [[-a, y, k], [a, y, k], [0, y + 2, k]], p = tri(e), q = tri(z - f * .2); if (f > 0) M('plaster').quad(p[0], p[1], p[2], p[2], 3, S); else M('plaster').quad(p[1], p[0], p[2], p[2], 3, S); for (const [i, j] of [[0, 2], [2, 1]]) { M('shutter').quad(p[i], p[j], q[j], q[i], 2, [.4, .42, .42]); M('shutter').quad(p[j], p[i], q[i], q[j], 2, [.4, .42, .42]); }
     const T = y0 + H; M('plaster').box(0, T + 1.6, 0, 3.6, 3.2, 3.6, 3, S); M('concrete').box(0, T + 3.3, 0, 4.1, .22, 4.1, 3, S); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) M('plaster').box(i * 1.25, T + 4.5, j * 1.25, .34, 2.2, .34, 3, S); M('dark').box(0, T + 4.5, 0, 1.4, 2.1, 1.4); M('concrete').box(0, T + 5.7, 0, 3.4, .22, 3.4, 3, S); for (let k = 0; k < 8; k++) { const u = k / 8 * 6.2832, v = (k + 1) / 8 * 6.2832, r = 1.6; M('shutter').quad([Math.cos(u) * r, T + 5.8, -Math.sin(u) * r], [Math.cos(v) * r, T + 5.8, -Math.sin(v) * r], [0, T + 8, 0], [0, T + 8, 0], 2, [.30, .42, .38]); } M('trim').tube([[0, T + 7.9, 0], [0, T + 10.4, 0]], .035, 6, 1, [.5, .5, .46]);
