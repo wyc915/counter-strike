@@ -97,7 +97,7 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 #level-note{margin:0;color:var(--soft);font-weight:500}
 #lobby-list:has(li:nth-child(5)){display:grid;grid-template-columns:1fr 1fr;column-gap:16px}#lobby-list:has(li:nth-child(5)) li{font-size:19px}
 :is(#rules,#hours) .pick{grid-template-columns:1fr 1fr}#rules p{min-height:2.9em}#rules:disabled label{pointer-events:none}#rules:disabled :not(:checked)+span{opacity:.45}
-#setup>.go,#lobby>.go{min-height:66px;font-size:22px}#make,#lobby-leave{--plate:var(--grey);color:#f1ead6;min-height:52px;font-size:17px;text-shadow:0 1px 2px rgb(0 0 0/.75)}
+#lobby>.go{min-height:66px}#setup>.go,#lobby>.go{font-size:22px}#solo,#make{height:52px;padding-block:0}#make,#lobby-leave{--plate:var(--grey);color:#f1ead6;min-height:52px;font-size:17px;text-shadow:0 1px 2px rgb(0 0 0/.75)}
 .join{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-weight:700;color:var(--chalk);text-shadow:0 1px 3px #000}
 #home #code{padding:0 16px;font:700 18px/1 "Saira Semi Condensed","Noto Sans TC",sans-serif;letter-spacing:.12em;text-transform:uppercase;background:url(./assets/ui/tape.webp) center/100% 100%}#code::placeholder{font-weight:500;letter-spacing:0;text-transform:none;color:#54472c;opacity:1}
 #net-state{margin:0;padding:8px 14px;background:#d8cba8;color:#7d1a0d;font-weight:700}#net-state:empty{display:none}
@@ -148,7 +148,7 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 @media(max-height:720px) and (min-width:821px){#show{padding-block:18px}aside{gap:10px}#spec{row-gap:0}#spec dt,#spec dd{font-size:15px;line-height:1.45}}
 
 #show.beast h1{font:900 clamp(40px,4.6vw,68px)/1 "Noto Sans TC",sans-serif}
-@media(max-height:760px) and (min-width:821px){#board{padding-block:22px}.sheet{padding-block:26px 22px}#setup,#lobby{gap:9px}#setup>.go,#lobby>.go{min-height:58px}.sheet h2{font-size:22px;margin-bottom:10px}}
+@media(max-height:760px) and (min-width:821px){#board{padding-block:22px}.sheet{padding-block:26px 22px}#setup,#lobby{gap:9px}#lobby>.go{min-height:58px}.sheet h2{font-size:22px;margin-bottom:10px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 @media(min-width:1600px) and (min-height:900px){#menu{grid-template-columns:minmax(0,1fr) 560px}#home{grid-template-columns:minmax(0,1fr) 580px}#board>*,#home header>:not(h1),#end>*,#pause>*,#kit>*{zoom:1.2}#home h1{max-width:1080px}}
 @media(max-height:740px){#kit{padding-block:26px 18px;gap:10px}#kit .sheet{padding-block:20px 16px}#kit .sheet h2{font-size:20px;margin-bottom:8px;padding-bottom:4px}#bag{gap:5px}#bag button{min-height:50px}#bag canvas{height:46px;width:126px}#bag button{grid-template-columns:126px 1fr}}
