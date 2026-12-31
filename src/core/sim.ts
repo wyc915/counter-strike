@@ -6,6 +6,7 @@ import type { Load } from './weapon';
 import { rollSight, type Sight } from './sights';
 import { AXE, SPEW, BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, COMMON_DROPS, COMMON_GUN, SOLO_ELITE_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
 import { depth, drag, surface, WAYS } from './land';
+import { gap, out } from './town';
 import { base, HALF_X, HALF_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
 export type MState = 'idle' | 'chase' | 'attack' | 'dead';
 export interface Monster { id: number; type: MonsterId; x: number; z: number; yaw: number; hp: number; max: number; state: MState; /** 目前狀態經過秒數 */ t: number; style: number; speed: number; seed: number; hitT: number; hitDir: number; cd: number; done: boolean; dash: number; mind: number; target: string; look: number; /** 已斷的手腳（core/limbs.ts） */ gone: number; /** 各肢累積的傷害 */ wear: number[]; /** 斷肢後的踉蹌秒數 */ stun: number; /** 離地高度 */ y: number; /** 暴君下次吐酸的等待秒數（只在房主端） */ spew?: number; /** 跳躍者：0 在地上、1 爬牆、2 掛在牆上、3 空中、4 摔倒；在牆上時 yaw 為牆面朝外的方向 */ act: number; jump?: Jump }
@@ -18,12 +19,22 @@ export type SimEvent = { e: 'hurt'; id: string; dmg: number; x: number; z: numbe
 export const EXIT_R = 4.5, MAX_HP = 100, BLEED = 30, REVIVE = 3.5, HEAL = 45;
 /** escape：合作打怪撤離；duel：沒有怪物，玩家互相對戰到剩一人 */
 export type Rules = 'escape' | 'duel';
-/** 對戰模式撒在路上的槍，每種只有一把；開場身上只有球棒 */
+/** 對戰模式放在屋內的槍，每種只有一把；開場身上只有球棒 */
 export const DUEL_GUNS = ['glock17', ...ELITE_DROPS, ...BOSS_DROPS]; const DUEL_AMMO = 120, DUEL_MED = 38;
+/** 對戰模式一定有一把槍的重點建築；同類有好幾間時抽一間 */
+export const DUEL_SURE = ['sheriff', 'chapel', 'school', 'hall', 'gas', 'motel', 'hardware', 'barn', 'mill', 'dock', 'ware'];
+/** 住宅；重點建築以外的槍除了留給其他商店與倉庫的 DUEL_SHOPS 把，都從這裡抽 */
+const HOMES = ['house', 'farm', 'cabin', 'hut'], DUEL_SHOPS = 2, /** 出生點離最近一把槍的距離上限（m） */ DUEL_NEAR = 45, /** 子彈與急救箱放在屋內的比例 */ DUEL_IN = .5;
 
 export interface Snapshot { time: number; hold: number; phase: 'play' | 'won' | 'lost'; m: [number, MonsterId, number, number, number, number, number, MState, number, number, number, number, number, number, number, number, number, number, number][]; p: Player[]; /** 沒有變動時省略 */ u?: Pickup[]; a: Acid[] }
 /** 每個補給點有東西的機率。補給點分布到每棟房舍後調低，整張圖的總量不變 */
 const LOOT = .46;
+/** 路上每 4 m 一點；同一張地圖只算一次 */
+const LANES = new WeakMap<City, ReturnType<typeof survey>>(), survey = (city: City) => WAYS.flatMap(w => w.pts.slice(1).flatMap((q, k) => { const [ax, az] = w.pts[k], l = Math.hypot(q[0] - ax, q[1] - az), n = Math.max(1, Math.round(l / 4)); return Array.from({ length: n }, (_, i) => { const t = (i + .5) / n, x = ax + (q[0] - ax) * t, z = az + (q[1] - az) * t; return { w, x, z, dx: (q[0] - ax) / l, dz: (q[1] - az) / l, /** 林間小路 */ wood: w.dirt && city.trees.filter(e => Math.hypot(e.x - x, e.z - z) < 15).length > 4 }; }); }));
+const lanes = (city: City) => { let l = LANES.get(city); if (!l) LANES.set(city, l = survey(city)); return l; };
+/** 每棟屋內能放東西的位置；各出生點彼此相通，同一張地圖只算一次 */
+const ROOMS = new WeakMap<Nav, ReturnType<typeof search>>(), search = (city: City, nav: Nav, reach: Uint16Array) => city.sheds.map(s => { const at: { x: number; z: number }[] = [], r = Math.hypot(s.w, s.d) / 2; for (let x = Math.floor(s.x - r) + .5; x < s.x + r; x++) for (let z = Math.floor(s.z - r) + .5; z < s.z + r; z++) { const c = nav.cell(x, z); if (gap(s, x, z) < -.7 && c >= 0 && nav.open[c] && reach[c] !== 65535) at.push({ x, z }); } /** 紙箱、椅子等沒有碰撞的擺設會蓋住東西 */ const junk = s.decor.filter(d => d.k !== 'rug' && d.k !== 'paper' && (d.y ?? 0) < .4).map(d => out(s, d.u, d.v)), bare = at.filter(p => junk.every(q => Math.hypot(q[0] - p.x, q[1] - p.z) > .9)); if (bare.length) at.splice(0, at.length, ...bare); const free = (p: { x: number; z: number }) => { let n = 0; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c = nav.cell(p.x + i, p.z + j); if (c >= 0 && nav.open[c]) n++; } return n; }, most = Math.min(8, Math.max(0, ...at.map(free))); return { s, at, /** 四周空曠、一進門就看得到的位置，用來放槍 */ clear: at.filter(p => free(p) >= most) }; }).filter(q => q.at.length);
+const roomsOf = (city: City, nav: Nav, reach: Uint16Array) => { let l = ROOMS.get(nav); if (!l) ROOMS.set(nav, l = search(city, nav, reach)); return l; };
 /** 房主執行的世界：只吃玩家輸入與時間，輸出狀態與事件 */
 export class Sim {
   readonly city: City; readonly solids: Solids; readonly nav: Nav; readonly spawn: Spot; readonly exit: Spot;
@@ -39,19 +50,21 @@ export class Sim {
     for (const l of city.loot) if (R() < LOOT) this.drop(R() < .78 ? 'ammo' : 'med', l.x, l.z);
     for (const l of city.arms) if (R() < .7) this.drop('gun', l.x, l.z, ELITE_DROPS[Math.floor(R() * ELITE_DROPS.length)]); // 軍方檢查站與電塔的武器箱
   }
-  /** 對戰模式：出生點彼此拉開，槍、子彈與急救箱隨機撒在路上 */
+  /** 對戰模式：槍只放在屋內（重點建築必有，其餘抽籤），子彈與急救箱放在屋內與路上；出生點彼此拉開，附近一定有槍 */
   private scatter() {
-    const R = this.R, far = (l: { x: number; z: number }[], x: number, z: number) => l.reduce((m, q) => Math.min(m, Math.hypot(q.x - x, q.z - z)), 1e9);
-    const lane = WAYS.flatMap(w => w.pts.slice(1).flatMap((q, k) => { const l = Math.hypot(q[0] - w.pts[k][0], q[1] - w.pts[k][1]), n = Math.max(1, Math.round(l / 4)); return Array.from({ length: n }, (_, i) => [w, k, (i + .5) / n] as const); }));
-    const at = (x: number, z: number, dx: number, dz: number) => { const c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) return null; const k = x * dx + z * dz > 0 ? 1 : -1; return { x: c % this.nav.w + .5 - HALF_X, z: Math.floor(c / this.nav.w) + .5 - HALF_Z, yaw: Math.atan2(dx * k, dz * k) }; }; // 沿路面向地圖中央
-    const road = () => { for (;;) { const u = R(); let q: ReturnType<typeof at>; if (u < .18) { const l = this.city.loot[Math.floor(R() * this.city.loot.length)]; q = at(l.x, l.z, l.x, l.z); } else { const [w, k, t] = lane[Math.floor(R() * lane.length)], [ax, az] = w.pts[k], [bx, bz] = w.pts[k + 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, o = (R() * 2 - 1) * Math.max(.4, w.w - .9); q = at(ax + dx * t * l - dz * o, az + dz * t * l + dx * o, dx, dz); } if (q) return q; } };
-    const pool = Array.from({ length: 420 }, road), S = this.starts, add = (q: { x: number; z: number; yaw: number }) => S.push({ name: '', ...q });
-    const rim = pool.filter(q => Math.abs(q.x) > HALF_X * .8 || Math.abs(q.z) > HALF_Z * .8); add(rim[Math.floor(R() * rim.length)] ?? pool[0]);
-    while (S.length < 8) { const D = pool.map(q => far(S, q.x, q.z)), best = Math.max(...D), ok = pool.filter((_, i) => D[i] >= best * .88); add(ok[Math.floor(R() * ok.length)]); }
-    const mid = pool.filter(q => Math.abs(q.x) < HALF_X * .7 && Math.abs(q.z) < HALF_Z * .7); this.zone = new Zone(this.seed, mid[Math.floor(R() * mid.length)] ?? pool[0]);
-    const put = (kind: Pickup['kind'], gap: number, gun?: string) => { const same = this.pickups.filter(q => q.kind === kind); let p = road(); for (let i = 0; i < 60 && (far(same, p.x, p.z) < gap || far(S, p.x, p.z) < (kind === 'gun' ? 14 : 4) || far(this.pickups, p.x, p.z) < 1.5); i++) p = road(); this.drop(kind, p.x, p.z, gun); };
-    const guns = [...DUEL_GUNS]; for (const s of S) { if (!guns.length) break; const p = this.around(s, 14, 32); if (p) this.drop('gun', p.x, p.z, guns.splice(Math.floor(R() * guns.length), 1)[0]); } // 每個起點附近保證有一把槍
-    for (const g of guns) put('gun', 40, g); for (let i = 0; i < DUEL_AMMO; i++) put('ammo', 9); for (let i = 0; i < DUEL_MED; i++) put('med', 20);
+    const R = this.R, S = this.starts, one = <T>(l: T[]) => l[Math.floor(R() * l.length)], far = (l: { x: number; z: number }[], x: number, z: number) => l.reduce((m, q) => Math.min(m, Math.hypot(q.x - x, q.z - z)), 1e9);
+    const lane = lanes(this.city);
+    const road = (wood = 1) => { for (;;) { const l = one(lane); if (l.wood && R() > wood) continue; const o = (R() * 2 - 1) * Math.max(.4, l.w.w - .9), x = l.x - l.dz * o, z = l.z + l.dx * o, c = this.nav.cell(x, z); if (c < 0 || !this.nav.open[c] || this.reach[c] === 65535) continue; const k = x * l.dx + z * l.dz > 0 ? 1 : -1; return { x: c % this.nav.w + .5 - HALF_X, z: Math.floor(c / this.nav.w) + .5 - HALF_Z, yaw: Math.atan2(l.dx * k, l.dz * k) }; } }; // 沿路面向地圖中央
+    const rooms = roomsOf(this.city, this.nav, this.reach);
+    const guns = [...DUEL_GUNS], left = new Set(rooms), arm = (q?: typeof rooms[number]) => { if (!q || !guns.length) return; left.delete(q); const p = one(q.clear); this.drop('gun', p.x, p.z, guns.splice(Math.floor(R() * guns.length), 1)[0]); }, name = (q: typeof rooms[number]) => q.s.trade ?? q.s.use, home = (q: typeof rooms[number]) => HOMES.includes(name(q));
+    for (const n of DUEL_SURE) arm(one(rooms.filter(q => name(q) === n)));
+    while (guns.length) { const other = guns.length <= DUEL_SHOPS, l = [...left].filter(q => home(q) !== other), apart = l.filter(q => far(this.pickups, q.s.x, q.s.z) > 35); arm(one(apart.length ? apart : l)); }
+    const near = (q: { x: number; z: number }) => { const d = far(this.pickups, q.x, q.z); return d > 12 && d < DUEL_NEAR; }, pool: ReturnType<typeof road>[] = []; for (let i = 0; i < 6000 && pool.length < 420; i++) { const q = road(); if (near(q)) pool.push(q); }
+    const add = (q: typeof pool[number]) => S.push({ name: '', ...q }), rim = pool.filter(q => Math.abs(q.x) > HALF_X * .7 || Math.abs(q.z) > HALF_Z * .7); add(one(rim) ?? pool[0]);
+    while (S.length < 8) { const D = pool.map(q => far(S, q.x, q.z)), best = Math.max(...D); add(one(pool.filter((_, i) => D[i] >= best * .88))); }
+    const mid = pool.filter(q => Math.abs(q.x) < HALF_X * .7 && Math.abs(q.z) < HALF_Z * .7); this.zone = new Zone(this.seed, one(mid) ?? pool[0]);
+    const put = (kind: 'ammo' | 'med', space: number) => { const same = this.pickups.filter(q => q.kind === kind), pick = () => R() < DUEL_IN ? one(one(rooms).at) : road(.2); let p = pick(); for (let i = 0; i < 60 && (far(same, p.x, p.z) < space || far(S, p.x, p.z) < 4 || far(this.pickups, p.x, p.z) < 1.5); i++) p = pick(); this.drop(kind, p.x, p.z); };
+    for (let i = 0; i < DUEL_AMMO; i++) put('ammo', 7); for (let i = 0; i < DUEL_MED; i++) put('med', 16);
   }
   /** late：對戰開始後才加入的人先觀戰 */
   join(id: string, name: string, late = false) { const k = this.players.size, s = this.starts[k % 8], p: Player = { id, name, look: vacant(this.looks, [...this.players.values()].map(q => q.look)), x: this.spawn.x - Math.sign(this.spawn.x) * (k % 2) * 1.4, y: 0, z: this.spawn.z - Math.sign(this.spawn.z) * Math.floor(k / 2) * 1.4, yaw: this.spawn.yaw, pitch: 0, hp: MAX_HP, down: 0, help: 0, use: false, gun: this.rules === 'duel' ? BAT : 'glock17', sight: '', crouch: false, moving: 0, safe: 4, kills: 0, gone: false, med: 0 }; if (s) Object.assign(p, { x: s.x, z: s.z, yaw: s.yaw }); if (this.rules === 'duel') { if (late) { p.gone = true; p.hp = 0; } else { this.most++; this.bags.set(id, new Map()); } } this.players.set(id, p); return p; }

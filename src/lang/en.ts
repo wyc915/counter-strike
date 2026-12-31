@@ -187,7 +187,7 @@ export const EN: Record<string, string> = {
   "互相對戰": "Versus",
   "房號 {0}": "Room {0}",
   "活到最後": "Be the last one standing",
-  "身上只有球棒，槍散落在路上，每種只有一把": "You start with a bat. Guns are scattered in the streets, only one of each",
+  "身上只有球棒，槍都在屋內，警局、教堂、學校等重點建築一定有": "You start with a bat. Guns are indoors only; landmarks like the police station, church and school always have one",
   "前往綠煙撤離": "Head for the green smoke",
   "煙柱下方就是逃生點，待滿 {0} 秒即可離開": "Hold the extraction point under the smoke for {0} seconds to escape",
   "縮圈中": "Zone shrinking",
