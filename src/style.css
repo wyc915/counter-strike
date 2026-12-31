@@ -91,7 +91,7 @@ h2{margin:0;font-weight:700}ul,ol{list-style:none;margin:0;padding:0}
 .sheet h2{font-weight:900;font-size:26px;line-height:1.4;letter-spacing:.1em;padding-bottom:7px;margin-bottom:14px;border-bottom:3px double var(--ink)}
 .field{display:grid;grid-template-columns:auto 1fr;align-items:end;gap:12px;font-weight:700}#home input:not([type=radio]){min-height:44px;width:100%;color:var(--ink);font-family:inherit;border:0;border-radius:0}
 #home #nick{font:400 25px/1 var(--hand);min-height:40px;padding:0 6px;background:none;border-bottom:1.5px solid var(--ink);color:#1d2c4c;outline:0}#home #nick:focus{border-bottom:3px solid var(--flag)}#nick::placeholder{color:#1d2c4c;opacity:.5}
-.sheet fieldset{gap:2px;margin-top:16px}.sheet legend{margin-bottom:2px}
+.sheet fieldset{gap:2px;margin-top:16px}.sheet legend{margin-bottom:2px}/* 選項字的上下留白相等 */.sheet #hours{margin-top:2px}
 :is(#levels,.pick){display:grid;grid-template-columns:repeat(4,1fr);margin:0 -8px}:is(#levels,.pick) span{position:relative;display:grid;place-items:center;min-height:46px;font-weight:700;cursor:pointer}:is(#levels,.pick) label:hover span{text-decoration:underline;text-underline-offset:5px}
 :is(#levels,.pick) input:checked+span:after{content:"";position:absolute;inset:1px 3px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 46' preserveAspectRatio='none'%3E%3Cpath d='M60 5C35 0 7 6 5 23c-1 15 24 20 44 19 22-1 38-9 36-22C83 7 56 1 27 7' fill='none' stroke='%23a3200f' stroke-width='3' stroke-linecap='round' opacity='.88'/%3E%3C/svg%3E") center/100% 100%}
 #level-note{margin-left:14px;color:var(--soft);font-weight:500}
