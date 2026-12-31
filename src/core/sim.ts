@@ -4,7 +4,7 @@ import { able, armed, ARMS, canLose, LEGS, low, swing, axed } from './limbs';
 import { outside, Zone } from './zone';
 import type { Load } from './weapon';
 import { rollSight, type Sight } from './sights';
-import { AXE, SPEW, BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
+import { AXE, SPEW, BLAST, DIFFICULTY, ELITE_DROPS, BOSS_DROPS, COMMON_DROPS, COMMON_GUN, SOLO_ELITE_DROPS, LEAP, MONSTERS, damage, type Difficulty, type MonsterId, type Part } from '../data/monsters';
 import { depth, drag, surface, WAYS } from './land';
 import { base, HALF_X, HALF_Z, makeCity, Nav, rng, Solids, type City, type Spot } from './city';
 export type MState = 'idle' | 'chase' | 'attack' | 'dead';
@@ -35,7 +35,7 @@ export class Sim {
     const far = city.exits.filter(e => Math.hypot(e.x - this.spawn.x, e.z - this.spawn.z) > 230); this.exit = far[Math.floor(R() * far.length)];
     if (rules === 'duel') { this.scatter(); return; }
     for (let i = 0; i < D.count; i++) { const p = this.free(28); this.add(this.roll(), p.x, p.z); }
-    const route = this.route(); for (let i = 0; i < D.elite; i++) { const c = route[Math.floor(route.length * (.28 + .5 * (i + R()) / D.elite))] ?? route[0]; const p = this.around(c, 4, 16) ?? c; this.add(this.elite(), p.x, p.z); } const sx = -Math.sign(this.exit.x) * (Math.abs(this.exit.x) > 40 ? 9 : 0), sz = -Math.sign(this.exit.z) * (Math.abs(this.exit.x) > 40 ? 0 : 9), c = nav.snap(this.exit.x + sx, this.exit.z + sz); this.bossId = this.add('tyrant', c % nav.w + .5 - HALF_X, Math.floor(c / nav.w) + .5 - HALF_Z).id;
+    const route = this.route(), pack = Array.from({ length: D.elite }, () => this.elite()).flatMap(t => t === 'axeman' ? [t, t] : [t]); for (let i = 0; i < pack.length; i++) { const c = route[Math.floor(route.length * (.28 + .5 * (i + R()) / pack.length))] ?? route[0]; const p = this.around(c, 4, 16) ?? c; this.add(pack[i], p.x, p.z); } const sx = -Math.sign(this.exit.x) * (Math.abs(this.exit.x) > 40 ? 9 : 0), sz = -Math.sign(this.exit.z) * (Math.abs(this.exit.x) > 40 ? 0 : 9), c = nav.snap(this.exit.x + sx, this.exit.z + sz); this.bossId = this.add('tyrant', c % nav.w + .5 - HALF_X, Math.floor(c / nav.w) + .5 - HALF_Z).id;
     for (const l of city.loot) if (R() < LOOT) this.drop(R() < .78 ? 'ammo' : 'med', l.x, l.z);
     for (const l of city.arms) if (R() < .7) this.drop('gun', l.x, l.z, ELITE_DROPS[Math.floor(R() * ELITE_DROPS.length)]); // 軍方檢查站與電塔的武器箱
   }
@@ -65,7 +65,7 @@ export class Sim {
   /** 出生點走到逃生點的路線，每公尺一點 */
   private route() { const f = this.nav.field(this.exit.x, this.exit.z), L: { x: number; z: number }[] = [], p = { x: this.spawn.x, z: this.spawn.z }; for (let i = 0; i < 1500; i++) { const [x, z] = this.nav.dir(f, p.x, p.z); if (!x && !z) break; p.x += x; p.z += z; L.push({ ...p }); } return L.length ? L : [p]; }
   private _reach?: Uint16Array; private get reach() { return this._reach ??= this.nav.field(this.spawn.x, this.spawn.z); }
-  /** 菁英輪流出場，由種子決定誰先 */
+  /** 菁英輪流出場，由種子決定誰先；輪到持斧工人時一次出兩個 */
   private turn = -1; private elite(): MonsterId { return ((this.turn = this.turn < 0 ? this.seed % 2 : this.turn + 1) & 1) ? 'axeman' : 'brute'; }
   add(type: MonsterId, x: number, z: number): Monster { const S = MONSTERS[type], D = DIFFICULTY[this.difficulty], hp = S.hp * D.hp * (S.tier === 'Boss' ? 1 + Math.max(0, this.players.size - 1) * .5 : 1), m: Monster = { id: this.n++, type, x, z, yaw: this.R() * 6.28, hp, max: hp, state: 'idle', t: this.R() * 5, style: 0, speed: 0, seed: this.R(), hitT: 9, hitDir: 0, cd: 0, done: false, dash: 6, mind: 0, target: '', look: 0, gone: 0, wear: [0, 0, 0, 0], stun: 0, y: 0, act: 0 }; this.monsters.push(m); return m; }
   drop(kind: Pickup['kind'], x: number, z: number, gun?: string, mag = -1, sight?: Sight) { const c = this.nav.snap(x, z), id = this.n++, p: Pickup = { id, kind, gun, sight: gun ? sight ?? rollSight(gun, this.seed, id) : undefined, x: Math.abs(c % this.nav.w + .5 - HALF_X - x) < 1 ? x : c % this.nav.w + .5 - HALF_X, z: Math.abs(Math.floor(c / this.nav.w) + .5 - HALF_Z - z) < 1 ? z : Math.floor(c / this.nav.w) + .5 - HALF_Z, mag }; this.pickups.push(p); this.rev++; return p; }
@@ -87,10 +87,13 @@ export class Sim {
     if (m.state === 'idle') { m.state = 'chase'; m.t = 0; } m.target = by; m.mind = 1.5; if (m.act > 0 && m.act < 4 && (m.act === 3 || d > m.max * .12 || m.gone & LEGS)) this.topple(m); if (m.hp > 0) return;
     m.hitDir = Math.atan2(dx, dz) - m.yaw; this.fell(m, by, part === 'head');
   }
+  /** 單人遊玩時一般怪掉的槍：四把輪完才重複 */
+  private bare = 0; private bag: string[] = [];
+  private spoil(m: Monster) { if (++this.bare < COMMON_GUN.within && this.R() >= COMMON_GUN.chance) return; this.bare = 0; if (!this.bag.length) this.bag = [...COMMON_DROPS]; this.drop('gun', m.x - .5, m.z - .2, this.bag.splice(Math.floor(this.R() * this.bag.length), 1)[0]); }
   /** 倒下並掉落物品；by 為空字串表示不是玩家打倒的 */
   private fell(m: Monster, by: string, head = false) {
     const S = MONSTERS[m.type]; m.hp = 0; m.state = 'dead'; m.t = 0; m.speed = 0; const p = this.players.get(by); if (p) p.kills++; if (by) this.events.push({ e: 'kill', m: m.id, type: m.type, by, head, x: m.x, z: m.z });
-    if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); }
+    if (S.tier === '一般') { const u = this.R(); if (u < .38) this.drop('ammo', m.x + .5, m.z); else if (u < .46) this.drop('med', m.x, m.z + .5); if (by && this.players.size === 1) this.spoil(m); } else { const list = S.tier === 'Boss' ? BOSS_DROPS : this.players.size === 1 ? SOLO_ELITE_DROPS : ELITE_DROPS; this.drop('gun', m.x + .7, m.z + .2, list[Math.floor(this.R() * list.length)]); this.drop('ammo', m.x - .6, m.z); }
   }
   /** 膿囊爆炸：自己四分五裂，波及玩家與其他怪物，附近的膿囊會連鎖引爆 */
   private blast(m: Monster, by: string) {
@@ -129,7 +132,7 @@ export class Sim {
     // 補充怪物：時間越久、人越多，場上越多
     if ((this.spawnT -= dt) <= 0 && this.players.size) { const live = this.alive(), hot = live.some(p => p.x > 152 && p.z > 112); this.spawnT = (4.5 - Math.min(2, this.time / 240)) * (hot ? .6 : 1); // 軍方檢查站：槍多，怪也多
       if (live.length) this.monsters = this.monsters.filter(m => m.state === 'dead' || m.id === this.bossId || MONSTERS[m.type].tier === '菁英' || live.some(p => Math.hypot(p.x - m.x, p.z - m.z) < 115)); // 落後太遠的收回，改在附近補上
-      const cap = Math.min(30, D.count + Math.floor(this.time / 50) + (this.players.size - 1) * 5 + (this.hold > 0 ? 6 : 0) + (hot ? 6 : 0)); for (let k = 0, n = this.monsters.filter(m => m.state !== 'dead' && (m.id === this.bossId || MONSTERS[m.type].tier === '菁英' ? live.some(p => Math.hypot(p.x - m.x, p.z - m.z) < 115) : true)).length; k < 3 && n < cap - (k ? 8 : 0); k++, n++) { const p = this.free(26), m = this.add(this.time > 120 && this.R() < (hot ? .1 : .05) ? this.elite() : this.roll(), p.x, p.z); if (this.R() < .6) { m.state = 'chase'; m.t = 0; } } }
+      const cap = Math.min(30, D.count + Math.floor(this.time / 50) + (this.players.size - 1) * 5 + (this.hold > 0 ? 6 : 0) + (hot ? 6 : 0)); for (let k = 0, n = this.monsters.filter(m => m.state !== 'dead' && (m.id === this.bossId || MONSTERS[m.type].tier === '菁英' ? live.some(p => Math.hypot(p.x - m.x, p.z - m.z) < 115) : true)).length; k < 3 && n < cap - (k ? 8 : 0); k++, n++) { const p = this.free(26), m = this.add(this.time > 120 && this.R() < (hot ? .1 : .05) ? this.elite() : this.roll(), p.x, p.z); if (this.R() < .6) { m.state = 'chase'; m.t = 0; } if (m.type === 'axeman') { const q = this.free(26); this.add('axeman', q.x, q.z); n++; } } }
     // 逃生：存活者全部待在撤離區才會倒數
     const inZone = live.filter(p => Math.hypot(p.x - this.exit.x, p.z - this.exit.z) < EXIT_R); if (inZone.length === live.length) { this.hold += dt; if (this.hold >= D.exit) { this.phase = 'won'; this.events.push({ e: 'over', won: true }); } } else this.hold = Math.max(0, this.hold - dt * 2);
   }
