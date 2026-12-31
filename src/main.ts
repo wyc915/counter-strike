@@ -37,13 +37,15 @@ function start() {
   // ── 滑鼠鎖定 ──
   // 「正在玩」與「滑鼠已鎖定」分開記：瀏覽器規定按 Esc 解鎖後要隔 1.3 秒、而且要再按別的鍵或點一下才准鎖回去，
   // 所以關上選單就直接開始玩，之後的第一次按鍵或點擊再把滑鼠鎖住；沒鎖住的空檔仍讀得到滑鼠移動。
-  let live = false, asking = false, lost = -1e9, tried = 0; const pane = () => $(mode === 'game' ? 'menu' : 'pause'), playing = () => mode === 'game' ? game.active && !game.over : mode === 'gallery' && !!gallery?.firing;
+  // 用 Esc 關選單時要等 Esc 放開才鎖：按著的時候鎖住，瀏覽器會在放開那一刻又解除鎖定，選單就跳回來。
+  let live = false, asking = false, esc = false, lost = -1e9, tried = 0; const pane = () => $(mode === 'game' ? 'menu' : 'pause'), playing = () => mode === 'game' ? game.active && !game.over : mode === 'gallery' && !!gallery?.firing;
   const free = () => { live = false; document.body.classList.remove('live'); document.exitPointerLock?.(); };
-  const grab = async () => { if (!live || asking || document.pointerLockElement) return; asking = true; tried = performance.now(); try { await canvas.requestPointerLock(); } catch { /* 還不准鎖，下次按鍵再試 */ } asking = false; };
+  const grab = async () => { if (!live || asking || esc || document.pointerLockElement) return; asking = true; tried = performance.now(); try { await canvas.requestPointerLock(); } catch { /* 還不准鎖，下次按鍵再試 */ } asking = false; };
   const menu = (on: boolean) => { if (!playing()) return; const s = mode === 'game' ? game : gallery!.range; if (on) { free(); s.rest(); } else { live = true; document.body.classList.add('live'); unlock(); } s.locked = live; pane().hidden = !on; if (mode === 'game') game.menu(on); if (live) void grab(); };
-  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { if (!live) document.exitPointerLock(); return; } lost = performance.now(); if (live) menu(true); });
-  addEventListener('keydown', e => { if (!playing()) return; if (e.code !== 'Escape' && (e.code !== 'Tab' || e.altKey)) { void grab(); return; } e.preventDefault(); if (e.repeat || e.code === 'Escape' && performance.now() - lost < 250) return; sfx.click(); menu(live); }); // 有的瀏覽器在解鎖時也會送出 Esc，不可當成再按一次
-  addEventListener('mousedown', () => { void grab(); }); addEventListener('mousemove', () => { if (live && performance.now() - tried > 400) void grab(); }); addEventListener('blur', () => { if (live && !document.pointerLockElement) menu(true); });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { if (!live) document.exitPointerLock(); return; } lost = performance.now(); esc = false; if (live) menu(true); });
+  addEventListener('keydown', e => { if (e.code === 'Escape') esc = true; if (!playing()) return; if (e.code !== 'Escape' && (e.code !== 'Tab' || e.altKey)) { void grab(); return; } e.preventDefault(); if (e.repeat || e.code === 'Escape' && performance.now() - lost < 250) return; sfx.click(); menu(live); }); // 有的瀏覽器在解鎖時也會送出 Esc，不可當成再按一次
+  addEventListener('keyup', e => { if (e.code === 'Escape') { esc = false; void grab(); } });
+  addEventListener('mousedown', () => { void grab(); }); addEventListener('mousemove', () => { if (live && performance.now() - tried > 400) void grab(); }); addEventListener('blur', () => { esc = false; if (live && !document.pointerLockElement) menu(true); });
 
   // ── 切換畫面 ──
   function home() { free(); $('menu').hidden = true; if (game.active) { game.exit(); game.view.setHour(hour); } gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
