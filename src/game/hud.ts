@@ -1,15 +1,16 @@
 import { tr } from '../lang';
 import { DIFFICULTY, type Difficulty } from '../data/monsters';
-import { MAX_HP, type Player, type Sim } from '../core/sim';
+import { ARMOR, MAX_HP, type Player, type Sim, type Tier } from '../core/sim';
 import { outside } from '../core/zone';
 import { sfx } from '../audio';
 const $ = (id: string) => document.getElementById(id)!, el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const put = (id: string, v: string) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 export interface HudState { me: Player; sim: Sim; yaw: number; boss: number; inExit: boolean; prompt: string }
 /** 遊戲中的資訊顯示 */
+export const VEST_NAME: Record<Tier, string> = { 1: '初級護甲', 2: '高級護甲' };
 export class Hud {
-  private wounds: { e: HTMLElement; x: number; z: number; t: number }[] = []; private noteT = 0; private bannerT = 0; private beatT = 0; private red = 0; private bile = 0; private drops: { e: HTMLCanvasElement; t: number; life: number; run: number; y: number }[] = [];
-  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', tr(duel ? tr('互相對戰') : DIFFICULTY[d].name) + (code ? '　' + tr('房號 {0}', code) : '')); if (duel) this.banner(tr('活到最後'), tr('身上只有球棒，槍都在屋內，警局、教堂、學校等重點建築一定有')); else this.banner(tr('前往綠煙撤離'), tr('煙柱下方就是逃生點，待滿 {0} 秒即可離開', DIFFICULTY[d].exit)); $('keys').hidden = true; }
+  private wounds: { e: HTMLElement; x: number; z: number; t: number }[] = []; private noteT = 0; private bannerT = 0; private beatT = 0; private red = 0; private bile = 0; private vest = 0; private drops: { e: HTMLCanvasElement; t: number; life: number; run: number; y: number }[] = [];
+  begin(_s: Sim, d: Difficulty, code: string) { $('play').hidden = false; $('locker').hidden = $('shelf').hidden = true; $('log').hidden = true; $('feed').replaceChildren(); $('wounds').replaceChildren(); this.wounds = []; this.red = 0; this.bile = 0; this.vest = 0; this.drops = []; $('spatter').replaceChildren(); this.noteT = 0; put('note-line', ''); const duel = _s.rules === 'duel'; $('compass').classList.toggle('duel', duel); put('room-tag', tr(duel ? tr('互相對戰') : DIFFICULTY[d].name) + (code ? '　' + tr('房號 {0}', code) : '')); if (duel) this.banner(tr('活到最後'), tr('身上只有球棒，槍都在屋內，警局、教堂、學校等重點建築一定有')); else this.banner(tr('前往綠煙撤離'), tr('煙柱下方就是逃生點，待滿 {0} 秒即可離開', DIFFICULTY[d].exit)); $('keys').hidden = true; }
   end() { $('play').hidden = true; $('locker').hidden = $('shelf').hidden = false; $('keys').hidden = false; }
   slots(list: { key: number; name: string; on: boolean }[]) { $('slots').replaceChildren(...list.map(q => { const e = el('li', q.on ? 'on' : ''); e.append(el('kbd', '', String(q.key)), el('span', '', tr(q.name))); return e; })); }
   feed(text: string, mine: boolean) { const f = $('feed'), e = el('li', mine ? 'mine' : '', text); f.append(e); while (f.children.length > 5) f.firstChild!.remove(); setTimeout(() => e.remove(), 6000); }
@@ -34,6 +35,7 @@ export class Hud {
   update(dt: number, s: HudState) {
     const { me, sim } = s, Z = sim.zone?.at(sim.time), goal = Z ? Z.next : sim.exit, dx = goal.x - me.x, dz = goal.z - me.z, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rel = (x: number, z: number) => Math.atan2(x * Math.cos(s.yaw) - z * Math.sin(s.yaw), x * fx + z * fz);
     const hp = Math.max(0, Math.ceil(me.hp)); put('hp', String(hp)); $('life').style.setProperty('--v', String(hp / MAX_HP)); $('life').classList.toggle('low', hp < 35);
+    const vest = me.vest, ar = Math.ceil(me.armor); $('armor').hidden = !vest; if (vest) { put('armor-n', String(ar)); put('armor-name', tr(VEST_NAME[vest])); $('armor').dataset.tier = String(vest); $('armor').style.setProperty('--v', String(ar / ARMOR[2])); } if (this.vest && !vest && !me.gone) this.note(tr('護甲已經損壞')); this.vest = vest;
     if (hp < 35 && hp > 0 && (this.beatT -= dt) <= 0) { this.beatT = .85; sfx.beat(); } this.red = Math.max(hp < 35 ? .32 : 0, this.red - dt * .9); $('blood').style.opacity = String(this.red);
     // 方位帶：正前方 ±75°
     const half = 200, at = (a: number) => a / 1.31 * half, a = rel(dx, dz), d = Math.hypot(dx, dz), x = Math.max(-half + 14, Math.min(half - 14, at(a))); const m = $('exit-mark'); m.style.transform = `translateX(${x}px)`; m.dataset.side = Math.abs(a) > 1.22 ? (a < 0 ? 'l' : 'r') : ''; const far = Z ? outside(me, Z.next) : 0, zone = !Z || Z.left <= 0 ? '' : '　' + (Z.shrinking ? tr('縮圈中') : tr('{0} 後縮圈', `${Math.floor(Math.ceil(Z.left) / 60)}:${String(Math.ceil(Z.left) % 60).padStart(2, '0')}`)) + (far > 0 && !me.gone ? '　' + tr('距離 {0} m', Math.ceil(far)) : ''); m.hidden = !!Z && (far <= 0 || me.gone); const duel = sim.rules === 'duel', all = [...sim.players.values()]; put('exit-dist', duel ? tr('存活 {0}／{1}', all.filter(p => !p.gone).length, all.length) + zone : `${tr(sim.exit.name)}　${Math.round(d)} m`);

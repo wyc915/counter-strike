@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { type Mood, listen, sfx } from '../audio';
 import { indoors } from '../core/rooms';
 import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
-import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot } from '../core/sim';
+import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot, ARMOR, wants } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { chambers, type Load, Weapon } from '../core/weapon';
 import { able } from '../core/limbs';
@@ -25,7 +25,7 @@ import { WATER } from '../core/land';
 import { outside } from '../core/zone';
 import { ZoneWall } from '../world/zonewall';
 import { Decals, Items } from '../world/effects';
-import { Hud } from './hud';
+import { Hud, VEST_NAME } from './hud';
 import { Camp } from './camp';
 import { FACE, footing, guess, resolve, STRUCTURE, type Struck } from './impact';
 import { MapView } from './map';
@@ -123,8 +123,9 @@ export class Game extends Shooter {
   private grab(p: Pickup) { if (performance.now() - (this.asked.get(p.id) ?? -1e9) < 700) return; this.asked.set(p.id, performance.now()); if (this.link.host) this.sim.take(this.me.id, p.id); else this.send({ t: 'take', pid: p.id }); }
   /** 按一下開始使用急救箱，再按一次取消；使用中不能開槍 */
   private heal() { const me = this.me; if (this.healT > 0) { this.healT = 0; this.hudx.note(tr('取消使用急救箱')); return; } if (!me.med) { this.hudx.note(tr('身上沒有急救箱')); return; } if (me.hp >= MAX_HP) { this.hudx.note(tr('生命值已滿，不需要急救箱')); return; } this.healT = HEAL_T; this.weapon.trigger(false); this.weapon.reload = null; sfx.rustle(0, 2.4); sfx.rustle(.7, 2); sfx.click(.35, 1500, .3); }
+  /** 剛走過卻沒換上的護甲，只提示一次 */ private spurned = -1;
   private got(p: Pickup) {
-    sfx.pick(); if (p.kind === 'med') { this.hudx.note(tr('收下急救箱，按 Q 使用')); return; }
+    sfx.pick(); if (p.kind === 'vest') { sfx.rustle(0, 1.6); this.hudx.note(tr('穿上{0}，護甲值 {1}', tr(VEST_NAME[p.tier!]), ARMOR[p.tier!])); return; } if (p.kind === 'med') { this.hudx.note(tr('收下急救箱，按 Q 使用')); return; }
     if (p.kind === 'ammo') { if (this.slots.length < 2) { this.spare = Math.min(8, this.spare + 1); this.hudx.note(tr('收下子彈，拿到槍就能用')); return; } for (const s of this.slots.slice(1)) { const n = this.supply(s.w); s.w.reserve = Math.min(s.w.reserve + n, Math.max(n * 8, s.w.reserve)); } this.hudx.note(tr('各槍彈藥 +1 個彈匣')); this.hud(); return; }
     const id = p.gun!, sight = p.sight ?? '', S = this.guns.get(id).spec, own = this.slots.find(s => s.id === id), left = p.mag < 0 ? S.magSize : p.mag; if (own) { own.w.reserve += left + this.supply(own.w); const add = !own.sight && !!p.sight; if (add) { own.sight = p.sight!; own.down = false; if (own === this.slots[this.slot]) this.mount(); } this.hudx.note(add ? tr('{0} 彈藥補充，裝上{1}', S.name, tr(SIGHT_NAME[own.sight])) : tr('{0} 彈藥補充', S.name)); this.hud(); return; }
     const w = new Weapon(S, this.stash.get(id) ?? this.supply({ spec: S } as Weapon) * (3 + this.spare)); this.spare = 0; if (p.mag >= 0) { w.chambered = chambers(S) && p.mag > 0; w.mag = Math.min(S.magSize, p.mag - (w.chambered ? 1 : 0)); }
@@ -214,7 +215,7 @@ export class Game extends Shooter {
     me.load = this.weapon.load;
     if ((this.net += dt) >= TICK) { this.net %= TICK; const S = this.sim, items = this.link.host && (S.rev !== this.sentRev || ++this.sentT > 15); if (items) { this.sentRev = S.rev; this.sentT = 0; } if (this.link.code) this.send(this.link.host ? { t: 'snap', s: S.snapshot(items) as unknown } : { t: 'me', x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, gun: me.gun, sight: me.sight, crouch: me.crouch, moving: me.moving, use: me.use, load: me.load }, true); }
     // 走近自動撿補給，槍要按 E
-    this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25) this.grab(q); } else if (d < bd) { bd = d; this.near = q; } } }
+    this.near = null; if (!me.down && !me.gone && !this.over) { let bd = 2.1; for (const q of S.pickups) { const d = Math.hypot(q.x - me.x, q.z - me.z); if (q.kind !== 'gun') { if (d < 1.25) { if (q.kind !== 'vest' || wants(me, q.tier!)) this.grab(q); else if (this.spurned !== q.id) { this.spurned = q.id; this.hudx.note(tr('身上的護甲比較好，不換')); } } } else if (d < bd) { bd = d; this.near = q; } } }
     if ((this.growlT -= dt) <= 0) { const near = S.monsters.filter(m => m.state === 'chase' && Math.hypot(m.x - me.x, m.z - me.z) < 22); this.growlT = 1.2 + Math.random() * 3 / (1 + near.length * .3); const m = near[Math.floor(Math.random() * near.length)]; if (m) this.cry(lookOf(m.type, m.id), Math.random() < .4 ? 'alert' : 'idle', m.x, m.z); }
     this.relight(dt, p);
     const down = this.mateDown(), boss = S.monsters.find(m => m.type === 'tyrant' && m.state !== 'idle' && m.state !== 'dead' && Math.hypot(m.x - me.x, m.z - me.z) < 45);

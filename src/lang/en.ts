@@ -724,4 +724,9 @@ export const EN: Record<string, string> = {
   "2¾ 吋，由機匣下方逐發裝填，空彈殼也往下掉": "2¾ in, loaded one at a time from below; empties also drop down",
   "手槍握把": "Pistol grip",
   "取代槍托，兩側有防滑面": "Replaces the stock, with textured sides",
+  "初級護甲": "Light armor",
+  "高級護甲": "Heavy armor",
+  "穿上{0}，護甲值 {1}": "Put on {0}: {1} armor",
+  "身上的護甲比較好，不換": "Your armor is better. Left it there",
+  "護甲已經損壞": "Your armor is broken",
 };

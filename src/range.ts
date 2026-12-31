@@ -52,7 +52,7 @@ export class Range extends Shooter {
   }
   // ── 身後的鏡子：鏡中的自己就是其他玩家看到的樣子 ──
   private mirror = new Reflector(new THREE.PlaneGeometry(MIRROR.w, MIRROR.h), { textureWidth: 1536, textureHeight: 864, multisample: 4, shader: GLASS }); private twin: Creatures | null = null; private shown = false; private tick = 0;
-  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', sight: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0 };
+  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', sight: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0, vest: 0, armor: 0 };
   /** 進場前決定外觀：沿用上次選的，沒選過就隨機 */
   cast() { const s = store.get('look'); this.want = ''; this.self.look = isSquad(s) ? s : SQUAD_IDS[Math.floor(Math.random() * SQUAD_IDS.length)]; this.worn(); }
   /** 外觀換好時通知選單 */
