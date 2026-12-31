@@ -132,10 +132,10 @@ const GLUTTON: Model = { fine: true, age: { fade: .03, mold: .05, mud: .36, grim
   chin: p => p.z > .06 ? ss(Math.atan2(1.6235 - p.y, p.z - .06), .26, .44) * ss(p.y, 1.47, 1.505) * ss(p.z, .085, .115) * (1 - ss(Math.abs(p.x), .055, .075)) : 0,
   skin: `col=ph*(.86+.28*n2); rough=clamp(rough,.20,.95);` };
 const HANDYMAN: Model = { ...GLUTTON, bite: -.02, gape: .22, bulge: [{ c: [.05, 1.035, .31], r: [.19, .18, .28], push: .055 }, { c: [0, 1.45, .10], r: [.14, .10, .14], push: .030 }] };
-/** 持斧工人：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
+/** 伐木巨漢：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
 const LUMBER: Model = { age: { fade: .06, mold: .12, mud: .55, grime: .75, gore: .4, lift: 1.25 }, jaw: [0, 1.93, .06], bite: 0, gape: 0, mouth: [0, 1.905, .165], eye: [.0335, 1.989, .13], thick: 1.2, hunch: .3, mane: 'axeman_hair',
   skin: `col=ph*(.85+.3*n2); rough=clamp(rough,.35,.95);`, head: `col=ph*(.88+.24*n2); rough=clamp(rough,.35,.95);`, axe: `col=ph; rough=clamp(rough,.3,.95);` };
-/** 工人的兩種變體：身體與頭由 tools/sculpt_lumber.py 雕塑，工具與安全帽在 tools.ts */
+/** 伐木巨漢的另外兩種外觀：身體與頭由 tools/sculpt_lumber.py 雕塑，工具與安全帽在 tools.ts */
 const LOGGER: Model = { ...LUMBER, mane: undefined, axe: undefined, tool: 'chainsaw', grip: .5 }, BRAWLER: Model = { ...LOGGER, tool: 'saw', age: { ...LUMBER.age, fade: .04, mold: .06, grime: .5, lift: 1.2 } };
 /** 暴君：身體與頭由 tools/sculpt_tyrant_body.py、sculpt_tyrant.py 雕塑 */
 const HUNTER: Model = { fine: true, age: { fade: .06, mold: 0, mud: .1, grime: .45, gore: .18, lift: 1.25 }, jaw: [0, 2.07, .20], bite: -.05, gape: .34, mouth: [0, 1.99, .385], eye: [.0634, 2.139, .350], hunch: .3, thick: 1.55, grip: .42,

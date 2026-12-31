@@ -108,12 +108,14 @@ function saw(r: Rig, m: Motion, sw: number, idle: number) {
   let q: Haft; if (motor) { q = mix(body(SAW.low), body(SAW.high), up); q[0].y += sw * .012; q[1].x += sw * .06; } else { q = [V(sh.x - .12, sh.y - .71 + idle * .004, sh.z - .05 + sw * .08), V(-.24 + sw * .03, -.90, -.36 + sw * .10), V(.16, -.36, .92)]; settle(q[0], q[1], 1, .06); if (up > 0) q = mix(q, body(BLADE.high), up); }
   if (a >= 0) { const L = (m.style === 2 ? T.cut : T.sweep) as unknown as Beat[], n = L.findIndex(b => b[0] > a), A = n === 0 ? q : body(L[n < 0 ? L.length - 1 : n - 1].slice(1) as number[][]), B = n < 0 ? q : body(L[n].slice(1) as number[][]), t0 = n === 0 ? 0 : L[n < 0 ? L.length - 1 : n - 1][0], t1 = n < 0 ? 1 : L[n][0], u = (a - t0) / (t1 - t0); q = mix(A, B, n === 0 || n < 0 || !motor && t0 > .43 ? ss(u, 0, 1) : u); }
   const [o, x, y] = q; if (motor) { const k = .0022 + .0022 * up + (a > .1 && a < .85 ? .0035 : 0) + (m.style === 2 && a > .44 && a < .78 ? .005 : 0), t = m.time; o.add(V(Math.sin(t * 131) * k, Math.sin(t * 163 + 1) * k * 1.4, Math.sin(t * 117 + 2) * k)); y.x += Math.sin(t * 149) * k * 3; x.y += Math.sin(t * 109) * k * 2.2 + .012 * Math.sin(t * 2.1); } settle(o, x, 0, .06);
-  r.hold('R', o, x, y, V(-.8, -.6, -.45)); x.normalize(); y.addScaledVector(x, -y.dot(x)).normalize();
+  x.normalize(); y.addScaledVector(x, -y.dot(x)).normalize(); r.hold('R', o, x, y, V(-.8, -.6, -.45));
   if (motor) { // 左手握前把手；機身甩到右側時手肘往前，手臂才不會穿過身體
     const z = x.clone().cross(y), h = o.clone().addScaledVector(x, .172).addScaledVector(y, .152).addScaledVector(z, -.022), k = ss(h.clone().sub(c).applyQuaternion(g.clone().invert()).x, -.12, -.34); r.ease('L', 1, () => r.hold('L', h, x.clone().addScaledVector(y, -.35), z, V(lerp(.9, .5, k), -.5, lerp(-.35, .9, k)).applyQuaternion(g)));
   }
   else if (a >= 0 && m.style === 2) { const k = ss(a, .20, .40) * (1 - ss(a, .76, .92)); if (k > 0) r.ease('L', k, () => { r.ik('armL', 'foreL', 'handL', V(.10, -.13, .60).applyQuaternion(g).add(c), V(.9, -.5, -.3)); r.claw('L', 1.1, .14); }); }
 }
+/** 趴著或倒下時右手拿武器：out 為斧柄或鋸片伸出去的方向，edge 為刃口方向。鋸子的鋸片順著手掌，斧柄則與手掌垂直 */
+const wield = (r: Rig, o: THREE.Vector3, out: THREE.Vector3, edge: THREE.Vector3, pole: THREE.Vector3) => { if (r.A.axe === 'axe') r.hold('R', o, edge, out, pole); else { const d = out.clone().normalize(), up = edge.clone().negate(); r.hold('R', o, d, up.addScaledVector(d, -up.dot(d)), pole); } };
 /** 右手還在才拿得到斧頭或鋸子 */
 const armedAxe = (r: Rig, m: Motion) => !!r.A.axe && !((m.gone ?? 0) & 2);
 export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
@@ -167,7 +169,7 @@ function crawl(r: Rig, m: Motion, blend: number) {
   r.rot('neck', .35 - big * .8 - wind * .2, m.look * .5); r.rot('head', -.12 - wind * .22 + thru * .28 + nz * .05 - m.hit * .4, m.look, nz * .1 + .15); r.bend('jaw', lerp((A.bite ?? 0) + .05 + nz * .04, A.gape ?? .28, open));
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1; r.rot(`thigh${s}`, 1.42 + Math.sin(ph + q) * .06, 0, q * .12); r.rot(`shin${s}`, 1.5);
     const u = (m.phase + (s === 'L' ? 0 : .5)) % 1, st = u < .6, w = st ? u / .6 : (u - .6) / .4, S = STRIDE.crawl * A.height * .6, sh = r.at(`arm${s}`).clone(); const t = V(q * .24, .045 + (st ? 0 : bump(w) * .16 * mv), sh.z + .34 + (st ? lerp(.5, -.5, w) : lerp(-.5, .5, ss(w, 0, 1))) * S * mv);
-    if (m.style === 3 ? m.attack >= 0 && s === 'L' : !m.style === (s === 'R')) { t.lerp(V(q * .34, .74, sh.z + .22), wind); t.lerp(V(-q * .02, .34, sh.z + .62), blow); t.lerp(V(-q * .10, .07, sh.z + .42), thru); } if (s === 'R' && armedAxe(r, m)) { const on = +!m.style, w = wind * on, h = Math.max(blow, thru) * on, y = V(-.45, .06, .85).lerp(V(-.15, .95, -.25), w).lerp(V(.05, -.1, 1), h); t.y = Math.max(t.y, .07); settle(t, y, (1 - w) * (1 - h), .07); r.hold('R', t, V(.8, -.2, .5).lerp(V(0, -1, 0), Math.max(w, h)), y, V(-1, .55, -.2)); continue; }
+    if (m.style === 3 ? m.attack >= 0 && s === 'L' : !m.style === (s === 'R')) { t.lerp(V(q * .34, .74, sh.z + .22), wind); t.lerp(V(-q * .02, .34, sh.z + .62), blow); t.lerp(V(-q * .10, .07, sh.z + .42), thru); } if (s === 'R' && armedAxe(r, m)) { const on = +!m.style, w = wind * on, h = Math.max(blow, thru) * on, y = V(-.45, .06, .85).lerp(V(-.15, .95, -.25), w).lerp(V(.05, -.1, 1), h); t.y = Math.max(t.y, r.A.axe === 'chainsaw' ? .14 : .07); settle(t, y, (1 - w) * (1 - h), .07); wield(r, t, y, V(.8, -.2, .5).lerp(V(0, -1, 0), Math.max(w, h)), V(-1, .55, -.2)); continue; }
     r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q, .55, -.2)); r.rot(`hand${s}`, st ? -.35 : .3, 0, q * .5); r.curl(s, st ? .55 : .2); }
   r.apply(blend);
 }
@@ -197,7 +199,7 @@ function die(r: Rig, m: Motion, blend: number) {
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1, kn = (s === 'L' ? sd : 1 - sd), hip = r.at(`thigh${s}`).clone(), rest = A.rest[boneId(`foot${s}`)], leg = A.rest[boneId(`thigh${s}`)].y - rest.y;
     const st = V(rest.x, rest.y, rest.z), dn = V(hip.x + q * (.12 + kn * .2), thick * .8, hip.z - d * leg * lerp(.93, .68, kn)); st.lerp(dn, fall); r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, st, V(q * .5, back ? 1 : -.1, back ? .4 : 1 - fall)); r.rot(`foot${s}`, back ? -.9 * fall : 1.2 * fall, q * .5 * fall);
     const sh = r.at(`arm${s}`).clone(), L = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), h0 = V(sh.x + q * L * .3, sh.y - L * .8, sh.z + L * .3), h1 = V(sh.x + q * L * lerp(.55, .9, kn), .05 * A.height / 1.75, sh.z + d * L * lerp(-.55, .5, kn)); h0.y += bump(t / .7) * L * .5; h0.lerp(h1, fall); h0.y = Math.max(h0.y, .05); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, h0, V(q, .3, -d * .3)); if (m.gait === 'stomp') r.rot(`hand${s}`, pit * .98, 0, q * .3 * fall); r.curl(s, .5);
-    if (s === 'R' && armedAxe(r, m)) { const y = V(-.42, -.80, -.42).lerp(V(-.75, 0, d * -.65), fall); h0.y = Math.max(h0.y, .07); settle(h0, y, 1, lerp(.13, .06, fall)); r.hold('R', h0, V(.62, -.55, .30).lerp(V(d * .65, 0, -.75), fall), y, V(-1, .3, -d * .3)); } }
+    if (s === 'R' && armedAxe(r, m)) { const y = V(-.42, -.80, -.42).lerp(V(-.75, 0, d * -.65), fall); h0.y = Math.max(h0.y, .07); settle(h0, y, 1, lerp(.13, .06, fall)); wield(r, h0, y, V(.62, -.55, .30).lerp(V(d * .65, 0, -.75), fall), V(-1, .3, -d * .3)); } }
   r.apply(blend);
 }
 void X; void Z;

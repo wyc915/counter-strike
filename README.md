@@ -42,12 +42,14 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 自爆者 | [Mutant](https://sketchfab.com/3d-models/mutant-849ce817170d42f7adc9c5d8a4b983b4) | Deko | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 身軀改為腫脹、加上膿囊、重繪貼圖 |
 | 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖；頭部換成自行雕塑的模型 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
-| 持斧工人 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
+| 伐木巨漢 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
 | 暴君 | 本專案自行雕塑（手腳取自專案內的 CC0 人體） | — | — | `python3 tools/sculpt_tyrant_body.py 2048` 產生身體與頭（頭的造型在 `tools/sculpt_tyrant.py`）；只改綁定用 `--bind`。先前使用的 [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708)（KIFIR，[CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/)）備份在 `tools/orig/`，遊戲不再載入 |
 
 暴君已改為自行雕塑，沒有非商業限制。`tools/orig/` 另存有暴君舊模型的備份，**該備份限非商業使用**，不會打包進遊戲；若要營利並一併散布原始碼，請先移除。
 
 噴吐者有三種外觀隨機出現：防護衣版為轉入的模型，另外兩種（脹裂肚皮、吊帶工裝）由 `python3 tools/sculpt_spitter.py 2 2048`、`python3 tools/sculpt_spitter.py 3 2048` 自行雕塑，之後同樣執行打包與烘焙。
+
+伐木巨漢（原名持斧工人）也有三種外觀：長斧版如上表；電鋸、鋸木刀兩種由 `python3 tools/sculpt_lumber.py 2 2048`、`python3 tools/sculpt_lumber.py 3 2048` 雕塑身體與頭，工具與安全帽在 `src/actors/tools.ts`。
 
 轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後依序執行 `node tools/pack_ext.mjs`（無損壓縮網格）與 `node tools/bake_maps.mjs [怪物…]`。爬行者與跳躍者的頭分別由 `python3 tools/sculpt_crawler.py <轉入後的網格目錄>`、`python3 tools/sculpt_leaper.py <轉入後的網格目錄>` 以距離場雕塑產生，需在 `pack_ext` 之前執行。
 
@@ -143,6 +145,11 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 ## 更新紀錄
 
 只列玩得到的改變；更早的版本請看提交紀錄。
+
+### 1.16.0
+
+- 持斧工人改名為伐木巨漢，新增電鋸與鋸木刀兩種外觀，各有自己的動作與聲音；血量與傷害相同，三種輪流出現。
+- 展示區選伐木巨漢時可以切換三種武器，預設為長斧。
 
 ### 1.15.0
 

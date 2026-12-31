@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { makeCity, Nav, Solids } from '../src/core/city';
 import { able } from '../src/core/limbs';
 import { Sim } from '../src/core/sim';
-import { AXE, MONSTERS, type MonsterId } from '../src/data/monsters';
+import { AXE, MONSTERS, type MonsterId, lookOf } from '../src/data/monsters';
 const city = makeCity(), solids = new Solids(city.boxes), nav = new Nav(solids), DT = 1 / 30;
 /** 把怪物放在玩家北邊 d 公尺，只留這一隻 */
 const duel = (type: MonsterId, d: number) => { const s = new Sim('normal', 1, city, solids, nav), p = s.join('a', 'A'); s.monsters = []; p.x = -27; p.z = -30; p.safe = 0; const m = s.add(type, -27, -30 + d); m.state = 'chase'; m.yaw = Math.PI; const run = (t: number, f: () => boolean | void = () => { /* 只推進時間 */ }) => { for (let i = 0; i < t / DT; i++) { s.update(DT); s.monsters = [m]; if (f()) return true; } return false; }; return { s, p, m, run }; };
-describe('持斧工人', () => {
+describe('伐木巨漢', () => {
   it('與裝甲巨漢輪流出場，每次出兩個', () => { for (const seed of [1, 2, 7, 8]) for (const [d, n] of [['normal', 3], ['hell', 8]] as const) { const l = new Sim(d, seed, city, solids, nav).monsters.filter(m => MONSTERS[m.type].tier === '菁英'), a = l.filter(m => m.type === 'axeman').length; const b = l.length - a; expect(a % 2).toBe(0); expect(a / 2 + b).toBe(n); expect(Math.abs(a / 2 - b)).toBeLessThan(2); } });
+  it('長斧、電鋸、鋸木刀輪流出現，出手時回報是哪一隻', () => { expect(new Set([1, 2, 3].map(i => lookOf('axeman', i)))).toEqual(new Set(['axeman', 'axeman2', 'axeman3'])); const { s, m, run } = duel('axeman', 1.5); expect(run(6, () => s.events.some(e => (e.e === 'swing' || e.e === 'slam') && e.id === m.id))).toBe(true); });
   it('平時緩步，靠近後突然加速，之後慢下來', () => { const { p, m, run } = duel('axeman', 8); p.hp = 1e9; m.dash = .6; let slow = 0; run(.5, () => { slow = Math.max(slow, m.speed); }); expect(slow).toBeLessThan(1.6); expect(run(3, () => m.speed > 3.8)).toBe(true); expect(run(6, () => m.speed < 1.5 && m.dash > 0)).toBe(true); });
   it('發現玩家時不出聲，加速時才有聲音', () => { const { s, m, run } = duel('axeman', 8); m.state = 'idle'; m.dash = 1; m.yaw = Math.PI; expect(run(6, () => m.state === 'chase')).toBe(true); expect(s.events.some(e => e.e === 'growl')).toBe(false); expect(run(8, () => s.events.some(e => e.e === 'growl'))).toBe(true); });
   /** 出手後把玩家移到指定方位（0 為正面），回傳受到的傷害 */

@@ -1,4 +1,4 @@
-/** 工人變體的手持工具與安全帽。工具座標：握點在原點，鋸片朝 +x、握把上端朝 +y；由 rig.ts 的 gripOf() 固定在右手 */
+/** 伐木巨漢的手持工具與安全帽。工具座標：握點在原點，鋸片朝 +x、握把上端朝 +y；由 rig.ts 的 gripOf() 固定在右手 */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Anatomy, NOISE } from './body';
@@ -21,6 +21,9 @@ const inHand = (A: Anatomy, o: THREE.Object3D): [string, THREE.Object3D] => { co
 
 /** 導板：起點、直線長度、半徑 */
 const BAR = { x: .335, y: -.012, len: .60, r: .043 }, LOOP = 2 * BAR.len + 2 * Math.PI * BAR.r;
+const MOVING = new WeakMap<THREE.BufferGeometry, THREE.Material>(), HALTED = new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: .42, metalness: .75 });
+/** 電鋸發動或熄火：熄火時鏈條停住、不再冒煙 */
+export function ignite(o: THREE.Object3D, on: boolean) { o.traverse(q => { if (q.name === 'thin-smoke') q.visible = on; else if (q.name === 'chain') { const c = q as THREE.Mesh; c.material = on ? MOVING.get(c.geometry)! : HALTED; } }); }
 /** 沿著導板走動的鏈條：每一節記下位置，著色器再往前推 */
 function chain() {
   const n = 54, pitch = LOOP / n, P: number[] = [], N: number[] = [], S: number[] = [], out: THREE.BufferGeometry[] = [];
@@ -32,7 +35,7 @@ function chain() {
   m.onBeforeCompile = s => { s.uniforms.clock = engine; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 run; attribute vec3 flat_; uniform float clock;
     void track(float s,out vec2 o,out vec2 t){ s=mod(s,${f(LOOP)}); const float L=${f(BAR.len)},R=${f(BAR.r)},H=3.14159265*${f(BAR.r)}; float a; if(s<L){ o=vec2(s,R); t=vec2(1.,0.); } else if(s<L+H){ a=(s-L)/R; o=vec2(L+sin(a)*R,cos(a)*R); t=vec2(cos(a),-sin(a)); } else if(s<2.*L+H){ o=vec2(2.*L+H-s,-R); t=vec2(-1.,0.); } else { a=(s-2.*L-H)/R; o=vec2(-sin(a)*R,-cos(a)*R); t=vec2(-cos(a),sin(a)); } o+=vec2(${f(BAR.x)},${f(BAR.y)}); }`)
     .replace('#include <beginnormal_vertex>', 'vec2 kO,kT; track(run.x+clock*7.3,kO,kT); vec2 kN=vec2(-kT.y,kT.x); vec3 objectNormal=vec3(kT*flat_.x+kN*flat_.y,flat_.z);').replace('#include <begin_vertex>', 'vec3 transformed=vec3(kO+kN*run.y,position.z);'); };
-  g.setAttribute('flat_', g.attributes.flat); g.deleteAttribute('flat'); m.customProgramCacheKey = () => 'sawchain'; return new THREE.Mesh(g, m);
+  g.setAttribute('flat_', g.attributes.flat); g.deleteAttribute('flat'); m.customProgramCacheKey = () => 'sawchain'; MOVING.set(g, m); const o = new THREE.Mesh(g, m); o.name = 'chain'; return o;
 }
 /** 導板外緣上的一點：位置、前進方向、朝外的方向 */
 function along(s: number): [Pt, Pt, Pt] {
@@ -44,7 +47,7 @@ function smoke(at: THREE.Vector3) {
   const n = 14, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => at.toArray()).flat(), 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => i / n), 1)); g.boundingSphere = new THREE.Sphere(at.clone(), .8);
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { clock: engine }, vertexShader: `attribute float k; uniform float clock; varying float a; varying float s; void main(){ float c=clock*.9+k,i=floor(c)+k*31.; a=fract(c); s=i; vec4 w=modelMatrix*vec4(position,1.); w.xyz+=vec3(sin(i*7.1)*.10,.55,cos(i*5.3)*.10)*a+vec3(sin(a*5.+i),0.,cos(a*4.+i))*.025*a; vec4 p=viewMatrix*w; gl_Position=projectionMatrix*p; gl_PointSize=min(160.,projectionMatrix[1][1]*(.045+.17*a)*520./-p.z); }`,
     fragmentShader: 'varying float a; varying float s; void main(){ vec2 q=gl_PointCoord-.5; float d=length(q)*2., n=.75+.25*sin(q.x*9.+s)*sin(q.y*11.+s*2.); gl_FragColor=vec4(vec3(.20,.205,.215),smoothstep(1.,.1,d)*n*.20*smoothstep(0.,.08,a)*(1.-a)*(1.-a)); }' });
-  const p = new THREE.Points(g, m); p.name = 'smoke'; return p;
+  const p = new THREE.Points(g, m); p.name = 'thin-smoke'; return p;
 }
 /** 電鋸：後握把、機身、拉繩啟動器、消音器、前把手與護手板、導板 */
 export function chainsaw(A: Anatomy) {
@@ -88,6 +91,6 @@ export function forestry(A: Anatomy): [string, THREE.Object3D] {
   // 網罩：外框是實心，中間為細網；一角被扯破
   const face = (a: number, v: number) => { const r = 1 + .05 * Math.sin(v * Math.PI); return V(Math.sin(a) * (R.x + .020) * r, .002 - .170 * v, Math.cos(a) * (R.z + .030) * r - .020 * v * v); }, W = 1.12, m = new THREE.MeshStandardMaterial({ color: 0x10100f, roughness: .6, metalness: .4, side: THREE.DoubleSide, transparent: true });
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vG; ${NOISE}`).replace('#include <map_fragment>', 'vec2 q=vG*vec2(92.,58.),w=fwidth(q),l=smoothstep(.34-w,.34+w,abs(fract(q)-.5)*1.+.0); float k=mix(max(l.x,l.y),.52,smoothstep(.35,.9,max(w.x,w.y))); float t=length((vG-vec2(.80,.98))*vec2(1.5,1.))+.05*sin(vG.x*70.)+.04*sin(vG.y*53.+vG.x*31.); if(t<.30) discard; k=mix(1.,k,smoothstep(.0,.03,t-.30)); diffuseColor.a*=k; float b=sm(.57,.61,fbm(vec3(vG*vec2(9.,5.),2.))*.7+fbm(vec3(vG*vec2(46.,30.),5.))*.3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.007,.005),b); diffuseColor.a=max(diffuseColor.a,b*.9);'); };
-  m.customProgramCacheKey = () => 'visor'; const net = new THREE.Mesh(sheet(face, 40, 14, -W, W), m), rim = Array.from({ length: 61 }, (_, i) => { const t = i / 60 * 4, k = Math.floor(t), f = t - k; return k === 0 ? face(lerp(-W, W, f), 0) : k === 1 ? face(W, f * .72) : k === 2 ? face(lerp(W, -W, f), f < .30 ? .72 + .28 * ss(f, 0, .3) : 1) : k === 3 ? face(-W, 1 - f) : face(-W, 0); }); g.add(net, part(dark, tube(rim, .0042, 160, true)));
+  m.customProgramCacheKey = () => 'visor'; const net = new THREE.Mesh(sheet(face, 40, 14, -W, W), m), rim = Array.from({ length: 61 }, (_, i) => { const t = i / 60 * 4, k = Math.floor(t), f = t - k; return k === 0 ? face(lerp(-W, W, f), 0) : k === 1 ? face(W, f * .72) : k === 2 ? face(lerp(W, -W, f), f < .30 ? .72 + .28 * ss(f, 0, .3) : 1) : k === 3 ? face(-W, 1 - f) : face(-W, 0); }); net.name = 'thin-visor'; /* 不投影：網子透光 */ g.add(net, part(dark, tube(rim, .0042, 160, true)));
   g.position.copy(c).sub(A.at('head')); g.rotation.set(-.05, 0, .045); return ['head', g];
 }

@@ -90,6 +90,7 @@ const STEPS: Record<string, { reach: number; play: (t: number, v: number, p: num
   leaper: { reach: 6, play: (t, v, p) => { burst(t, .025, .34 * v, 'bandpass', 2300 * p, 1100, 1.6); burst(t + .03, .03, .26 * v, 'bandpass', 1700 * p, 800, 1.4); tone(t, 130 * p, 60, .05, .22 * v); } }, // 爪子刮地
   brute: { reach: 12, play: (t, v, p) => { tone(t, 78 * p, 36, .17, .26 * v); burst(t, .09, .4 * v, 'lowpass', 480, 100); burst(t + .05, .05, .12 * v, 'bandpass', 3100 * p, 2200, 3); burst(t + .11, .04, .07 * v, 'bandpass', 3700 * p, 2600, 3); } }, // 護甲碰撞
   axeman: { reach: 11, play: (t, v, p) => { tone(t, 88 * p, 40, .15, .30 * v); burst(t, .08, .5 * v, 'lowpass', 520 * p, 100); const d = .10 + Math.random() * .06; burst(t + d, .46, .20 * v, 'bandpass', 2100 * p, 1500, 1.6); burst(t + d + .05, .38, .13 * v, 'bandpass', 4300 * p, 3500, 5); for (let i = 0; i < 4; i++) tone(t + d + Math.random() * .4, 2300 + Math.random() * 900, 2200, .05, .035 * v); } }, // 沉重腳步，接著斧頭刮過地面
+  plod: { reach: 11, play: (t, v, p) => { tone(t, 88 * p, 40, .15, .30 * v); burst(t, .08, .5 * v, 'lowpass', 520 * p, 100); } }, // 沉重腳步，武器端在手上
   axerush: { reach: 14, play: (t, v, p) => { tone(t, 96 * p, 40, .13, .42 * v); burst(t, .07, .7 * v, 'lowpass', 700 * p, 110); burst(t + .03, .06, .14 * v, 'bandpass', 1700 * p, 800, .9); } },
   tyrant: { reach: 18, play: (t, v, p) => { tone(t, 68 * p, 26, .26, .36 * v); burst(t, .14, .5 * v, 'lowpass', 400, 70); burst(t + .05, .2, .12 * v, 'bandpass', 1200, 500, .8); } },
 };
@@ -102,6 +103,14 @@ const VOICES: Record<string, { reach: number; vol: number; synth: number[] }> = 
   bloater: { reach: 12, vol: 1.8, synth: [62, 1, .9, 460] }, leaper: { reach: 13, vol: 1.3, synth: [185, .7, .8, 1300] }, brute: { reach: 16, vol: 2.1, synth: [46, 1.3, 1.1, 330] }, tyrant: { reach: 28, vol: 2.8, synth: [34, 2.4, 1.6, 260] },
 };
 let voiceT: number[] = [];
+/** 運轉中的電鋸：每格更新，停止回報就自動靜音 */
+interface Motor { o: OscillatorNode; sub: OscillatorNode; n: AudioBufferSourceNode; band: BiquadFilterNode; cut: BiquadFilterNode; g: GainNode; p: StereoPannerNode; at: number }
+const motors = new Map<number, Motor>();
+function startMotor(): Motor {
+  const c = ctx!, o = c.createOscillator(), sub = c.createOscillator(), n = c.createBufferSource(), band = c.createBiquadFilter(), cut = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), a = c.createGain(), b = c.createGain(), e = c.createGain(), puff = c.createGain();
+  o.type = 'sawtooth'; sub.type = 'square'; n.buffer = nb; n.loop = true; a.gain.value = .34; b.gain.value = .16; e.gain.value = .5; puff.gain.value = .5; band.type = 'bandpass'; band.Q.value = .8; cut.type = 'lowpass'; cut.Q.value = .5; g.gain.value = 0;
+  o.connect(a).connect(cut); sub.connect(b).connect(cut); n.connect(band).connect(e).connect(cut); sub.connect(puff).connect(e.gain); cut.connect(g).connect(p).connect(out); o.start(); sub.start(); n.start(0, Math.random()); return { o, sub, n, band, cut, g, p, at: 0 };
+}
 const STEP = 2.6; let stepT: number[] = [], headT = -1;
 const play = (f: (t: number) => void, delay = 0) => { if (ctx) f(ctx.currentTime + delay); };
 export const sfx = {
@@ -132,6 +141,14 @@ export const sfx = {
     // 成群時只留最近發聲的幾個；倒下與出手優先
     const now = ctx.currentTime; voiceT = voiceT.filter(q => now - q < .7); if (voiceT.length >= (mood === 'die' || mood === 'attack' ? 7 : 4)) return; voiceT.push(now);
     near(x, z, V.reach, t => { const m = distant(d * 1.4, blocked), lp = ctx!.createBiquadFilter(), wet = ctx!.createGain(); lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.value = m.cut; wet.gain.value = m.wet * .7; lp.connect(out); lp.connect(wet).connect(verb); if (clip(`${who}.${mood}`, t, V.vol * LEVEL[mood] * m.vol, lp, 1, .06)) return; const [f, l, v, q] = V.synth; throat(t, f, mood === 'hurt' ? l * .4 : l, v * LEVEL[mood], q); }); },
+  /** 電鋸引擎：rev 為轉速 0–1；bite 為正鋸進東西，轉速被拖慢、聲音變粗 */
+  motor: (id: number, x: number, z: number, rev: number, bite = false) => {
+    if (!ctx) return; const t = ctx.currentTime; for (const [k, q] of motors) if (t - q.at > 1.5) { q.o.stop(); q.sub.stop(); q.n.stop(); q.p.disconnect(); motors.delete(k); }
+    const dx = x - ear.x, dz = z - ear.z, d = Math.hypot(dx, dz), reach = 7 + 9 * rev; let q = motors.get(id); if (!q) { if (d > 60 || motors.size >= 4) return; motors.set(id, q = startMotor()); } q.at = t;
+    const f = (bite ? 88 : 41 + 82 * rev) * (1 + .03 * Math.sin(t * 9 + id) + .05 * (1 - rev) * Math.sin(t * 23) + (bite ? .09 * Math.sin(t * 31) : 0)), v = (.18 + .38 * rev) * (bite ? 1.25 : 1) * reach / (reach + d * 1.6) * Math.max(0, 1 - d / 75); q.o.frequency.setTargetAtTime(f, t, .05); q.sub.frequency.setTargetAtTime(f / 2, t, .05); q.band.frequency.setTargetAtTime(bite ? 2900 : 900 + 1500 * rev, t, .05); q.cut.frequency.setTargetAtTime(Math.min(distant(d * 1.4).cut, 1500 + 3600 * rev), t, .05); q.p.pan.setTargetAtTime(Math.max(-.85, Math.min(.85, (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / (d + 1.5))), t, .05);
+    q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(v, t, .06); q.g.gain.setTargetAtTime(0, t + .3, .08);
+  },
+  /** 鋸木刀劈中後來回鋸 */ rasp: (x: number, z: number) => near(x, z, 12, t => { burst(t, .12, .8, 'lowpass', 1100, 160); tone(t, 120, 45, .14, .5); [.09, .21, .33, .45].forEach((q, i) => { burst(t + q, .11, .42, 'bandpass', i % 2 ? 2500 : 1700, i % 2 ? 1800 : 2700, 2.4); burst(t + q, .10, .20, 'bandpass', 5200, 4300, 4); }); }),
   /** 屍體倒地 */ thud: (who: string, x: number, z: number) => near(x, z, (VOICES[who] ?? VOICES.walker).reach, t => { const k = who === 'tyrant' ? 2 : who === 'brute' || who === 'bloater' || who === 'axeman' ? 1.5 : 1; tone(t, 95 / k, 34, .13 * k, .7 * k); burst(t, .10 * k, .7, 'lowpass', 800 / k, 110); burst(t + .05, .16, .16, 'bandpass', 1500, 600, .9); }),
   /** 揮棒的破風聲 */ whoosh: (d = 0) => play(t => { burst(t, .24, .34, 'bandpass', 380, 1500, 1.1); burst(t + .06, .16, .16, 'bandpass', 900, 2600, 1.2); }, d), /** 別人揮棒 */ whooshAt: (x: number, z: number) => near(x, z, 6, t => burst(t + .12, .22, .34, 'bandpass', 420, 1500, 1.1)),
   /** 球棒打中：hard 為牆或金屬，否則是身體的悶響 */ thwack: (x: number, z: number, hard = false) => near(x, z, 9, t => { tone(t, hard ? 420 : 210, hard ? 260 : 70, .07, .8, 'triangle'); burst(t, .035, .9, 'bandpass', hard ? 1500 : 900, hard ? 800 : 300, 1.2); burst(t, .09, .7, 'lowpass', 900, 160); if (hard) tone(t, 640, 560, .10, .25); }),

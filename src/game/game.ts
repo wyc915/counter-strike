@@ -8,7 +8,7 @@ import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, makeCit
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot, ARMOR, wants } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { chambers, type Load, Weapon } from '../core/weapon';
-import { able } from '../core/limbs';
+import { able, axed } from '../core/limbs';
 import { type Difficulty, MONSTERS, lookOf, type Part, voiceOf } from '../data/monsters';
 import type { Link, Msg } from '../net';
 import { type Bullet, clamp, Shooter, sound } from '../shooter';
@@ -51,7 +51,7 @@ export class Game extends Shooter {
   constructor(r: THREE.WebGLRenderer, private guns: GunSource, quality: number) {
     super(r); this.view = new CityView(r, this.city, this.world, this.viewScene, quality); this.creatures = new Creatures(r, !quality, (id, s) => guns.model(id, s), id => guns.all.includes(id) ? this.arms?.stance(guns.get(id)) : undefined, id => guns.get(id), sound); this.items = new Items((id, s, n) => guns.model(id, s, n), (x, z) => { const h = this.city.sheds.find(q => gap(q, x, z) < 0); return h ? h.y + .016 : -Infinity; }); this.world.add(this.creatures.root, this.items.root, this.decals.root, this.acid.root, this.spray.root, this.wall.mesh, this.burst.root); this.exposure = 2.7; this.glare = 260; this.cam.far = 1000; this.post = new Post(this.view.night, !!quality, this.view.moon); this.loaded = Promise.all([this.ready, this.view.ready]).then(() => undefined);
     this.camp = new Camp(r, (id, s) => guns.model(id, s), () => guns.all.map(id => guns.get(id).spec)); this.camp.onPick = i => this.swap(i);
-    this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(who, x, z); else this.cry(who, mood, x, z); };
+    this.creatures.onStep = (x, z, who, pace, y) => this.tread(x, z, who, pace, y); this.creatures.onVoice = (who, mood, x, z) => { if (mood === 'fall') sfx.thud(voiceOf(who), x, z); else this.cry(who, mood, x, z); }; this.creatures.onMotor = (id, x, z, rev, bite) => sfx.motor(id, x, z, rev, bite);
     this.creatures.onSever = (p, d, torn) => { if (torn) return; sfx.sever(p.x, p.z); for (let i = 0; i < 6; i++) this.puff(p.clone().addScaledVector(d, i * .05), 0x4a0606, .13 + i * .02, .5); for (let i = 0; i < 5; i++) { const r = .2 + Math.random() * 1.5, a = (Math.random() - .5) * 1.2; this.decals.splat(p.x + (d.x + d.z * a) * r, p.z + (d.z - d.x * a) * r, .1 + Math.random() * .28); } };
     this.creatures.onBleed = p => { this.decals.splat(p.x + (Math.random() - .5) * .2, p.z + (Math.random() - .5) * .2, .06 + Math.random() * .1); if (p.y > .3) this.puff(p.clone(), 0x4a0606, .06, -.3); };
     addEventListener('wheel', e => { if (!this.playing || !e.deltaY || e.timeStamp - this.wheelT < 160) return; this.wheelT = e.timeStamp; this.cycle(Math.sign(e.deltaY)); }, { passive: true });
@@ -243,6 +243,8 @@ export class Game extends Shooter {
   /** 濺起水花 */
   private wet(x: number, z: number, n: number, up: number, out: number) { if (Math.hypot(x - this.cam.position.x, z - this.cam.position.z) < 60) this.spray.burst(x, z, Math.round(n * 2.4), up, out, this.sprayC.set(0xa8b4c0).multiplyScalar(.10 + this.ambient * .6)); }
   /** 怪物出聲；隔著建築時較悶 */
+  /** 伐木巨漢手上的武器（外觀名稱）；武器掉了就沒有 */
+  private held(id?: number) { const m = this.sim.monsters.find(q => q.id === id); return m ? axed(m.type, m.gone) && lookOf(m.type, m.id) : 'axeman'; }
   private cry(who: string, mood: Mood, x: number, z: number) { const c = this.cam.position; sfx.voice(voiceOf(who), mood, x, z, !this.sim.solids.sees(x, z, c.x, c.z)); }
   private events(list: SimEvent[]) {
     const me = this.me; for (const e of list) {
@@ -250,7 +252,7 @@ export class Game extends Shooter {
       else if (e.e === 'kill') { if (e.by === me.id) { sfx.kill(); } const who = this.sim.players.get(e.by)?.name ?? tr('隊友'); this.hudx.feed(tr('{0} 擊倒 {1}', e.by === me.id ? tr('你') : who, tr(MONSTERS[e.type].name)) + (e.head ? tr('（爆頭）') : ''), e.by === me.id); this.decals.splat(e.x, e.z, .6); if (e.type === 'tyrant') this.hudx.banner(tr('暴君已倒下'), tr('重武器掉在地上，拿了就走')); }
       else if (e.e === 'growl') this.cry(e.type ?? 'walker', 'alert', e.x, e.z); else if (e.e === 'swing') { if (e.type === 'axeman') sfx.cleave(e.x, e.z); else sfx.swing(e.x, e.z); } else if (e.e === 'spit') { if (e.type === 'tyrant') sfx.spew(e.x, e.z); else sfx.spit(e.x, e.z); } else if (e.e === 'splash') { sfx.splash(e.x, e.z); if (!me.gone && this.feet < 1.8 && Math.hypot(e.x - me.x, e.z - me.z) < 1.5) this.hudx.acid(11); }
       else if (e.e === 'fuse') sfx.fuse(e.x, e.z); else if (e.e === 'boom') this.boom(e.x, e.z); else if (e.e === 'shriek') sfx.shriek(e.x, e.z); else if (e.e === 'land') sfx.land(e.x, e.z);
-      else if (e.e === 'slam') { if (e.type === 'axeman') sfx.hack(e.x, e.z); else sfx.slam(e.x, e.z); const d = Math.hypot(e.x - me.x, e.z - me.z); if (d < 9) this.hurtKick += (Math.random() - .5) * .08 * (1 - d / 9); }
+      else if (e.e === 'slam') { const held = e.type === 'axeman' && this.held(e.id); if (held === 'axeman2') { /* 引擎聲已在 onMotor */ } else if (held === 'axeman3') sfx.rasp(e.x, e.z); else if (held) sfx.hack(e.x, e.z); else sfx.slam(e.x, e.z); const d = Math.hypot(e.x - me.x, e.z - me.z); if (d < 9) this.hurtKick += (Math.random() - .5) * .08 * (1 - d / 9); }
       else if (e.e === 'healed') { if (e.id === me.id) { this.hudx.note(tr('生命值 +{0}', HEAL)); sfx.pick(); } }
       else if (e.e === 'frag') { const nm = (id: string) => id === me.id ? tr('你') : this.sim.players.get(id)?.name ?? tr('玩家'), v = this.sim.players.get(e.id); if (e.by === me.id) sfx.kill(); this.hudx.feed(!e.by ? tr('{0} 倒在安全區外', nm(e.id)) : tr('{0} 用 {1} 擊倒 {2}', nm(e.by), tr(this.guns.all.includes(e.gun) ? this.guns.get(e.gun).spec.name : tr('槍')), e.id === me.id ? tr('你').toLowerCase() : nm(e.id)) + (e.head ? tr('（爆頭）') : ''), e.by === me.id || e.id === me.id); if (v) this.decals.splat(v.x, v.z, .6); if (e.id === me.id) { this.weapon.trigger(false); this.weapon.reload = null; } }
       else if (e.e === 'got') { if (e.id === me.id) this.got(e.p); } else if (e.e === 'boss') { this.cry('tyrant', 'alert', e.x, e.z); this.hudx.banner(tr('暴君發現你了'), tr('瞄準腹部裂口中的核心')); }

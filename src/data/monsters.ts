@@ -1,6 +1,6 @@
 import type { WeaponSpec } from './weapons';
 /** 同一種怪物的不同外觀（LOOKS 的名稱），依編號輪流出現 */
-export const VARIANTS: Partial<Record<MonsterId, string[]>> = { walker: ['walker', 'walker2'], spitter: ['spitter', 'spitter2', 'spitter3'] };
+export const VARIANTS: Partial<Record<MonsterId, string[]>> = { walker: ['walker', 'walker2'], spitter: ['spitter', 'spitter2', 'spitter3'], axeman: ['axeman', 'axeman2', 'axeman3'] };
 export const lookOf = (type: MonsterId, id: number) => { const v = VARIANTS[type]; return v ? v[id % v.length] : type; };
 /** 同一種怪物的不同外觀沿用同一組叫聲 */ export const voiceOf = (look: string) => look.replace(/^(spitter|axeman)\d$/, '$1');
 export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'bloater' | 'leaper' | 'brute' | 'axeman' | 'tyrant';
@@ -14,7 +14,7 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   bloater: { id: 'bloater', limb: [.26, .34], name: '自爆者', intro: '快步逼近後引爆膿囊，連其他怪物一起炸', hp: 150, speed: 2.7, damage: 13, reach: 1.5, attack: .8, cooldown: .8, radius: .46, height: 1.92, tier: '一般', weak: '左手膿囊一打就爆；打斷左手可解除', credit: 'Deko（CC BY 4.0，經修改）' },
   leaper: { id: 'leaper', limb: [.30, .30], name: '跳躍者', intro: '四肢著地，爬上牆面後凌空撲下', hp: 110, speed: 4.3, damage: 15, reach: 1.45, attack: .85, cooldown: .7, radius: .42, height: 2.0, tier: '一般', weak: '頭部；空中打中會摔落，斷腿就跳不起來', credit: 'Fridge（CC BY 4.0，經修改）' },
   brute: { id: 'brute', limb: [.26, .32], name: '裝甲巨漢', intro: '穿著鎮暴護甲，小口徑子彈很難打穿', hp: 2080, speed: 2.1, damage: 34, reach: 1.9, attack: 1.3, cooldown: .8, radius: .55, height: 2.2, armor: ['head', 'torso'], tier: '菁英', weak: '四肢沒有護甲；步槍彈可穿甲', credit: 'ItsKrish7（CC BY 4.0，經修改）' },
-  axeman: { id: 'axeman', limb: [.28, .34], name: '持斧工人', intro: '拖著長斧緩緩逼近，靠近後突然加速揮砍', hp: 1080, speed: 1.25, damage: 45, reach: 2.25, attack: 1.5, cooldown: .9, radius: .5, height: 2.10, tier: '菁英', weak: '頭部；打斷右手會掉斧頭', credit: '本專案自行雕塑' },
+  axeman: { id: 'axeman', limb: [.28, .34], name: '伐木巨漢', intro: '拿著長斧、電鋸或鋸木刀緩緩逼近，靠近後突然加速揮砍', hp: 1080, speed: 1.25, damage: 45, reach: 2.25, attack: 1.5, cooldown: .9, radius: .5, height: 2.10, tier: '菁英', weak: '頭部；打斷右手會掉武器', credit: '本專案自行雕塑' },
   tyrant: { id: 'tyrant', limb: [.10, 0], name: '暴君', intro: '守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液', hp: 8400, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: '本專案自行雕塑' },
 };
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
@@ -25,7 +25,7 @@ export function damage(energy: number, part: Part, m: MonsterSpec) {
 export const BLAST = { r: 4.2, player: 72, monster: 190, near: 2.1 };
 /** 撲擊：起跳前的停頓（秒）、距離範圍（公尺）、傷害 */
 export const LEAP = { wind: .6, min: 5.5, max: 12.5, damage: 26, down: 1.4 };
-/** 持斧工人：加速的距離範圍（公尺）、倍率、秒數；橫掃的傷害比例；沒有斧頭時的傷害與距離比例 */
+/** 伐木巨漢：加速的距離範圍（公尺）、倍率、秒數；橫掃的傷害比例；沒有武器時的傷害與距離比例 */
 export const AXE = { min: 2.6, max: 8.5, rush: 3.6, time: 2.4, sweep: .68, bare: [.6, .7] };
 /** 暴君吐酸：距離範圍（公尺）、間隔秒數、三團的偏轉角與距離比例 */
 export const SPEW = { min: 6, max: 18, wait: 6, fan: [[0, 1], [.22, .92], [-.22, .92]] as const };
