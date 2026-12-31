@@ -15,6 +15,7 @@ import { SQUAD } from '../actors/squad';
 import { SQUAD_IDS } from '../core/squad';
 import { animate, type Gait, type Motion, newMotion, Rig, STRIDE } from '../actors/rig';
 import { Gore, SEAMS } from '../actors/gore';
+import { engine } from '../actors/tools';
 import { low, axed } from '../core/limbs';
 import type { Mood } from '../audio';
 import { type Built, buildLook } from '../actors/skins';
@@ -166,7 +167,7 @@ export class Creatures {
     v.sore -= dt; if (q.state === 'idle' && v.quiet <= 0) { v.quiet = 6 + Math.random() * 11; if (d < 32) this.onVoice(v.look, 'idle', v.x, v.z); }
   }
   update(dt: number, list: Monster[], cam: THREE.PerspectiveCamera) {
-    this.tumble(dt);
+    this.tumble(dt); engine.value = (engine.value + dt) % 1000;
     this.frame++; this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const seen = new Set<number>(), sp = new THREE.Sphere();
     for (const q of list) {
       seen.add(q.id); let v = this.views.get(q.id); const S = MONSTERS[q.type], fresh = !v; if (!v) { v = this.make(lookOf(q.type, q.id), q.type); this.views.set(q.id, v); this.root.add(v.group); v.m = newMotion(GAIT[q.type], q.seed); v.x = q.x; v.z = q.z; v.yaw = q.yaw; v.y = q.y; v.cling = 0; v.m.air = v.m.down = v.m.hang = 0; v.hitT = 9; v.said = q.state; v.quiet = 2 + Math.random() * 9; v.ouch = 9; v.sore = 0; v.size = S.tier === 'Boss' ? 1 : .95 + q.seed * .1; v.group.scale.setScalar(v.size); }

@@ -2,7 +2,7 @@ import type { WeaponSpec } from './weapons';
 /** 同一種怪物的不同外觀（LOOKS 的名稱），依編號輪流出現 */
 export const VARIANTS: Partial<Record<MonsterId, string[]>> = { walker: ['walker', 'walker2'], spitter: ['spitter', 'spitter2', 'spitter3'] };
 export const lookOf = (type: MonsterId, id: number) => { const v = VARIANTS[type]; return v ? v[id % v.length] : type; };
-/** 雕塑的兩種噴吐者沿用同一組叫聲 */ export const voiceOf = (look: string) => look.replace(/^spitter\d$/, 'spitter');
+/** 同一種怪物的不同外觀沿用同一組叫聲 */ export const voiceOf = (look: string) => look.replace(/^(spitter|axeman)\d$/, '$1');
 export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'bloater' | 'leaper' | 'brute' | 'axeman' | 'tyrant';
 export type Part = 'head' | 'torso' | 'limb' | 'heart';
 export interface MonsterSpec { id: MonsterId; name: string; intro: string; hp: number; speed: number; damage: number; reach: number; /** 攻擊動作秒數 */ attack: number; cooldown: number; radius: number; height: number; /** 護甲部位 */ armor?: Part[]; /** 外部模型作者（CC BY 必須標示） */ credit?: string; tier: '一般' | '菁英' | 'Boss'; weak: string; /** 打斷一隻手、一條腿所需的傷害（佔總生命的比例），0 為不會斷 */ limb: [number, number] }
