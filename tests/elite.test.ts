@@ -16,7 +16,7 @@ describe('持斧工人', () => {
   it('斷一隻手後變慢變弱，斷右手會失去斧頭', () => { const S = MONSTERS.axeman, a = able(S, 0), L = able(S, 1), R = able(S, 2); expect(L.damage).toBeLessThan(a.damage); expect(R.damage).toBeLessThan(L.damage); expect(R.reach).toBeLessThan(L.reach); const { p, m, run } = duel('axeman', 1.5), seen = new Set<number>(); p.hp = 1e9; m.gone = 1; run(20, () => { if (m.state === 'attack') seen.add(m.style); }); expect([...seen]).toEqual([0]); });
 });
 describe('暴君', () => {
-  it('菁英與暴君的血量', () => { expect([MONSTERS.axeman.hp, MONSTERS.brute.hp, MONSTERS.tyrant.hp]).toEqual([840, 2080, 8400]); });
+  it('菁英與暴君的血量', () => { expect([MONSTERS.axeman.hp, MONSTERS.brute.hp, MONSTERS.tyrant.hp]).toEqual([1080, 2080, 8400]); });
   it('遠處吐出三團酸液，中間那團打中站著不動的玩家', () => { const { s, p, m, run } = duel('tyrant', 14); m.dash = 99; expect(run(12, () => s.acids.length > 0)).toBe(true); expect(m.style).toBe(5); expect(s.acids.length).toBe(3); expect(s.events.filter(e => e.e === 'spit').length).toBe(1); const hp = p.hp; expect(run(3, () => p.hp < hp - 10)).toBe(true); });
   it('靠近時用拳頭，不吐酸', () => { const { m, run } = duel('tyrant', 3); m.dash = 99; m.spew = 0; const styles = new Set<number>(); run(8, () => { if (m.state === 'attack') styles.add(m.style); }); expect(styles.has(5)).toBe(false); expect(styles.size).toBeGreaterThan(0); });
 });
