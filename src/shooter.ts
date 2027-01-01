@@ -5,7 +5,7 @@ import { SQUAD } from './actors/squad';
 import * as THREE from 'three';
 import { step, zeroAngle } from './core/ballistics';
 import { ADS_CONTROL, freeRecoil, RecoilSpring } from './core/recoil';
-import { chambers, type Reload, type Weapon } from './core/weapon';
+import { chambers, type Weapon } from './core/weapon';
 import type { FireMode, WeaponSpec } from './data/weapons';
 import type { Gun } from './weapons/kit';
 import { STRIKE_AT } from './core/melee';
@@ -15,7 +15,7 @@ import { Casings, EJECT, MuzzleFx, Smoke, Sparks, type Place } from './fx';
 import { Arms } from './actors/arms';
 import { loadBodies } from './actors/body';
 import { apply, cycling, type GunState, pose as act, pumpTime, shellInHand, single } from './action';
-import { impulse, Spring6, type Sound, type V6 } from './viewmodel';
+import { impulse, Spring6, type Sound } from './viewmodel';
 
 const $ = (id: string) => document.getElementById(id)!;
 export const D2R = Math.PI / 180, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, smooth = THREE.MathUtils.smoothstep;
@@ -33,7 +33,6 @@ export function sound(id: string, s: Sound) {
 }
 /** ±v 的亂數 */ const rnd2 = (v: number) => (Math.random() - .5) * 2 * v;
 const q0 = (S: WeaponSpec, x: number) => S.shellReload!.start * x;
-const NONE: V6 = [0, 0, 0, 0, 0, 0];
 /** 試射場與正式遊戲共用同一雙手臂，不重複烘焙 */
 let hands: Promise<Arms> | null = null;
 /** 第一人稱射擊層：槍身、手臂、後座、彈道與特效。場景、移動與命中由子類別決定。 */

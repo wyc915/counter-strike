@@ -212,7 +212,6 @@ export class Creatures {
   traceMate(a: THREE.Vector3, b: THREE.Vector3, skip?: Set<string>): (Touch & { id: string }) | null { let best: (Touch & { id: string }) | null = null; const R = ray(a, b); if (R) for (const [id, v] of this.mates) { if (skip?.has(id)) continue; const q = touch(R, v); if (q && (!best || q.t < best.t)) best = { id, ...q }; } return best; }
   /** 對戰模式不顯示頭上的名字，否則隔牆就看得到人 */ tags = true;
 }
-const BONE = (n: string) => boneId(n);
 interface Meat { o: THREE.Group; sk: THREE.Skeleton; v: THREE.Vector3; axis: THREE.Vector3; w: number; t: number; /** 切口、肘或膝、末端 */ pts: THREE.Vector3[]; r: number; /** 落地後要躺平的姿勢 */ floor: THREE.Quaternion | null; hops: number }
 const WALL = new THREE.Matrix4(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 /** 跳躍者的朝向：在牆上時背對牆外，往上爬、頭下腳上地停住；空中隨速度前傾 */

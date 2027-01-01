@@ -38,7 +38,7 @@ function chapel(_: Shed, { R, f, F, B, side, at, wall, stand, mount, thing, deco
   mess(20);
 }
 /** 穀倉：一側馬廄，一側乾草閣樓與工具區，中間留通道 */
-function barn(_: Shed, { R, hw, side, at, wall, stand, mount, thing, deco, mess, raise }: Tools) {
+function barn(_: Shed, { R, hw, side, at, wall, stand, mount, thing, mess, raise }: Tools) {
   const L = -hw + .24; // 馬廄：三間，隔欄垂直牆面
   for (const v of [-10.6, -7.3, -4, -.7]) at('stall', L + 1.57, v, 0); [-8.95, -5.65, -2.35].forEach((v, k) => { thing('straw', L + 1.6, v, .1 * k); if (k !== 1) at('stallgate', L + 3.15, v + (k ? .85 : -.85), H, k ? 0 : .5); wall('trough', 3, v, undefined, .4); if (k !== 1) thing('tub', L + 2.2, v - .9, k); });
   // 閣樓：四根柱子撐著木板，上面堆滿草捆
@@ -79,7 +79,7 @@ function sheriff(_: Shed, { f, hw, F, B, at, wall, stand, mount, seats, hang, me
   mount('wanted', 1.2, 3, f * 2.6); mount('wanted', 1.15, F, 1.9); mount('corkboard', 1.2, B, 1.2); mount('wallmap', 1.2, 1, f * 2.4); mount('wallclock', 1.95); mount('coat', 1.55, 3, f * 3.6); mount('alarmbox', 1.4); mount('camera', 2.6, B, hw - 1); mount('phone', 1.3, 1); stand('plant_a', F, hw - .8); for (const [n, e] of [['case_a', 1], ['megaphone', B], ['gasmask', B], ['trashcan', 3], ['crowbar', B], ['cutters', B]] as const) stand(n, e, 1.2, undefined, 4); wall('chest_a', 1, f * 3.6, undefined, 1.4); hang(2); mess(20);
 }
 /** 加油站商店：貨架、雜誌架、咖啡檯，櫃檯後是菸櫃 */
-function gas(_: Shed, { R, f, hw, hd, F, B, at, wall, stand, mount, mess, thing }: Tools) {
+function gas(_: Shed, { R, f, hw, hd, F, B, at, wall, stand, mount, mess }: Tools) {
   void ([[2.05, .5], [2.3, .5], [2.55, .5], [2.3, 0], [2.3, -.5], [2.55, 0], [2.8, 0]] as const).some(([u, v]) => at('counter', hw - u, f * v, H)); mount('cigs', 1.25, 1, f * .5); for (let k = 0; k < 4; k++) wall('cooler', B, -.6 + k * .86, undefined, .2); wall('coffeebar', 3, f * .8, undefined, 1.6); wall('magrack', F, 2.4, undefined, 1.4);  for (const u of [-3, .2]) for (const v of [.9, 2.3]) at('snacks', u, f * v, H); wall('snacks', 3, -f * 1.6, undefined, 1); wall('icebox', F, -hw + 1.2, undefined, 1); for (const o of [.1, 1.4]) at('snacks', 2.6, f * o, H); wall('shelfs', B, 5.6, undefined, 1); mount('wanted', 1.2, F, hw - 1.4); stand('wetfloor', 3, f * 2); stand('trashcan', F, 1.6);
   for (const n of ['gas', 'bucket', 'broom', 'bottlecrate', 'oil', 'binblue']) stand(n, n === 'gas' ? 3 : 1, (R() * 2 - 1) * hd * .8, undefined, 3); mount('wallclock', 2.1, 3); mount('camera', 2.7, B, hw - .8); mount('phone', 1.35, B, -hw + 1); mount('alarmbox', 1.4); mess(24);
 }

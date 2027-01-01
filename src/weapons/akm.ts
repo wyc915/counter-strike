@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AKM } from '../data/weapons';
-import { alongX, box, circle, clean, band, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, slot, smooth2, type Geo, type Pt } from '../render/geo';
+import { alongX, box, clean, band, cut, lathe, loft, merge, move, pin, plate, poly, rod, rot, slot, smooth2, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { holo, showSight, tubeDot } from './common';
 import { assemble, holed, mark, newPose, Part, round762, type Gun, type PartInfo } from './kit';

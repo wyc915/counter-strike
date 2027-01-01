@@ -2,7 +2,6 @@ import type { Shed } from '../core/wild';
 import { rng } from '../core/city';
 import type { Trade } from '../core/shops';
 import { decal, type Mat } from './buildings';
-import type { Mesher } from './mesh';
 import type { Sink } from './local';
 import { AUTO, NEON_COLORS, signUv } from './signs';
 type P = [number, number, number];

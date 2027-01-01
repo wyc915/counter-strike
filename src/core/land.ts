@@ -1,4 +1,4 @@
-import { AREAS, gap, GREEN, LOTS, type Rect, type Street, STREETS, TRACKS, type V2, within } from './town';
+import { AREAS, gap, LOTS, type Rect, type Street, STREETS, TRACKS, type V2, within } from './town';
 /** 整張地圖的地形：鎮上是平的，鎮外有起伏、一座山丘與一條河。純函式，判定與畫面共用。單位 m */
 /** 鎮上平地的半長，以及整張地圖半長 */
 export const HALF_X = 200, HALF_Z = 220, EDGE_X = 105, EDGE_Z = 114, ROAD = 5, WALK = 3, KERB = .14;

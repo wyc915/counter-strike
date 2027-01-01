@@ -4,7 +4,7 @@ import { SHOW } from './fixtures';
 import { dressed, type Tools } from './venues';
 import { keepsakes } from './keepsakes';
 import { into, out } from './town';
-import { type Shed, type Wall, wallsOf } from './wild';
+import { type Shed, wallsOf } from './wild';
 type RNG = () => number;
 /** 房間範圍（局部座標 u0,u1,v0,v1）；use 決定牆面與地板 */
 export interface Room { u0: number; u1: number; v0: number; v1: number; use: 'living' | 'kitchen' | 'bed' | 'bath' }

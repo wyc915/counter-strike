@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P90 } from '../data/weapons';
-import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rod, rot, type Geo, type Pt } from '../render/geo';
+import { alongX, box, cut, lathe, merge, pin, plate, poly, rod, rot, type Geo } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { frosted, lens, magSpring, redDot, round57, setSpring, tint } from './common';
 import { assemble, holed, mark, newPose, Part, sym, tracer, type Gun, type PartInfo } from './kit';

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { M82A1 } from '../data/weapons';
-import { alongX, band, box, circle, cut, lathe, loft, wire, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
+import { alongX, band, box, circle, cut, lathe, loft, wire, move, pin, plate, poly, rod, rot, slot, type Geo } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { assemble, holed, mark, newPose, Part, round50bmg, sym, type Gun, type PartInfo } from './kit';
+import { assemble, mark, newPose, Part, round50bmg, sym, type Gun, type PartInfo } from './kit';
 
 /** Barrett M82A1：依正側面照描出輪廓。原點為槍管軸線；槍管 737 mm、全長 1448 mm，腳架展開。 */
 const INFO: Record<string, PartInfo> = {

@@ -4,7 +4,7 @@ import { type Anatomy, NOISE } from './body';
 import type { Model } from './imported';
 import { chainsaw, forestry, handsaw } from './tools';
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ss = THREE.MathUtils.smoothstep;
 /** 外掛零件的舊化：掉漆見底、鏽斑、垂流鏽痕、泥垢與乾血；rust、gore 為份量 */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo, type Pt } from '../render/geo';
+import { alongX, box, circle, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
 import type { GunMats } from '../render/materials';
 import { holed, Part } from './kit';
 
@@ -131,10 +131,6 @@ export function holo(mats: GunMats, x: number, y: number) {
 }
 /** 只顯示目前裝上的瞄準鏡 */
 export const showSight = (G: Record<string, THREE.Group>, on: string) => { for (const k of ['dot', 'holo']) if (G[k]) G[k].visible = on === k; };
-/** 開放式鏡筒外殼：沒有內壁，從目鏡望進去能直接看到前方 */
-export function tubeShell(m: THREE.Material, prof: [number, number][], y: number) { const g = new THREE.LatheGeometry(prof.map(([x, r]) => new THREE.Vector2(r, x)), 48); g.rotateZ(-P / 2); const h = new THREE.Mesh(g, m); h.position.y = y; h.castShadow = h.receiveShadow = true; return h; }
-/** 直線或弧形彈匣的側面輪廓：front、rear 由上往下的點 */
-export const magShape = (front: Pt[], rear: Pt[]) => poly([...front, ...[...rear].reverse()]);
 /** 圓頭螺絲與鉚釘 */
 export const screws = (list: [number, number, number?][], z: number) => list.flatMap(([x, y, r = 3]) => [1, -1].map(s => pin(x, y, r, s > 0 ? z - 1 : -z - .8, s > 0 ? z + .8 : -z + 1, .5, 20)));
 export { rail, slot };

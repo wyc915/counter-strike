@@ -12,7 +12,7 @@ import { COATS } from './vehicles';
 import { Mesher } from './mesh';
 import type { Night } from './night';
 import type { Stream } from './stream';
-import { NOISE2, surface, type Tile, type TileName } from './tiles';
+import { NOISE2, type Tile, type TileName } from './tiles';
 type P = [number, number, number]; type Piece = [THREE.BufferGeometry, Mat | THREE.Material];
 export interface Yard { city: City; night: Night; near: Stream; far: Stream; root: THREE.Group; mats: Record<Mat, THREE.Material>; tiles: Record<TileName, Tile>; time: { value: number }; M: (x: number, z: number, m: Mat) => Mesher; /** 屋內細節：分小塊、走遠就不畫、不投影 */ fine: (x: number, z: number, m: Mat) => Mesher; pane: (x: number, z: number) => Pick<Panes, 'quad'>; tick: ((at: THREE.Vector3) => void)[] }
 const cellOf = (x: number, z: number, s: number) => `${Math.floor((x + 111) / s)},${Math.floor((z + 115) / s)}`;
@@ -25,7 +25,7 @@ export const lampWorks = (p: Prop) => p.seed % 100 < 66;
 /** 屋內細節與家具的可見距離 */
 export const INDOOR = 42;
 export function props(Y: Yard) {
-  const { city, night, near, far, root, mats, tiles, time } = Y, G: Partial<Record<PropKind, Piece[]>> = {}, M = () => new Mesher(), g1 = (m: Mesher, k: Mat | THREE.Material): Piece => [m.geo(), k];
+  const { city, night, near, far, root, mats, time } = Y, G: Partial<Record<PropKind, Piece[]>> = {}, M = () => new Mesher(), g1 = (m: Mesher, k: Mat | THREE.Material): Piece => [m.geo(), k];
     { const m = M(), f = M(); m.box(0, 1.3, 0, 6, 2.5, 2.34, 3); for (const x of [-1, 1]) for (const z of [-1, 1]) f.box(x * 3, 1.3, z * 1.17, .14, 2.6, .14, 2); for (const y of [.08, 2.55]) for (const z of [-1, 1]) f.box(0, y, z * 1.17, 6, .13, .12, 2); for (const y of [.08, 2.55]) for (const x of [-1, 1]) f.box(x * 3, y, 0, .12, .13, 2.4, 2); for (const z of [-.5, -.15, .15, .5]) f.tube([[3.08, .15, z], [3.08, 2.5, z]], .022, 6); G.container = [g1(m, 'corrug'), g1(f, 'trim')]; }
     { const m = M(); m.quad([-.9, .15, .45], [.9, .15, .45], [.95, 1.1, .6], [-.95, 1.1, .6], 2); m.quad([.9, .15, -.5], [-.9, .15, -.5], [-.95, 1.25, -.6], [.95, 1.25, -.6], 2); m.quad([.9, .15, .45], [.9, .15, -.5], [.95, 1.25, -.6], [.95, 1.1, .6], 2); m.quad([-.9, .15, -.5], [-.9, .15, .45], [-.95, 1.1, .6], [-.95, 1.25, -.6], 2); for (const x of [-.6, 0, .6]) m.box(x, .65, .53, .06, .9, .07, 2); const l = M(); l.box(-.48, 1.2, .0, .92, .04, 1.26, 2, [.25, .25, .25], 0); l.box(.48, 1.42, -.42, .92, .04, 1.2, 2, [.25, .25, .25]); m.box(0, .95, .6, 2, .07, .07, 2); for (const x of [-.8, .8]) for (const z of [-.4, .35]) m.tube([[x - .03, .08, z], [x + .03, .08, z]], .08, 10, 1, [.2, .2, .2]); G.dumpster = [g1(m, 'metal'), g1(l, 'trim')]; }
     { const m = M(), R = rng(3), w = M(), chunk = (x: number, y: number, z: number, sx: number, sy: number, sz: number, tint: P) => { const ic = new THREE.IcosahedronGeometry(1, 1), p = ic.attributes.position, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(R() * 6, R() * 6, R() * 6)), cut = Array.from({ length: 7 }, () => new THREE.Vector4(...new THREE.Vector3(R() - .5, R() - .5, R() - .5).normalize().toArray(), .52 + R() * .25)), v = new THREE.Vector3(), V: P[] = []; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); for (const c of cut) { const d = v.x * c.x + v.y * c.y + v.z * c.z - c.w; if (d > 0) { v.x -= c.x * d; v.y -= c.y * d; v.z -= c.z * d; } } v.applyQuaternion(q); V.push([x + v.x * sx, Math.max(-.02, y + v.y * sy), z + v.z * sz]); } for (let i = 0; i < V.length; i += 3) { m.quad(V[i], V[i + 1], V[i + 2], V[i + 2], 1.1, tint); m.i.length -= 3; } };
