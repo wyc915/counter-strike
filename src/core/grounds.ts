@@ -1,6 +1,6 @@
 /** 屋外公共空間的陳設：鎮公所廣場、墓園、水塔、貨運場與學校。自成一組亂數，只加在空地上 */
 import { type PropKind, rng } from './city';
-import { base, tar } from './land';
+import { base, core, tar } from './land';
 import { overlap } from './place';
 import { GRAVES, out, type Rect, WATERTOWER } from './town';
 import type { Outskirts } from './wild';
@@ -41,4 +41,11 @@ export function grounds(o: Outskirts, size: Record<PropKind, [number, number, nu
   // ── 學校 ──
   { const s = on({ x: 100, z: 118, yaw: -.16 }); for (const u of [-14.5, 11.5]) s.put('bikerack', u, 9.6, 0, .1); s.put('noticeboard', 6.6, 9.8, 0, .1); s.put('schoolsign', -6.6, 10.6, 0, .1); s.bit('bike', 12, 9.4, H + .1);
     const c = on({ x: 113.2, z: 106.4, yaw: -.16 }); c.bit('court', 0, 0, 0); c.put('hoop', 5.1, 0, -H, .05); c.bit('ball', 1.4, 1.6); c.bit('ball', 3.6, -2.4); c.put('settle', -5.7, .6, H, .05); s.put('picnic', -6.2, -11.4, .1, .3); s.put('picnic', -10.6, -12.2, -.3, .3); s.put('picnic', -2.6, -14.2, .4, .3); s.bit('trashcan', -8.3, -10.2); s.bit('case_b', -5, -10); s.bit('basket', -6.2, -11.4, .4, .77); s.put('bikerack', -14, -9.6, 0, .1); }
+  // ── 後來補上的：另一組亂數，不影響前面 ──
+  { const E = rng(55127), clear = (x: number, z: number, r: number) => !o.boxes.some(q => q.y0 < 2 && Math.hypot(q.x - x, q.z - z) < r + 9 && Math.hypot(Math.max(0, Math.abs((x - q.x) * Math.cos(q.yaw) - (z - q.z) * Math.sin(q.yaw)) - q.hx), Math.max(0, Math.abs((x - q.x) * Math.sin(q.yaw) + (z - q.z) * Math.cos(q.yaw)) - q.hz)) < r);
+    /* 墓園與廣場的石貓 */ for (const [x, z, a] of [[-44.6, 117.6, .8], [-27.2, 108.6, -2], [43.6, 15.6, .4]] as const) if (clear(x, z, .2)) bit('cat', x, z, a);
+    /* 露營車與野餐桌旁的塑膠椅 */ for (const p of [...o.props]) if (p.kind === 'camper' || p.kind === 'picnic') { const [hx, hz] = size[p.kind]; for (let k = 0; k < 2; k++) { if (E() < .45) continue; const e = E() < .5 ? -1 : 1, t = (E() * 2 - 1) * hx * .7, [x, z] = out(p, t, e * (hz + .7 + E() * .5)); if (clear(x, z, .45) && tar(x, z) > .8 && ![...o.loot, ...o.arms].some(q => Math.hypot(q.x - x, q.z - z) < .8)) bit('lawnchair', x, z, p.yaw + (e > 0 ? Math.PI : 0) + (E() - .5) * 1.4); } }
+    /* 人孔蓋：市區路面上，彼此隔 20 m 以上 */ { const got: [number, number][] = []; for (let k = 0; k < 9000 && got.length < 28; k++) { const x = (E() * 2 - 1) * 130, z = (E() * 2 - 1) * 110; if (core(x, z) < .5 || tar(x, z) > -1.6 || tar(x, z) < -2.6 || got.some(q => Math.hypot(q[0] - x, q[1] - z) < 20) || !clear(x, z, .6)) continue; got.push([x, z]); bit('manhole', x, z, E() * 6.28, -.008); } }
+    /* 古典壁燈：教堂、酒吧與鎮公所大門兩側 */ for (const s of o.sheds) { const k = s.use === 'chapel' || s.trade === 'hall' ? .8 : s.trade === 'saloon' ? .62 : 0, d = s.holes.find(h => h.side === s.front && !h.y0); if (!k || !d) continue; const f = s.front ? -1 : 1; for (const e of [-1, 1]) { const u = d.at + e * (d.w / 2 + .55), [x, z] = out(s, u, f * (s.d / 2 + .115)); if (s.holes.some(h => h.side === s.front && h !== d && Math.abs(h.at - u) < h.w / 2 + .2 * k)) continue; o.bits.push({ n: 'wall_lamp', x, z, y: 1.95 + .39 * k, yaw: s.yaw + (f > 0 ? 0 : Math.PI), s: k }); } }
+    /* 航標浮筒：一座立在船庫旁，一座擱淺在下游岸邊 */ for (const l of [[[-121.6, -4.4], [-122.4, -3.2], [-122, 20], [-121.4, 21.6], [-108.6, -12.4], [-109, 18.6]], [[-132, 62], [-131, 58], [-133, 66], [-130, 70], [-134, 50], [-130, 46], [-129, 40]]]) l.some(([x, z]) => put('buoy', x, z, E() * 6, .4)) || miss?.push(['grounds', 0, 'buoy', ...l[0], 'occ']); }
 }

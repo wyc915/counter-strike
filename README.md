@@ -96,7 +96,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 各場所的專用器物（`src/assets/scene/venue.glb`，約 60 件：燭台、聖杯、雕像、馬具工具、鐵床、儀器、軍箱、課桌椅、理髮椅等）全部來自 Poly Haven（CC0），用同一支工具加上第四個參數 `venue` 打包。祭壇、管風琴、馬廄、鋸台、控制臺、鹿角、行軍床、彩繪玻璃與乾草貼圖等是程式建模（`src/world/fixtures.ts`，尺寸在 `src/core/fixtures.ts`），各場所怎麼擺在 `src/core/venues.ts`。
 
-由 `node tools/home.mjs <Poly Haven 資料夾> <其他模型資料夾>` 打包，同時寫出尺寸表 `home.json`。每種家具有哪些款式、碰撞尺寸與可放東西的平面在 `src/core/furniture.ts`；房間怎麼擺在 `src/core/rooms.ts`；桌上、架上放什麼在 `src/world/homely.ts`。
+由 `node tools/home.mjs <Poly Haven 資料夾> <其他模型資料夾>` 打包，同時寫出尺寸表 `home.json`。每種家具有哪些款式、碰撞尺寸與可放東西的平面在 `src/core/furniture.ts`；房間怎麼擺在 `src/core/rooms.ts`；桌上、架上放什麼在 `src/world/homely.ts`。各種主題擺設（放映組、雕像、吊燈、腳踏車等）在 `src/core/keepsakes.ts`。個別模型太細時用 `node tools/slim.mjs <模型包> <模型名=面數> …` 單獨減面。
 
 清晨與半夜（`src/world/daylight.ts`）：在首頁選好，進場後不能換；多人時由房主決定。清晨的天空、霧色、水面倒影與光束共用同一份雲層公式，陽光只從雲的破口灑下來；切換集中在 `CityView.setHour()`，光束在 `src/render/post.ts`。
 

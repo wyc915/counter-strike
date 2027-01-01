@@ -31,6 +31,7 @@ export const STYLES: Partial<Record<PropKind, Style[]>> = { ...fixtureStyles(),
   desk: [one('desk', [[.769, .74, -.34, .32, up]])],
   sink: [one('sink')], bath: [one('bath')], toilet: [one('toilet')], clock: [one('clock')], cooler: [one('cooler', [...shelves([.391, .672, 1.014, 1.349], .32, -.12, .28, .45)])],
   chairlift: [one('chairlift')], toolcart: [one('toolcart', [[.862, .45, -.26, .24, up], [.189, .45, -.26, .24, .55]])], drill: [one('drill')], barrel: [one('barrel', [[.83, .17, -.17, .17, up]])], patio: [one('patio', [[.735, .32, -.3, .3, up]])], bike: [one('bike')], settle: [one('seatbench', [[.632, .5, -.15, .18, up], [.201, .5, -.17, .2, .3]])], flowerbox: [one('planterbox')],
+  /* 放映機的推車（放映機另外擺，才能對準布幕）、展示臺上的雕像 */ avcart: [{ parts: [['toolcart']], size: [DIM.toolcart[0] / 2, DIM.toolcart[2] / 2, .87], tops: [] }], bust: [{ parts: [['pedestal'], ['bust', 0, .83]], size: [.36, .26, 1.34], tops: [] }], horsehead: [{ parts: [['pedestal'], ['horsehead', 0, .83]], size: [.36, .26, 1.25], tops: [] }],
   shelfs: [one('rackshelf', [...shelves([.442, .944, 1.447, 1.95], .54, -.22, .22, .5)]), { parts: [], size: [.6, .28, 2.1], tops: shelves([.12, .635, 1.14, 1.645], .52, -.2, .2, .42) }],
 };
 /** 這件家具是哪一款；不是家具則為 undefined */

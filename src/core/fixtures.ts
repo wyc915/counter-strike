@@ -34,6 +34,7 @@ export const MADE = {
 export const MODEL = {
   barber: ['metal'], schooldesk: ['wood', [[.75, .28, -.2, .2, up]]],
   statue: ['stone'], handtruck: ['metal'], compressor: ['metal'], irongate: ['metal'], welder: ['metal'], shopcart: ['metal', [[1.36, .7, -.45, .45, 9]]], bedframe: ['metal', [[.42, .8, -.34, .34, up]]], stepladder: ['wood'], tub: ['wood'], spinwheel: ['wood'], chest_a: ['wood', [[.347, .36, -.17, .17, up]]], chest_b: ['wood', [[.463, .52, -.22, .22, up]]], drawers: ['wood', [[1.0, .5, -.2, .2, .4], [1.44, .5, -.2, .2, .34]]], foldtable: ['wood', [[.44, .22, -.23, .23, up]]], roundtable: ['wood', [[.78, .36, -.36, .36, up]]], daybed: ['cloth'], ammocase: ['wood', [[.28, .28, -.18, .18, up]]], cubby: ['wood', [[1.556, .48, -.15, .15, .5]]],
+  console: ['wood', [[.94, .6, -.18, .18, up]]], coffeecart: ['metal'], buoy: ['metal'],
 } satisfies Record<string, [Kind, Top[]?]>;
 export type Fixture = keyof typeof MADE | keyof typeof MODEL;
 /** 只看得到、沒有碰撞的裝飾：寬、高、深。掛牆的中心貼牆、鋪地的高度為 0 */
