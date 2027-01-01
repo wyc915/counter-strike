@@ -73,7 +73,11 @@ const HAZMAT: Model = { age: { fade: .35, mold: .55, mud: .62, grime: .9, gore: 
 const NONE = { kind: 'soldier', pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: '' } as const;
 const look = (seed: number, model: Model, o: Partial<Look> = {}): Look => ({ ...NONE, wounds: [], seed, model, ...o });
 /** 感染者 A：Aiden Studios；褲子為另外加上 */
-const ROTTEN: Model = { age: { fade: .5, mold: .6, mud: .4, gore: .7 }, jaw: [0, 1.60, .035], bite: -.20, gape: .16, chin: chin(1.60, .035, .42, .62, 1.462), mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
+const ROTTEN: Model = { age: { fade: .5, mold: .6, mud: .4, gore: .7 }, jaw: [0, 1.60, .035], bite: -.12, gape: .23, chin: chin(1.60, .035, .42, .62, 1.462),
+  // 原模型張著嘴，下巴又長又往前突：把下顎收短、收窄並往上闔
+  mold: (p, w) => { const k = Math.max(w, ss(p.z, -.02, .055) * ss(1.565 - p.y, 0, .035) * ss(p.y, 1.43, 1.50)); /* 下顎角與喉嚨也跟著順過去，才不會折出稜線 */
+    const low = ss(1.55 - p.y, 0, .045), side = ss(1.605 - p.y, 0, .07) * ss(p.z, -.03, .03) * ss(p.y, 1.45, 1.50) * ss(Math.abs(p.x), .02, .05), x = p.x * (1 - .20 * side); p.y += (1.558 + (p.y - 1.543) * .74 - p.y) * k; if (p.z > .045) p.z += (.045 + (p.z - .045) * (.92 - .10 * low) - p.z) * k; p.x = x * (1 - .10 * low * k); },
+  mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
   skin: `col=mix(vec3(L),col,.86)*vec3(.80,.77,.70)*(.34+.24*n1); col=mix(col,col*vec3(.72,.62,.60),sm(.45,.68,n2)*.6); rough=clamp(rough*.6+.34,.5,.9);
    float de=min(distance(P,eyeL),distance(P,eyeR)), hd=sm(.62,.70,abs(P.x)); col=mix(col,col*vec3(.55,.42,.38),hd*.7); col*=mix(1.,.55,sm(.034,.016,de)); 
    float bl=sm(.56,.64,fbm(P*vec3(13.,6.,13.)+seed*3.)+.12*sm(.20,.04,length(m*vec3(1.,.8,.8)))); col=mix(col,mix(vec3(.060,.007,.005),vec3(.018,.004,.003),n2),bl*.8); rough=mix(rough,.42,bl*.7);` };
