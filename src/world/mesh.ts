@@ -2,7 +2,7 @@ import * as THREE from 'three';
 type P = [number, number, number];
 /** 依材質累積四邊形；uv 以公尺計，材質負責換算重複次數 */
 export class Mesher {
-  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; i: number[] = [];
+  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; i: number[] = []; /** 再遠也要畫的索引範圍 */ keep: [number, number][] = [];
   get count() { return this.p.length / 3; }
   quad(a: P, b: P, c: P, d: P, uv: [number, number][] | number = 1, tint: P | P[] = [1, 1, 1]) {
     const k = this.count, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1; for (let q = 0; q < 3; q++) n[q] /= l;

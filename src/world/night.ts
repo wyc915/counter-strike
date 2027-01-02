@@ -22,18 +22,18 @@ const C = THREE.ShaderChunk as Record<string, string>;
 C.lights_physical_pars_fragment += /* glsl */`
 uniform sampler2D lampGrid,lampData,lampWall; uniform vec4 night; uniform vec2 shadeW; uniform vec3 torch; uniform float drift;
 ${DAWN}
-/** 在屋內離外牆多深；屋外為 0。eave 為離天花板多遠 */ float eave=9.; float indoor(vec3 p,vec4 hs){ for(int i=0;i<2;i++){ int j=int(hs[i])-1; if(j<0)continue; vec4 a=texelFetch(lampData,ivec2(j,2),0),b=texelFetch(lampData,ivec2(j,3),0); if(p.y>b.z+b.w+.03)continue; vec2 d=p.xz-a.xy,q=vec2(d.x*b.x-d.y*b.y,d.x*b.y+d.y*b.x); float e=min(a.z-abs(q.x),a.w-abs(q.y)); if(e>0.){ eave=b.z+b.w-p.y; return e; } } return 0.; }`;
+/** 在屋內離外牆多深；屋外為 0。eave 為離天花板多遠。deepIn 是清晨算陽光時已經算好的，後面直接沿用 */ float eave=9.,deepIn=-1.; vec4 cellIds; float indoor(vec3 p,vec4 hs){ for(int i=0;i<2;i++){ int j=int(hs[i])-1; if(j<0)continue; vec4 a=texelFetch(lampData,ivec2(j,2),0),b=texelFetch(lampData,ivec2(j,3),0); if(p.y>b.z+b.w+.03)continue; vec2 d=p.xz-a.xy,q=vec2(d.x*b.x-d.y*b.y,d.x*b.y+d.y*b.x); float e=min(a.z-abs(q.x),a.w-abs(q.y)); if(e>0.){ eave=b.z+b.w-p.y; return e; } } return 0.; }`;
 // 清晨的陽光：只從雲的破口灑下來；影子圖範圍外的屋內不會被照到
 C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
 #ifdef STANDARD
-if(night.x>.5&&night.w>.5){ vec3 sp=cameraPosition+(-vViewPosition)*mat3(viewMatrix); directLight.color*=.10+.90*breaks(sp,drift); float e=smoothstep(.06,.2,indoor(sp,floor(floor(texture2D(lampGrid,sp.xz/${SPAN.toFixed(1)}+.5)+.5)/${PACK}.))); /* 牆與天花板的接縫比影子圖的一格還窄，會漏光 */ directLight.color*=1.-e*(length(vViewPosition)>44.?1.:1.-smoothstep(.06,.24,eave)); }
+if(night.x>.5&&night.w>.5){ vec3 sp=cameraPosition+(-vViewPosition)*mat3(viewMatrix); directLight.color*=.10+.90*breaks(sp,drift); cellIds=floor(texture2D(lampGrid,sp.xz/${SPAN.toFixed(1)}+.5)+.5); deepIn=indoor(sp,floor(cellIds/${PACK}.)); float e=smoothstep(.06,.2,deepIn); /* 牆與天花板的接縫比影子圖的一格還窄，會漏光 */ directLight.color*=1.-e*(length(vViewPosition)>44.?1.:1.-smoothstep(.06,.24,eave)); }
 #endif`);
 // 霧色跟著方向變：朝太陽是暖的
 C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', '#ifdef STANDARD\nvec3 fogTint=night.w>.5?dawnRim((-vViewPosition)*mat3(viewMatrix)):fogColor;\n#else\nvec3 fogTint=fogColor;\n#endif\ngl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );');
 C.lights_fragment_end += /* glsl */`
 #ifdef STANDARD
 if(night.x>.5){
-  vec3 wp=cameraPosition+(-vViewPosition)*mat3(viewMatrix); vec4 ids=floor(texture2D(lampGrid,wp.xz/${SPAN.toFixed(1)}+.5)+.5),hs=floor(ids/${PACK}.); ids-=hs*${PACK}.; if(night.w>.5){ float e=indoor(wp,hs),k=mix(1.,mix(.46,.17,smoothstep(.3,3.,e)),smoothstep(.06,.2,e)); reflectedLight.indirectDiffuse*=k; reflectedLight.indirectSpecular*=k; } IncidentLight nl; nl.visible=true; vec3 bounce=vec3(0.);
+  vec3 wp=cameraPosition+(-vViewPosition)*mat3(viewMatrix); vec4 ids=deepIn<0.?floor(texture2D(lampGrid,wp.xz/${SPAN.toFixed(1)}+.5)+.5):cellIds,hs=floor(ids/${PACK}.); ids-=hs*${PACK}.; if(night.w>.5){ float e=deepIn<0.?indoor(wp,hs):deepIn,k=mix(1.,mix(.46,.17,smoothstep(.3,3.,e)),smoothstep(.06,.2,e)); reflectedLight.indirectDiffuse*=k; reflectedLight.indirectSpecular*=k; } IncidentLight nl; nl.visible=true; vec3 bounce=vec3(0.);
   vec2 sh=vec2(1.);
   #if defined(USE_SHADOWMAP) && NUM_SPOT_LIGHT_SHADOWS > 1
   if(receiveShadow)sh=mix(vec2(1.),vec2(getShadow(spotShadowMap[0],spotLightShadows[0].shadowMapSize,1.,spotLightShadows[0].shadowBias,spotLightShadows[0].shadowRadius,vSpotLightCoord[0]),getShadow(spotShadowMap[1],spotLightShadows[1].shadowMapSize,1.,spotLightShadows[1].shadowBias,spotLightShadows[1].shadowRadius,vSpotLightCoord[1])),shadeW);

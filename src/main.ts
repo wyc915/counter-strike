@@ -1,3 +1,4 @@
+import { tool } from './render/lighten';
 import { homeView } from './core/city';
 import './style.css';
 import * as THREE from 'three';
@@ -53,8 +54,8 @@ function start() {
   const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
-  const load = () => ready ??= (async () => { await wait(tr('正在載入模型…')); await shown; const steps = armory.all.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
-  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, () => menu(false), size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); gallery.show(); size(); $('loading').hidden = true; };
+  const load = () => ready ??= (async () => { await wait(tr('正在載入模型…')); await shown; await tool(); const steps = armory.all.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
+  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; await tool(); gallery ??= createGallery(r, canvas, armory, () => game.creatures, () => menu(false), size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
   function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape', when: Hour = 'night') {
     if (game.active) game.exit(); today = when; mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how, when); $('home').hidden = $('end').hidden = true; $('range').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));

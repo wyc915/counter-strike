@@ -32,7 +32,7 @@ export class Skin {
   }
 }
 const faces = (g: THREE.BufferGeometry) => (g.index ?? g.getAttribute('position')).count / 3;
-const NM = new THREE.Matrix3(), shown = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+const NM = new THREE.Matrix3(), shown = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (!o.visible && !o.userData.hid) return false; return true; };
 /** 俯視的格子索引：每格記下碰到它的三角形 */
 function grid(P: ArrayLike<number>, I: ArrayLike<number> | undefined, n: number): Grid {
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const box = new Float32Array(n * 4); for (let f = 0; f < n; f++) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let k = 0; k < 3; k++) { const v = (I ? I[f * 3 + k] : f * 3 + k) * 3; a = Math.min(a, P[v]); c = Math.max(c, P[v]); b = Math.min(b, P[v + 2]); d = Math.max(d, P[v + 2]); } box.set([a, b, c, d], f * 4); x0 = Math.min(x0, a); z0 = Math.min(z0, b); x1 = Math.max(x1, c); z1 = Math.max(z1, d); }
