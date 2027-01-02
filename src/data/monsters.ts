@@ -6,7 +6,7 @@ export const lookOf = (type: MonsterId, id: number) => { const v = VARIANTS[type
 export type MonsterId = 'walker' | 'runner' | 'crawler' | 'spitter' | 'bloater' | 'leaper' | 'brute' | 'axeman' | 'hound' | 'husk' | 'resident' | 'cow' | 'croc' | 'tyrant' | 'ravager';
 export type Part = 'head' | 'torso' | 'limb' | 'heart';
 /** 模型尚未完成的怪物：不生成、不預載，也不列在怪物資料裡；完成後從這裡移除 */
-export const PENDING: readonly MonsterId[] = ['resident', 'hound', 'husk', 'cow', 'croc', 'ravager'];
+export const PENDING: readonly MonsterId[] = [];
 export const ready = (type: MonsterId) => !PENDING.includes(type);
 /** 一般怪物與特殊怪物的出現比例 */
 const only = (w: [MonsterId, number][]) => w.filter(q => ready(q[0])), COMMON = only([['walker', .5576], ['crawler', .1224], ['resident', .32]]), SPECIAL = only([['runner', .24], ['spitter', .132], ['bloater', .108], ['leaper', .12], ['hound', .16], ['husk', .12], ['cow', .07], ['croc', .05]]);

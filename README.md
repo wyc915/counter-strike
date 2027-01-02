@@ -43,6 +43,12 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖；頭部換成自行雕塑的模型 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
 | 伐木巨漢 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_axeman.py 2048` 產生身體、頭、長髮與斧頭 |
+| 殭屍居民（男、女） | 本專案自行雕塑 | — | — | `python3 tools/sculpt_resident.py 1 2048`、`python3 tools/sculpt_resident.py 2 2048` |
+| 殭屍犬 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_hound.py 2048` |
+| 蒼白者 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_husk.py 2048` |
+| 殭屍牛 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_cow.py 2048` |
+| 殭屍鱷 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_croc.py 2048` |
+| 裂爪 | 本專案自行雕塑 | — | — | `python3 tools/sculpt_ravager.py 2048` |
 | 暴君 | 本專案自行雕塑（手腳取自專案內的 CC0 人體） | — | — | `python3 tools/sculpt_tyrant_body.py 2048` 產生身體與頭（頭的造型在 `tools/sculpt_tyrant.py`）；只改綁定用 `--bind`。先前使用的 [Zombie Bind Hunter](https://sketchfab.com/3d-models/zombie-bind-hunter-9452e825662c43d2aeb6bd9c893f8708)（KIFIR，[CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/)）備份在 `tools/orig/`，遊戲不再載入 |
 
 暴君已改為自行雕塑，沒有非商業限制。`tools/orig/` 另存有暴君舊模型的備份，**該備份限非商業使用**，不會打包進遊戲；若要營利並一併散布原始碼，請先移除。
@@ -50,6 +56,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 噴吐者有三種外觀隨機出現：防護衣版為轉入的模型，另外兩種（脹裂肚皮、吊帶工裝）由 `python3 tools/sculpt_spitter.py 2 2048`、`python3 tools/sculpt_spitter.py 3 2048` 自行雕塑，之後同樣執行打包與烘焙。
 
 伐木巨漢（原名持斧工人）也有三種外觀：長斧版如上表；電鋸、鋸木刀兩種由 `python3 tools/sculpt_lumber.py 2 2048`、`python3 tools/sculpt_lumber.py 3 2048` 雕塑身體與頭，工具與安全帽在 `src/actors/tools.ts`。
+
+自行雕塑的新怪物一種一檔：外觀、動作與命中範圍在 `src/actors/beasts/<名稱>.beast.ts`，叫聲配方在 `tools/voices/<名稱>.py`，數值與出現比例在 `src/data/monsters.ts`。模型還沒完成的怪物請列在 `PENDING`，就不會生成，也不會出現在怪物資料裡。每場的首領由種子在暴君與裂爪之間決定。
 
 轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後依序執行 `node tools/pack_ext.mjs`（無損壓縮網格）與 `node tools/bake_maps.mjs [怪物…]`。爬行者與跳躍者的頭分別由 `python3 tools/sculpt_crawler.py <轉入後的網格目錄>`、`python3 tools/sculpt_leaper.py <轉入後的網格目錄>` 以距離場雕塑產生，需在 `pack_ext` 之前執行。
 
@@ -114,7 +122,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 音效行為（`src/audio.ts`）：隊友的槍聲隨距離由近距離錄音漸變到遠距離錄音，越遠越悶、回音越重，並依音速延遲；中間隔著建築時更悶。腳步依角色與怪物種類各不相同，自己與隊友蹲、走、跑力道不同。打中頭部有專用提示音，頭盔為金屬聲。
 
-怪物叫聲（`src/assets/snd/beasts.*`）：每種怪物有閒晃、發現、出手、中彈、倒下五種情緒，各 2–3 段。素材為 OpenGameArt 的 CC0 作品「Zombies Sound Pack」「Monster Sound Pack, Volume 1」「80 CC0 creature SFX」，由 `python3 -I tools/monster_sounds.py <三包錄音的目錄>` 變速疊合。何時出聲在 `src/world/creatures.ts` 的 `speak`。
+怪物叫聲（`src/assets/snd/beasts.*`）：每種怪物有閒晃、發現、出手、中彈、倒下五種情緒，各 2–3 段。素材為 OpenGameArt 的 CC0 作品「Zombies Sound Pack」「Monster Sound Pack, Volume 1」「80 CC0 creature SFX」；殭屍犬另用「Dog barking mono」（Brandon Morris／HaelDB）、「Dog sounds」（pauliuw）、「Dog Growl」（bonebrah）與 qubodup 的狗叫錄音，殭屍牛另用「[Sci-Fi Aliens and Cows Pack](https://opengameart.org/content/sci-fi-aliens-and-cows-pack)」（qubodup）與「[Yak Imitation](https://opengameart.org/content/yak-imitation)」（AntumDeluge），同為 CC0。由 `python3 -I tools/monster_sounds.py <三包錄音的目錄>` 變速疊合。何時出聲在 `src/world/creatures.ts` 的 `speak`。
 
 怪物的陳舊與髒汙（褪色、霉斑、積垢、泥、乾血、灰）是共用的一層，寫在 `src/actors/imported.ts` 的 `aged`，各怪物的份量在 `src/actors/monsters.ts` 的 `age`；改完要重新烘焙。
 

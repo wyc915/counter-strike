@@ -142,5 +142,41 @@
  "axeman3-skin": {
   "hash": "cwv9bu",
   "span": 0.007447
+ },
+ "cow-skin": {
+  "hash": "pbnhsd",
+  "span": 0.007307
+ },
+ "hound-skin": {
+  "hash": "6qo96o",
+  "span": 0.007277
+ },
+ "croc-skin": {
+  "hash": "tt7gkf",
+  "span": 0.0074
+ },
+ "resident-head": {
+  "hash": "1cy48y6",
+  "span": 0.006568
+ },
+ "resident-skin": {
+  "hash": "1hibp6q",
+  "span": 0.00726
+ },
+ "resident2-head": {
+  "hash": "f45p0h",
+  "span": 0.006521
+ },
+ "resident2-skin": {
+  "hash": "nt52i5",
+  "span": 0.00743
+ },
+ "husk-skin": {
+  "hash": "12qwugd",
+  "span": 0.007453
+ },
+ "ravager-skin": {
+  "hash": "1pgv75b",
+  "span": 0.007377
  }
 }
