@@ -62,6 +62,11 @@ export function climbers(city: City, dense = true): Map<string, Vine> { let cut 
   for (const b of city.buildings) { if (b.open) continue; const R = rng(b.seed + 900), { type, fw } = windows(b); for (let side = 0; side < 4; side++) { const front = !b.plain && side === (b.front > 0 ? 0 : 2); if (R() > (front ? .3 : .48)) continue; const L = (side % 2 ? b.d : b.w) / 2, n = Math.max(1, Math.round(L * 2 / PITCH[type])), bw = L * 2 / n, w = Math.min(fw, bw - .7) / 2 + .16, holes: Hole[] = []; for (let i = 0; i < n; i++) { const m = (i + .5) * bw - L; for (let f = 0; f < b.floors; f++) holes.push(f ? [m - w, m + w, f * FLOOR + .62, f * FLOOR + 2.78] : front ? [m - bw / 2 + .25, m + bw / 2 - .25, -1, 3.65] : [m - Math.max(w, 1), m + Math.max(w, 1), -1, 2.95]); }
       const k = Math.floor(R() * (n + 1)), foot = front || R() < .5 ? (R() < .5 ? -1 : 1) * (L - .22) : Math.max(-L + .25, Math.min(L - .25, k * bw - L)); patch(b, side, foot, front ? .9 + R() * .5 : 1.1 + R() * 1.7, Math.min(b.ruin ? 3.6 : 9, b.floors * FLOOR - .4) * (.55 + R() * .45), holes, R); } }
   for (const [k, c] of cells) if (!c.F.i.length) cells.delete(k); return cells; }
+/** 樹轉到哪個方向，枝葉才不會埋住路燈（只改畫面上的朝向，位置與碰撞不變）；附近沒有燈就維持原樣 */
+export function spin(F: number[], t: { x: number; z: number; s: number; yaw: number }, lamps: { x: number; y: number; z: number }[], keep = 1.5) {
+  const L = lamps.filter(l => Math.hypot(l.x - t.x, l.z - t.z) < 9); let yaw = t.yaw, best = -1; if (!L.length) return yaw;
+  for (let k = 0; k < 36 && best < keep; k++) { const a = t.yaw + k * .1745, c = Math.cos(a), q = Math.sin(a); let m = 99; for (const l of L) { const dx = (l.x - t.x) / t.s, dz = (l.z - t.z) / t.s, x = dx * c - dz * q, z = dx * q + dz * c, y = l.y / t.s; for (let i = 0; i < F.length; i += 3) { const d = (F[i] - x) ** 2 + (F[i + 1] - y) ** 2 + (F[i + 2] - z) ** 2; if (d < m) m = d; } } m = Math.sqrt(m) * t.s; if (m > best) { best = m; yaw = a; } }
+  return yaw; }
 export type Bark = 'bark' | 'bark_pine' | 'bark_oak' | 'bark_birch';
 /** 看得到的樹種：地圖資料只分 pine、oak、snag，實際樹種由位置決定，成片混生 */
 export const SPECIES: { name: string; bark: Bark; /** 看板與完整模型的亮度校正 */ lit: number; make(): Shape }[] = [

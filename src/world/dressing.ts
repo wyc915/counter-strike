@@ -20,6 +20,8 @@ const cellOf = (x: number, z: number, s: number) => `${Math.floor((x + 111) / s)
 const NEW = new Set<PropKind>(['rack', 'shelfs', 'milcrate', 'tank', 'boxcar', 'tower', 'tent', 'camp', 'generator', 'swing', 'picnic', 'picket', 'silo', 'hay', 'tractor', 'boat', 'logpile', 'firepit', 'log', 'stump', 'rock', 'mast', 'post', 'pole', 'watertower', 'grave', 'bench', 'mailbox', 'pew', 'bed', 'counter', 'pylon', 'table', 'wardrobe', 'dresser', 'tv', 'fridge', 'cabinet', 'armchair', 'nightstand', 'bookcase', 'coffee', 'burner', 'conveyor', 'lumber', 'sawdust', 'sawbench', 'burnbarrel', 'hesco', 'flag', 'dish', 'fueltank', 'radio', 'windpump', 'trough', 'wagon', 'scarecrow', 'slide', 'climber', 'seesaw', 'bleacher', 'hedge', 'firewood', 'stonewall', 'camper', 'sofa', 'range', 'hutch', 'rocker', 'desk', 'sink', 'bath', 'toilet', 'clock', 'cooler', 'chairlift', 'toolcart', 'drill', 'barrel', 'patio', 'bike', 'settle', 'flowerbox']);
 const SCHOOL = new THREE.Color(0xd18a10), CITY = new THREE.Color(0x7d8a83);
 export const lampWorks = (p: Prop) => p.seed % 100 < 66;
+/** 亮著的路燈燈頭位置，y 為離地高度：樹的枝葉要避開 */
+export const heads = (city: City): { x: number; y: number; z: number }[] => city.props.filter(p => p.kind === 'lamp' && !within(GREEN, p.x, p.z) && lampWorks(p) || p.kind === 'post' && p.seed % 6).map(p => { const [r, y] = p.kind === 'lamp' ? [2.1, 7.22] : [.9, 3.8]; return { x: p.x + r * Math.cos(p.yaw), y, z: p.z - r * Math.sin(p.yaw) }; });
 
 /** 障礙物本體：車輛、路障、街道家具 */
 /** 屋內細節與家具的可見距離 */
