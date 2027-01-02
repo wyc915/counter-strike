@@ -77,8 +77,10 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   let want = '';
   /** 伐木巨漢有三種武器可以切換，每次選到都從長斧開始 */
   const kin = [...document.querySelectorAll<HTMLInputElement>('input[name=kin]')]; for (const q of kin) q.onchange = () => { unlock(); sfx.click(); selectBeast('axeman', q.value); };
-  function selectBeast(id: MonsterId, look: string = id) { hold(false); want = look; if (look === 'axeman') kin[0].checked = true;
-    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(look).then(() => { if (want !== look) return; beast = C.exhibit(id, look); act = -1; tools(false); $('kin').hidden = id !== 'axeman'; stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;
+  /** 殭屍動物在清單上合成一項，再從下方選種類；每次選到都從狗開始 */
+  const HERD: MonsterId[] = ['hound', 'cow', 'croc'], herd = [...document.querySelectorAll<HTMLInputElement>('input[name=herd]')]; for (const q of herd) q.onchange = () => { unlock(); sfx.click(); selectBeast(q.value as MonsterId); };
+  function selectBeast(id: MonsterId, look: string = id) { hold(false); want = look; if (look === 'axeman') kin[0].checked = true; if (id === HERD[0]) herd[0].checked = true;
+    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(look).then(() => { if (want !== look) return; beast = C.exhibit(id, look); act = -1; tools(false); $('kin').hidden = id !== 'axeman'; $('herd').hidden = !HERD.includes(id); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;
       $('name').textContent = tr(S.name); $('name').classList.remove('long'); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十三種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = tr('模型載入失敗，請重新整理後再試一次'); });
   }
@@ -96,7 +98,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   /** 槍枝依種類分直行，行內由弱到強；怪物排成一列 */
   const fill = (guns: boolean) => { $('guns').classList.toggle('kinds', guns); $('guns').replaceChildren(...(guns
     ? rack.groups.map(({ kind: k, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', tr(k)); c.append(el('b', tr(k)), ...list.map(S => option(S.id, S.name, () => select(S.id)))); return c; })
-    : Object.values(MONSTERS).filter(m => ready(m.id)).map(m => option(m.id, tr(m.name), () => selectBeast(m.id))))); fit(); };
+    : Object.values(MONSTERS).filter(m => ready(m.id) && !HERD.includes(m.id, 1)).map(m => option(m.id, tr(m.id === HERD[0] ? '殭屍動物' : m.name), () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
   const cry = (m: Mood) => { if (!beast) return; unlock(); sfx.voice(voiceOf(beast.look), m, 0, 0); };
