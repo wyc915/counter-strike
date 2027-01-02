@@ -7,7 +7,7 @@ import { wallsOf } from '../core/wild';
 import { building, FLOOR, type Mat, Panes } from './buildings';
 import { greens, INDOOR, litter, props, type Yard } from './dressing';
 import { DIM, STYLES } from '../core/furniture';
-import { dawnDome, type Hour, SUN, SUNLIGHT } from './daylight';
+import { dawnDome, DISK, HILLS, type Hour, SUN, SUNLIGHT } from './daylight';
 import { Forest } from './forest';
 import { setClock } from './flow';
 import { driftwood, water } from './water';
@@ -26,8 +26,6 @@ import { CARS, weathered } from './vehicles';
 import { makeTiles, NOISE2, sceneUrl, surface, strawTile, fabricTile } from './tiles';
 /** 月光方向 */
 export const MOON = new THREE.Vector3(-.50, .62, .46).normalize();
-/** 天上看到的月亮比打光的方向低，平視就看得見；方位相同，影子方向仍一致 */
-const DISK = new THREE.Vector3(-.50, .27, .46).normalize();
 const FOG = 0x060709, zone = (x: number, z: number) => `${Math.floor((x + 110) / 74)},${Math.floor((z + 115) / 77)}`;
 
 /** 浪板：貼圖上的黑鏽只留下一部分，每張板的位置都不同；加上板縫與牆腳的鏽，並去掉貼圖本身的粉紅 */
@@ -97,11 +95,12 @@ export class CityView {
   }
   private sky(w: THREE.Scene, view: THREE.Scene) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: DISK }, env: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d; uniform vec3 moon; uniform float env; float h(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
+      fragmentShader: `varying vec3 d; uniform vec3 moon; uniform float env; ${HILLS} float h(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
       void main(){ vec3 v=normalize(d); float y=max(v.y,0.),mu=max(dot(v,moon),0.); vec3 hz=vec3(.040,.034,.032),zn=vec3(.0055,.0085,.016); vec3 c=mix(hz,zn,pow(y,.42)); vec2 q=v.xz/(y+.18)*1.4; float k=fb(q*.7+vec2(fb(q*1.2)*.9,0.)),cl=smoothstep(.34,.70,k)*smoothstep(0.,.14,y);
         vec2 g=vec2(atan(v.z,v.x)*150.,v.y*190.),gi=floor(g); float st=step(.985,h(gi+3.)),sd=length(fract(g)-.5); c+=vec3(.8,.9,1.)*st*smoothstep(.28,.0,sd)*h(gi)*.5*(1.-cl)*smoothstep(.05,.35,y);
-        float md=acos(min(dot(v,moon),1.)),disk=smoothstep(.0262,.0248,md); vec3 mc=vec3(1.,.95,.86)*(.72+.45*n(v.xy*70.)*n(v.yz*46.)+.1); vec3 cc=mix(vec3(.020,.021,.026),vec3(.052,.045,.042),smoothstep(.5,.0,y)); cc+=vec3(.30,.36,.48)*pow(mu,26.)*(.25+1.2*smoothstep(.7,.38,k))*.5; c=mix(c,cc,cl*.9); c+=mc*disk*7.*(1.-cl*.72)*(1.-env*.8)+vec3(.40,.50,.72)*(pow(mu,380.)*.40+pow(mu,30.)*.045);
-        float a=atan(v.z,v.x)/6.2832+.5; for(int i=0;i<2;i++){ float f=i==0?9.:23.,x=a*f,g=fract(x),w=g*g*(3.-2.*g),r=mix(h(vec2(floor(x),f)),h(vec2(mod(floor(x)+1.,f),f)),w),t=fract(a*(i==0?420.:260.)),hh=(i==0?.045+.075*r:.018+.05*r)+(i==0?.006:.014)*(1.-abs(t-.5)*2.)*(.4+.6*h(vec2(floor(a*(i==0?420.:260.)),f))); if(v.y<hh&&v.y>-.05)c=mix(hz*.62,vec3(.010,.011,.012),i==0?.45:.85); } // 遠方的山稜與樹林
+        float md=acos(min(dot(v,moon),1.)),disk=smoothstep(.0262,.0248,md); vec3 mc=vec3(0.); if(md<.027){ /* 月面：大片暗色的月海、零星亮隕坑與輻射紋，邊緣略暗 */ vec3 mx=normalize(cross(vec3(0.,1.,0.),moon)),my=cross(moon,mx); vec2 m=vec2(dot(v,mx),dot(v,my))/.0255; float r2=min(dot(m,m),1.); vec2 s=m*(1.+.35*r2); float sea=smoothstep(.40,.60,n(s*1.5+vec2(4.2,8.1))*.60+n(s*3.4+17.)*.28+n(s*8.+5.)*.12)*smoothstep(1.02,.55,length(m-vec2(-.14,.16))),fine=n(s*13.+3.)*.6+n(s*27.)*.4; vec2 ty=m-vec2(.16,-.66); float ray=exp(-length(ty)*9.)+.30*exp(-length(ty)*2.4)*smoothstep(.55,.8,n(vec2(atan(ty.y,ty.x)*4.+9.,1.))); vec2 co=m-vec2(-.34,.05); ray+=.5*exp(-dot(co,co)*130.);
+          mc=mix(vec3(1.,.97,.90),vec3(.27,.29,.34),sea*.9)*(.80+.34*fine)+vec3(.55,.54,.50)*ray; mc*=mix(1.,.62,r2*r2)*mix(1.05,7.,env); } vec3 cc=mix(vec3(.020,.021,.026),vec3(.052,.045,.042),smoothstep(.5,.0,y)); cc+=vec3(.30,.36,.48)*pow(mu,26.)*(.25+1.2*smoothstep(.7,.38,k))*.5; c=mix(c,cc,cl*.9); c+=mc*disk*(1.-cl*.72)*(1.-env*.8)+vec3(.40,.50,.72)*(pow(mu,380.)*.40+pow(mu,30.)*.045);
+        if(v.y<.2)c=hills(v,c,hz*.62,vec3(.010,.011,.012),vec3(.35,.62,.90)); // 遠方的山稜與樹林
         if(v.y<0.)c=mix(hz*.7,vec3(.008),smoothstep(0.,-.10,v.y)); c*=mix(.5,1.,env); gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
