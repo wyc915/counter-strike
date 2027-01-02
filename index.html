@@ -12,10 +12,35 @@
 </head>
 <body>
 <canvas id="gl" aria-label="槍枝 3D 模型，拖曳旋轉，滾輪縮放"></canvas>
-<button id="gate" type="button"><span>點一下畫面進入</span></button>
-<p id="loading">正在載入城市…</p>
+<button id="gate" type="button" hidden><span>點一下畫面進入</span></button>
+<p id="loading" hidden>正在載入城市…</p>
 <div id="labels" aria-hidden="true"></div>
 <div id="tip" hidden></div>
+
+<main id="brief">
+  <section class="cover">
+    <div>
+      <h1><img src="/src/assets/ui/title.webp" width="1960" height="640" alt="廢城撤離"></h1>
+      <p>小鎮淪陷了。帶著一把手槍，從感染者的包圍裡殺出去，單人或和朋友一起都行。</p>
+      <div class="enter"><button type="button" class="go">進入遊戲</button><button id="brief-lang" type="button"></button></div>
+      <p class="touch">遊戲要用電腦的鍵盤和滑鼠玩。手機可以先在這裡認識槍枝和怪物。</p>
+      <p class="fail" role="alert" hidden></p>
+    </div>
+  </section>
+  <section class="ways">
+    <h2>三種玩法</h2>
+    <article><img src="/src/assets/intro/scene_escape.webp" width="1200" height="675" alt="清晨的街上，感染者迎面走來" loading="lazy"><h3>撤離</h3><p>一路搜刮槍枝和彈藥，穿過整座小鎮，抵達綠煙標示的逃生點。首領就守在那裡。</p></article>
+    <article><img src="/src/assets/intro/scene_defend.webp" width="1200" height="675" alt="夜裡的鎮公所前，怪物圍著無線電" loading="lazy"><h3>據點防守</h3><p>守住無線電，撐過十波攻擊。波與波之間修理無線電、補充彈藥。</p></article>
+    <article><img src="/src/assets/intro/scene_squad.webp" width="1200" height="675" alt="隊友舉槍瞄準路口的怪物" loading="lazy"><h3>多人連線</h3><p>把房號傳給朋友，最多 8 人一起撤離、一起守據點，也可以互相對戰，活到最後的人獲勝。</p></article>
+  </section>
+  <section class="kins"><h2>怪物</h2><div id="brief-kins"></div></section>
+  <section class="arms"><h2>槍枝</h2><div id="brief-guns"></div></section>
+  <section class="last">
+    <h2>準備好了嗎</h2>
+    <div class="enter"><button type="button" class="go">進入遊戲</button></div>
+    <p class="touch">遊戲要用電腦的鍵盤和滑鼠玩。手機可以先在這裡認識槍枝和怪物。</p>
+  </section>
+</main>
 
 <main id="home" hidden>
   <header>
@@ -152,6 +177,6 @@
     <div class="ends"><button class="music" type="button"></button><button id="quit" type="button">離開對局</button></div>
   </div>
 </section>
-<script type="module" src="/src/main.ts"></script>
+<script type="module" src="/src/intro.ts"></script>
 </body>
 </html>

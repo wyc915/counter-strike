@@ -11,19 +11,18 @@ import { createGallery } from './gallery';
 import { type Link, newCode, open as connect, solo } from './net';
 import titleEn from './assets/ui/title_en.webp';
 import titleZh from './assets/ui/title.webp';
-import { bindPage, lang, onLang, setLang, tr } from './lang';
+import { lang, onLang, setLang, tr } from './lang';
 import { music } from './music';
 import type { Rules } from './core/sim';
 import { type Hour, hourOf } from './world/daylight';
 import { by, level, LEVELS, nearFirst, span, TIER } from './render/quality';
-import { store } from './store';
+import { skipIntro, store } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 type Mode = 'home' | 'gallery' | 'game';
 
 function start() {
   music.ready('menu');
-  bindPage(document.documentElement);
   const canvas = $<HTMLCanvasElement>('gl'), r = new THREE.WebGLRenderer({ canvas, antialias: TIER > 0, alpha: true, powerPreference: 'high-performance' });
   r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setOpaqueSort(nearFirst); if (TIER < 2) { const most = Math.min(by(2, 4, 16), r.capabilities.getMaxAnisotropy()); r.capabilities.getMaxAnisotropy = () => most; }
   const armory = new Armory(), game = new Game(r, armory, TIER); /** 單人的任務；rules 為房間的玩法 */ let job: Rules = store.get('job') === 'defend' ? 'defend' : 'escape', rules: Rules = job, mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal'; /** 進場時間：自己選的，與這一局實際用的（多人時由房主決定） */ let hour = hourOf(store.get('hour')), today = hour;
@@ -93,7 +92,7 @@ function start() {
   const showLevel = () => { $('level-note').textContent = tr(DIFFICULTY[difficulty].note); };
   onLang(() => { $('levels').replaceChildren(...Object.entries(DIFFICULTY).map(([id, d]) => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'level'; i.value = id; i.checked = id === difficulty; s.textContent = tr(d.name); i.onchange = () => { unlock(); sfx.click(); difficulty = id as Difficulty; store.set('difficulty', id); showLevel(); }; l.append(i, s); return l; })); showLevel(); });
   /* 首頁背景跟著換，先看得到效果；進場後不能再改 */ for (const i of document.querySelectorAll<HTMLInputElement>('#hours input')) { i.checked = i.value === hour; i.onchange = () => { unlock(); sfx.click(); hour = hourOf(i.value); store.set('hour', hour); game.view.setHour(hour); }; } void shown.then(() => { if (mode !== 'game') game.view.setHour(hour); });
-  for (const i of document.querySelectorAll<HTMLInputElement>('#quality input')) { i.checked = i.value === level; i.onchange = () => { unlock(); sfx.click(); store.set('quality', LEVELS.find(k => k === i.value) ?? 'high'); /* 去掉網址上的暫時指定，否則會蓋過剛選的 */ const u = new URL(location.href); for (const k of LEVELS) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.replace(u); }; }
+  for (const i of document.querySelectorAll<HTMLInputElement>('#quality input')) { i.checked = i.value === level; i.onchange = () => { unlock(); sfx.click(); store.set('quality', LEVELS.find(k => k === i.value) ?? 'high'); skipIntro(); /* 去掉網址上的暫時指定，否則會蓋過剛選的 */ const u = new URL(location.href); for (const k of LEVELS) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.replace(u); }; }
   // ── 語言 ──
   const title = document.querySelector<HTMLImageElement>('#home h1 img')!; onLang(() => { title.src = lang() === 'en' ? titleEn : titleZh; $('lang').textContent = lang() === 'en' ? 'Language: English (中文)' : '語言：中文（English）'; state(''); });
   $('lang').onclick = () => { unlock(); sfx.click(); setLang(lang() === 'en' ? 'zh' : 'en'); };
@@ -104,7 +103,7 @@ function start() {
   const score = () => music.play(mode === 'home' || mode === 'game' && !$('end').hidden ? 'menu' : mode === 'game' ? game.song : gallery?.range.active ? null : 'menu');
   /** 瀏覽器規定點過頁面才能出聲，所以先請玩家點一下再進首頁；已放行或音樂關閉時略過 */
   const gate = $('gate'), open = () => { if (gate.hidden) return; gate.hidden = true; unlock(); score(); };
-  if (!music.on) gate.hidden = true; else { const probe = new AudioContext(), test = () => { if (probe.state === 'running') open(); if (gate.hidden && probe.state !== 'closed') void probe.close(); }; probe.onstatechange = test; test(); gate.focus(); gate.onclick = () => { open(); test(); }; }
+  if (!music.on || navigator.userActivation?.hasBeenActive) gate.hidden = true; else { gate.hidden = false; const probe = new AudioContext(), test = () => { if (probe.state === 'running') open(); if (gate.hidden && probe.state !== 'closed') void probe.close(); }; probe.onstatechange = test; test(); gate.focus(); gate.onclick = () => { open(); test(); }; }
   shown.then(() => { unlock(); score(); }); const wake = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'], poke = () => { unlock(); if (awake()) for (const e of wake) removeEventListener(e, poke, true); }; for (const e of wake) addEventListener(e, poke, true);
 
   // ── 主迴圈 ──

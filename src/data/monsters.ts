@@ -31,6 +31,14 @@ export const MONSTERS: Record<MonsterId, MonsterSpec> = {
   ravager: { id: 'ravager', rush: { min: 4, max: 13, speed: 8, wait: 6 }, combo: .55, limb: [.12, 0], name: '裂爪', intro: '守在逃生點附近，會高速突進並以巨爪連續揮砍', hp: 7600, speed: 3.0, damage: 44, reach: 2.8, attack: 1.15, cooldown: .8, radius: .6, height: 2.50, tier: 'Boss', weak: '頭部；打斷右手巨爪可減弱攻擊', credit: '本專案自行雕塑' },
   tyrant: { id: 'tyrant', limb: [.10, 0], name: '暴君', intro: '守在逃生點附近，會蓄力衝撞，遠處則吐出三團酸液', hp: 8400, speed: 2.6, damage: 48, reach: 2.6, attack: 1.35, cooldown: .9, radius: .7, height: 2.40, tier: 'Boss', weak: '腹部裂口中的核心', credit: '本專案自行雕塑' },
 };
+/** 展示間與介紹頁合成一項的怪物，以及可切換的外觀：[怪物, 外觀, 按鈕文字]；每次點進去都從第一種開始 */
+export const KIN: { id: MonsterId; label: string; of: [MonsterId, string, string][] }[] = [
+  { id: 'walker', label: '感染者', of: [['walker', 'walker2', '上班族'], ['walker', 'walker', '光頭'], ['resident', 'resident', '男居民'], ['resident', 'resident2', '女居民']] },
+  { id: 'runner', label: '奔跑者', of: [['runner', 'runner', '枯瘦'], ['husk', 'husk', '蒼白']] },
+  { id: 'spitter', label: '噴吐者', of: [['spitter', 'spitter', '防護衣'], ['spitter', 'spitter2', '赤膊胖子'], ['spitter', 'spitter3', '吊帶胖子']] },
+  { id: 'axeman', label: '伐木巨漢', of: [['axeman', 'axeman', '長斧'], ['axeman', 'axeman2', '電鋸'], ['axeman', 'axeman3', '鋸木刀']] },
+  { id: 'hound', label: '殭屍動物', of: [['hound', 'hound', '狗'], ['cow', 'cow', '牛'], ['croc', 'croc', '鱷魚']] },
+];
 /** 傷害只取決於著彈動能，因此遠距離與小口徑自然較弱 */
 export function damage(energy: number, part: Part, m: MonsterSpec) {
   let d = .9 * Math.pow(energy, .55) * { head: 4, torso: 1, limb: .6, heart: 3 }[part]; if (m.id === 'tyrant' && part === 'head') d *= .5; if (m.armor?.includes(part)) d *= Math.min(1, energy / 2500); return d;

@@ -8,7 +8,7 @@ import { type Mood, sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
 import { Rack } from './core/rack';
 import { SQUAD_IDS, SQUAD_NAMES } from './core/squad';
-import { MONSTERS, type MonsterId, ready, voiceOf } from './data/monsters';
+import { KIN, MONSTERS, type MonsterId, ready, voiceOf } from './data/monsters';
 import { type FireMode, type WeaponSpec } from './data/weapons';
 import { Range } from './range';
 import { studioEnv } from './render/materials';
@@ -75,14 +75,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   }
 
   let want = '';
-  /** 清單上合成一項的怪物，以及下方可切換的外觀：[怪物, 外觀, 按鈕文字]；每次點進去都從第一種開始 */
-  const KIN: { id: MonsterId; label: string; of: [MonsterId, string, string][] }[] = [
-    { id: 'walker', label: '感染者', of: [['walker', 'walker2', '上班族'], ['walker', 'walker', '光頭'], ['resident', 'resident', '男居民'], ['resident', 'resident2', '女居民']] },
-    { id: 'runner', label: '奔跑者', of: [['runner', 'runner', '枯瘦'], ['husk', 'husk', '蒼白']] },
-    { id: 'spitter', label: '噴吐者', of: [['spitter', 'spitter', '防護衣'], ['spitter', 'spitter2', '赤膊胖子'], ['spitter', 'spitter3', '吊帶胖子']] },
-    { id: 'axeman', label: '伐木巨漢', of: [['axeman', 'axeman', '長斧'], ['axeman', 'axeman2', '電鋸'], ['axeman', 'axeman3', '鋸木刀']] },
-    { id: 'hound', label: '殭屍動物', of: [['hound', 'hound', '狗'], ['cow', 'cow', '牛'], ['croc', 'croc', '鱷魚']] },
-  ], kinOf = (id: MonsterId) => KIN.find(k => k.of.some(q => q[0] === id));
+  const kinOf = (id: MonsterId) => KIN.find(k => k.of.some(q => q[0] === id));
   const showKin = (id: MonsterId, look: string) => { const k = kinOf(id), box = $('kin'); box.hidden = !k; if (!k) { box.replaceChildren(); return; } const seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', tr('{0}的種類', tr(k.label))); seg.append(...k.of.map(([t, l, name]) => { const q = document.createElement('label'), i = document.createElement('input'); i.type = 'radio'; i.name = 'kin'; i.value = l; i.checked = l === look; i.onchange = () => { unlock(); sfx.click(); selectBeast(t, l); }; q.append(i, el('span', tr(name))); return q; })); box.replaceChildren(seg); };
   function selectBeast(id: MonsterId, look: string = id) { hold(false); want = look; /* 換種類時按鈕不重建，焦點才不會跑掉 */ const mark = document.querySelector<HTMLInputElement>(`input[name=kin][value=${look}]`); if (mark) mark.checked = true;
     const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(look).then(() => { if (want !== look) return; beast = C.exhibit(id, look); act = -1; tools(false); if (!document.querySelector(`input[name=kin][value=${look}]`)) showKin(id, look); else $('kin').hidden = false; stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;

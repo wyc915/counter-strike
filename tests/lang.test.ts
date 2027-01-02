@@ -3,7 +3,7 @@ import { EN } from '../src/lang/en';
 
 const ZH = /[\u3001-\u9fff\uff00-\uffef]/, SRC = import.meta.glob('../src/**/*.ts', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>, PAGE = import.meta.glob('../index.html', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 /** 只給開發者看、或本身就是雙語的文字 */
-const SKIP = new Set(['？', '燈光數量超過上限', '缺少場景模型', '語言：中文（English）', 'Language: English (中文)']);
+const SKIP = new Set(['？', '燈光數量超過上限', '缺少場景模型', '中文', '語言：中文（English）', 'Language: English (中文)']);
 function used() {
   const out = new Set<string>(), raw: string[] = [];
   for (const f in SRC) { if (f.includes('/lang/')) continue;

@@ -137,6 +137,8 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 斷肢：規則在 `src/core/limbs.ts`（耐久比例為 `monsters.ts` 的 `limb`），切割與血肉斷面在 `src/actors/gore.ts`，所有共用骨架的怪物自動適用。展示間的「斷肢」可逐一檢視。
 
+介紹頁（`src/intro.ts`）：打開網址先看到文字與圖片，按「進入遊戲」才下載並啟動遊戲（`src/main.ts`），手機也能看。槍枝與怪物的圖片改模型後執行 `node tools/intro_shots.mjs [名稱…]` 重拍；場景照 `src/assets/intro/scene_*.webp` 為遊戲內截圖。
+
 語言：首頁右側選單切換中文／英文，預設中文，會記住選擇。程式裡一律寫中文並用 `tr()` 包起來，英文放在 `src/lang/en.ts`；漏翻、多餘或代入位置不符時 `tests/lang.test.ts` 會失敗。中英文標題圖由 `tools/ui_textures.py` 產生。
 
 效能：首頁下方可選低、中、高三種畫質（設定在 `src/render/quality.ts`），或在網址加 `?low`、`?medium`、`?high` 暫時指定。
