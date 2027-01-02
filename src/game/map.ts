@@ -87,7 +87,7 @@ function chart(c: CanvasRenderingContext2D, city: City, paper: HTMLImageElement 
 /** 左上角小地圖，以及按 M 展開的大地圖；上方一律為北 */
 export class MapView {
   private base = document.createElement('canvas'); private mini = $('mini') as HTMLCanvasElement; private big = $('bigmap') as HTMLCanvasElement; private t = 0; open = false;
-  constructor(city: City) { this.base.width = this.big.width = W; this.base.height = this.big.height = H; const c = this.base.getContext('2d')!; const p = new Image(), text = document.fonts.load(`700 30px "Noto Serif TC"`, '哈洛溪鎮全圖').catch(() => null); const ink = () => { if (p.complete && p.naturalWidth) chart(c, city, p); }; chart(c, city, null); p.onload = () => void text.then(ink); onLang(ink); p.src = paperUrl; }
+  constructor(city: City) { this.base.width = this.big.width = W; this.base.height = this.big.height = H; const c = this.base.getContext('2d')!; const p = new Image(), text = document.fonts.load(`700 30px "Noto Serif TC"`, '哈洛溪鎮全圖').catch(() => null); const ink = () => { if (p.complete && p.naturalWidth) chart(c, city, p); }; p.onload = () => void text.then(ink); p.onerror = () => chart(c, city, null); onLang(ink); p.src = paperUrl; }
   toggle(on = !this.open) { this.open = on; this.big.hidden = !on; this.t = 0; }
   update(dt: number, s: MapState) { if ((this.t -= dt) > 0) return; this.t = 1 / 20;
     { const n = this.mini.width, k = 1.08, c = this.mini.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#15110b'; c.fillRect(0, 0, n, n); c.setTransform(k, 0, 0, k, n / 2 - X(s.me.x) * k, n / 2 - Y(s.me.z) * k); c.drawImage(this.base, 0, 0); this.marks(c, s, 1.5, false); }

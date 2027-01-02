@@ -1,5 +1,10 @@
 import { tool } from './render/lighten';
-import { homeView } from './core/city';
+import { homeView, theCity } from './core/city';
+import { plan } from 'virtual:town';
+import { ahead } from './core/ahead';
+import { BODIES } from './actors/body';
+import { KITS } from './world/kit';
+import { TILES } from './world/tiles';
 import './style.css';
 import * as THREE from 'three';
 import { Armory } from './armory';
@@ -20,6 +25,15 @@ import { skipIntro, store } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 type Mode = 'home' | 'gallery' | 'game';
+/** 讓畫面先更新一次再繼續 */
+const breathe = () => new Promise<void>(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
+const stage = (t: string, k: number) => { const l = $('loading'), p = `${Math.round(k * 100)}%`; l.textContent = `${t} ${p}`; l.hidden = false; l.classList.add('busy'); l.style.setProperty('--p', p); return breathe(); };
+/** 啟動：下載交給背景執行緒，同時建地圖。首頁出現後若還沒下載完，左上角顯示下載進度 */
+async function boot() {
+  let shown = false, got = 0; const note = () => { if (shown && !$('loading').classList.contains('busy') && !$('loading').hidden) $('loading').textContent = got < 1 ? `${tr('正在載入場景…')} ${Math.round(got * 100)}%` : tr('正在佈置小鎮…'); };
+  await stage(tr('正在載入遊戲…'), .1); /* 地圖檔很小，先拿到再開始下載模型，才不會互搶頻寬 */ theCity(await plan?.().catch(() => undefined)); await ahead([...KITS, ...BODIES], TILES, k => { got = k; note(); }); await stage(tr('正在佈置小鎮…'), .4);
+  start(); $('loading').classList.remove('busy'); shown = true; note();
+}
 
 function start() {
   music.ready('menu');
@@ -119,4 +133,4 @@ function start() {
   home();
   if (import.meta.env.DEV) Object.assign(window, { dbg: { game, armory, THREE, r, play, load, get gallery() { return gallery; }, get mode() { return mode; } } });
 }
-requestAnimationFrame(() => setTimeout(() => { try { start(); } catch (e) { console.error(e); $('loading').textContent = tr('無法建立 3D 畫面，請確認瀏覽器已啟用 WebGL 2 後重新整理'); } }, 30));
+void boot().catch(e => { console.error(e); $('loading').classList.remove('busy'); $('loading').textContent = tr('無法建立 3D 畫面，請確認瀏覽器已啟用 WebGL 2 後重新整理'); });

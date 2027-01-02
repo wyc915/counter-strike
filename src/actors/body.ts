@@ -29,6 +29,7 @@ const EXT_URLS = import.meta.glob('../assets/ext/*.bin', { eager: true, query: '
 const EXT_INFO = import.meta.glob('../assets/ext/*.json', { eager: true, import: 'default' }) as Record<string, Packed>;
 /** 外部模型的網格資料 */
 export const extData = (n: string) => EXT.get(n)!;
+/** loadBodies 會用到的網格檔 */ export const BODIES = [url, ...Object.values(EXT_URLS)];
 let loading: Promise<void> | null = null;
 /** 載入網格、頭髮照片與手臂貼圖；重複呼叫只會載一次 */
 export const loadBodies = () => loading ??= Promise.all([bytes(url).then(b => { data = b; }), loadMaps('arms'), ...Object.entries(EXT_URLS).map(async ([k, u]) => { EXT.set(k.split('/').pop()!.replace('.bin', ''), await unpack(EXT_INFO[k.replace('.bin', '.json')], await bytes(u))); }), ...Object.entries(TEX_URLS).map(async ([k, u]) => { const t = await new THREE.TextureLoader().loadAsync(u); t.anisotropy = 4; TEX.set(k.split('/').pop()!.replace('.webp', ''), t); })]).then(() => { /* 完成 */ });

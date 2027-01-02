@@ -42,6 +42,8 @@ export function makeCity(seed = 7): City {
   return { ...W, spawns: STARTS, exits: GATES, loot: real };
 }
 
+/** 遊戲使用的地圖；ready 為打包時先算好的同一份地圖，沒有就當場產生 */ let made: City | undefined; export const theCity = (ready?: City) => made ??= ready ?? makeCity();
+
 /** 碰撞查詢：以 8 m 桶分區的旋轉方塊 */
 export class Solids {
   private cells = new Map<number, Box[]>(); private seen = new Set<Box>();
@@ -55,6 +57,14 @@ export class Solids {
       if (d >= r) continue; hit = true; if (d > 1e-6) { ox *= (r - d) / d; oz *= (r - d) / d; } else { const ex = b.hx - Math.abs(lx) + r, ez = b.hz - Math.abs(lz) + r; if (ex < ez) { ox = Math.sign(lx || 1) * ex; oz = 0; } else { ox = 0; oz = Math.sign(lz || 1) * ez; } }
       p.x += ox * c + oz * s; p.z += -ox * s + oz * c; }
     return hit;
+  }
+  /** 半徑 r 的圓柱站在這裡會不會碰到東西：結果與 push 相同，但不推開，找到就停，建導航格時用 */
+  blocked(x: number, z: number, r: number, head = 1.8, step = .35) {
+    const i0 = Math.floor((x - r) / 8), i1 = Math.floor((x + r) / 8), j0 = Math.floor((z - r) / 8), j1 = Math.floor((z + r) / 8); let g = NaN;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const L = this.cells.get(i * 4096 + j); if (L) for (const b of L) {
+      const dx = x - b.x, dz = z - b.z, R = b.hx + b.hz + r; if (dx > R || dx < -R || dz > R || dz < -R) continue; const u = b.base === undefined ? 0 : b.base - (g === g ? g : g = base(x, z)); if (b.y1 + u <= step || b.y0 + u >= head) continue;
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), lx = Math.abs(dx * c - dz * s) - b.hx, lz = Math.abs(dx * s + dz * c) - b.hz; if (lx < r && lz < r && Math.hypot(Math.max(0, lx), Math.max(0, lz)) < r) return true; } }
+    return false;
   }
   /** 腳下支撐面高度 */
   floor(x: number, z: number, feet: number, r = .2) { let y = 0, g: number | undefined; for (const b of this.near(x, z)) { const t = b.base === undefined ? b.y1 : b.y1 + b.base - (g ??= base(x, z)); if (t > feet + .36 || t <= y) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.hx + r && Math.abs(dx * s + dz * c) < b.hz + r) y = t; } return y; }
@@ -71,10 +81,11 @@ export class Solids {
   sees(ax: number, az: number, bx: number, bz: number, y = 1.4) { const ha = base(ax, az) + y, hb = base(bx, bz) + y; if (ha !== y || hb !== y) { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 5); for (let i = 1; i < n; i++) { const t = i / n; if (base(ax + (bx - ax) * t, az + (bz - az) * t) > ha + (hb - ha) * t) return false; } } return !this.ray({ x: ax, y: ha, z: az }, { x: bx - ax, y: hb - ha, z: bz - az }); }
 }
 
+/** 涉水的格子只看地形，算一次共用 */ const WADE = new Map<string, Uint8Array>();
 /** 1 m 導航格與流場：每個玩家一張到達距離表，怪物往數字小的方向走 */
 export class Nav {
   readonly w: number; readonly h: number; readonly open: Uint8Array; private q: Int32Array; /** 涉水較慢，走一格算兩格 */ private slow: Uint8Array; private q2: Int32Array;
-  constructor(s: Solids, private hx = HALF_X, private hz = HALF_Z) { this.w = hx * 2; this.h = hz * 2; this.open = new Uint8Array(this.w * this.h); this.q = new Int32Array(this.w * this.h * 2); this.q2 = new Int32Array(this.w * this.h * 2); this.slow = new Uint8Array(this.w * this.h); for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const p = { x: i + .5 - hx, z: j + .5 - hz }; this.slow[j * this.w + i] = depth(p.x, p.z) > .25 ? 1 : 0; this.open[j * this.w + i] = s.push(p, .42) || Math.abs(p.x) > hx - .4 || Math.abs(p.z) > hz - .4 ? 0 : 1; }
+  constructor(s: Solids, private hx = HALF_X, private hz = HALF_Z) { this.w = hx * 2; this.h = hz * 2; this.open = new Uint8Array(this.w * this.h); this.q = new Int32Array(this.w * this.h * 2); this.q2 = new Int32Array(this.w * this.h * 2); const wade = `${hx},${hz}`, old = WADE.get(wade); this.slow = old ?? new Uint8Array(this.w * this.h); WADE.set(wade, this.slow); for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) { const p = { x: i + .5 - hx, z: j + .5 - hz }; if (!old) this.slow[j * this.w + i] = depth(p.x, p.z) > .25 ? 1 : 0; this.open[j * this.w + i] = s.blocked(p.x, p.z, .42) || Math.abs(p.x) > hx - .4 || Math.abs(p.z) > hz - .4 ? 0 : 1; }
     /* 鐵絲網很薄，剛好落在兩格交界時兩邊都還站得下，路線會直接穿過去；把緊貼著它的格子關掉 */ for (const b of s.boxes) { if (b.kind !== 'fence' || Math.min(b.hx, b.hz) > .08) continue; const c = Math.cos(b.yaw), n = Math.sin(b.yaw), r = Math.hypot(b.hx, b.hz) + 1; for (let x = Math.floor(b.x - r) + .5; x < b.x + r; x++) for (let z = Math.floor(b.z - r) + .5; z < b.z + r; z++) { const u = (x - b.x) * c - (z - b.z) * n, v = (x - b.x) * n + (z - b.z) * c, k = this.cell(x, z); if (k >= 0 && Math.abs(u) < b.hx + (b.hx < b.hz ? .46 : 0) && Math.abs(v) < b.hz + (b.hz <= b.hx ? .46 : 0)) this.open[k] = 0; } } }
   cell(x: number, z: number) { const i = Math.floor(x + this.hx), j = Math.floor(z + this.hz); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
   /** 最近可走的格 */

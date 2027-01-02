@@ -801,5 +801,7 @@ export const EN: Record<string, string> = {
   "把房號傳給朋友，最多 8 人一起撤離、一起守據點，也可以互相對戰，活到最後的人獲勝。": "Share a room code with up to 8 players. Evacuate together, defend an outpost, or fight each other until one survives.",
   "準備好了嗎": "Ready?",
   "正在載入遊戲…": "Loading the game…",
+  "正在載入場景…": "Loading the scene…",
+  "正在佈置小鎮…": "Furnishing the town…",
   "遊戲載入失敗，請確認網路後重新整理再試一次": "The game failed to load. Check your connection, then refresh and try again.",
 };

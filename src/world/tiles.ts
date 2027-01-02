@@ -52,7 +52,7 @@ export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wea
 /** 樹皮：只有顏色與法線，粗糙度沿用土地的 */
 export const barkTile = (soil: Tile, wait: Promise<unknown>[], name = 'bark'): Tile => { const one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = picture(sceneUrl(n), () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one(`${name}.d`); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one(`${name}.n`), orm: soil.orm, size: 1 }; };
 /** 表面掃描（Poly Haven，CC0），由 tools/scene_textures.py 打包；r 檔為 AO／粗糙／金屬 */
-const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>; /** 場景貼圖檔 */ export const TILES = Object.values(URLS);
 export const sceneUrl = (n: string) => URLS[`../assets/scene/${n}.webp`];
 export const SIZES = { brick: 2.6, plaster: 3, concrete: 3.2, panel: 3.4, asphalt: 5, paving: 2.4, soil: 3, metal: 2, corrug: 2.4, shutter: 2, wood: 1.6, rubble: 1.6 };
 export type TileName = keyof typeof SIZES;

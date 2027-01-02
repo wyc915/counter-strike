@@ -4,7 +4,7 @@ import { tr } from '../lang';
 import * as THREE from 'three';
 import { type Mood, listen, sfx } from '../audio';
 import { indoors } from '../core/rooms';
-import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, makeCity, Nav, Solids, stand } from '../core/city';
+import { base, type Box, type City, depth, drag, ground, HALF_X, HALF_Z, Nav, Solids, stand, theCity } from '../core/city';
 import { EXIT_R, HEAL, MAX_HP, type Pickup, type Player, REVIVE, type Rules, Sim, type SimEvent, type Snapshot, ARMOR, wants } from '../core/sim';
 import { BAT, REACH } from '../core/melee';
 import { chambers, type Load, Weapon } from '../core/weapon';
@@ -41,7 +41,7 @@ interface Slot { id: string; w: Weapon; sight: Sight; /** 按 T 收起瞄準鏡 
 
 /** 正式遊戲：房主執行 Sim，成員套用快照；每個人各自計算自己的移動與彈道。 */
 export class Game extends Shooter {
-  readonly city: City = makeCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); readonly view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(420, 2); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
+  readonly city: City = theCity(); private solids = new Solids(this.city.boxes); private nav = new Nav(this.solids); readonly view: CityView; readonly creatures: Creatures; private burst = new Blast(); private items: Items; private decals = new Decals(420, 2); private acid = new AcidFx(); private spray = new Splash(); private sprayC = new THREE.Color(); private stingT = 0; private hudx = new Hud();
   sim!: Sim; private link!: Link; private me!: Player; /** 第 0 格固定是球棒，其餘為槍 */ private slots: Slot[] = []; /** 還沒有槍時撿到的子彈份數 */ private spare = 0; private last = 1; private slot = 0; private stash = new Map<string, number>();
   private feet = 0; private vy = 0; private vel = new THREE.Vector2(); private eye = STAND; private crouch = false; private walked = 0; private swapT = 0; private next = -1; private net = 0; private growlT = 3; private lit = new THREE.Color(); private litTo = new THREE.Color(); private litDir = new THREE.Vector3(); private torch = true; private deathCam = 0; private asked = new Map<number, number>(); private hurtKick = 0; private lastSnap = -1; private shotN = 0; private hitN = 0; /** >0 為使用急救箱的剩餘秒數 */ private healT = 0; private sentRev = -1; private sentT = 0; private winner = ''; private wall = new ZoneWall(); private map = new MapView(this.city); private stage = -1; private burnT = 0;
   private camp: Camp; private frameT = 0;
