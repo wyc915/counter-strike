@@ -1,7 +1,7 @@
 import type { Shed } from '../core/wild';
 import { style } from '../core/extras';
 import { rng } from '../core/city';
-import { ground } from '../core/land';
+import { ground, tar } from '../core/land';
 import type { Mat } from './buildings';
 import type { Mesher } from './mesh';
 import type { Sink } from './local';
@@ -45,5 +45,10 @@ export function dress(s: Shed, S: Pick<Sink, 'M' | 'pane' | 'night'>, wall: Mat,
 }
 /** 車道：貼著地面的混凝土板，接到街邊 */
 export function drives(list: [number, number, number, number][], M: (x: number, z: number, m: Mat) => Mesher) {
-  list.forEach(([ax, az, bx, bz], n) => { const R = rng(n * 77 + 5), L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, k = Math.max(2, Math.round((L + .6) / 1.0)), w = 1.35, at = (i: number, j: number): P => { const t = i / k * (L + .7) - .1, x = ax + ux * t - uz * j, z = az + uz * t + ux * j; return [x, ground(x, z) + .035, z]; }; for (let i = 0; i < k; i++) { const c = .72 + (Math.floor(i / 3) % 2) * .06 + R() * .05, t: P = [c, c * .98, c * .93]; for (const [a, b] of [[-w, 0], [0, w]]) M(ax, az, 'concrete').quad(at(i, a), at(i, b), at(i + 1, b), at(i + 1, a), 3.2, t); for (const e of [-1, 1]) { const p = at(i, e * w), q = at(i + 1, e * w), d = (v: P): P => [v[0], v[1] - .2, v[2]]; if (e > 0) M(ax, az, 'concrete').quad(d(p), d(q), q, p, 3.2, t); else M(ax, az, 'concrete').quad(d(q), d(p), p, q, 3.2, t); } if (i % 3 === 2) { const a = at(i + 1, -w), b = at(i + 1, w); M(ax, az, 'trim').box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - .004, (a[2] + b[2]) / 2, .02, .012, w * 2, 1, [.09, .085, .07], Math.atan2(-uz, ux)); } } });
+  list.forEach(([ax, az, bx, bz], n) => { const R = rng(n * 77 + 5), L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, end = L + 2.2, k = Math.ceil(end / .5), w = 1.35, xz = (i: number, j: number): [number, number] => { const t = i / k * end - .1; return [ax + ux * t - uz * j, az + uz * t + ux * j]; };
+    /* 靠近路面時沉到柏油底下，交界就會沿著路緣，不會有板角蓋在路上 */ const up = (x: number, z: number) => .035 - .075 * Math.max(0, Math.min(1, (.35 - tar(x, z)) / .5)), at = (i: number, j: number): P => { const [x, z] = xz(i, j); return [x, ground(x, z) + up(x, z), z]; };
+    /* 兩側的泥土：貼著板邊，往外沉進草地 */ const out = (i: number, e: number): P => { const [x, z] = xz(i, e * (w + .34 + .16 * Math.sin(i * 1.7 + n) + .08 * Math.sin(i * 4.3))); return [x, ground(x, z) + (tar(x, z) < .3 ? -.05 : -.012), z]; }, edge = (i: number, e: number): P => { const [x, z] = xz(i, e * (w - .02)); return [x, ground(x, z) + up(x, z) + .004, z]; };
+    for (let i = 0; i < k; i++) { const slab = Math.floor(i / 6), c = .72 + (slab % 2) * .06 + R() * .03, t: P = [c, c * .98, c * .93]; if (tar(...xz(i, -w)) < -.3 && tar(...xz(i, w)) < -.3) break; for (const [a, b] of [[-w, 0], [0, w]]) M(ax, az, 'concrete').quad(at(i, a), at(i, b), at(i + 1, b), at(i + 1, a), 3.2, t);
+      for (const e of [-1, 1]) { const p = edge(i, e), q = edge(i + 1, e), r = out(i + 1, e), s = out(i, e), g: P[] = [[.85, .74, .60], [.85, .74, .60], [.62, .56, .44], [.62, .56, .44]]; if (e > 0) M(ax, az, 'soil').quad(p, s, r, q, 3, [g[0], g[2], g[2], g[0]]); else M(ax, az, 'soil').quad(q, r, s, p, 3, [g[0], g[2], g[2], g[0]]); }
+      if (i % 6 === 5 && Math.min(tar(...xz(i + 1, -w)), tar(...xz(i + 1, w))) > .4) { const a = at(i + 1, -w), b = at(i + 1, w); M(ax, az, 'trim').box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - .004, (a[2] + b[2]) / 2, .02, .012, w * 2, 1, [.09, .085, .07], Math.atan2(-uz, ux)); } } });
 }

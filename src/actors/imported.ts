@@ -9,9 +9,9 @@ export interface ModelInfo extends Packed { height: number; rest: number[][]; ti
 const INFO = import.meta.glob('../assets/ext/*.json', { eager: true, import: 'default' }) as Record<string, ModelInfo>;
 export interface Model {
   /** 頭部綁定座標：下顎轉軸、嘴、左眼 */ jaw: [number, number, number]; mouth: [number, number, number]; eye: [number, number, number];
-  /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
+  /** 頭部網格中隨下顎活動的比例 0–1 */ chin?: (p: THREE.Vector3) => number; /** 修整臉型：直接移動綁定座標，k 為隨下顎活動的比例 */ mold?: (p: THREE.Vector3, k: number) => void; /** 平時下顎的角度（負為闔上） */ bite?: number; /** 攻擊時張開的角度 */ gape?: number;
   /** 命中範圍的軀幹粗細 */ thick?: number; /** 駝背程度倍率：模型本身已駝背時調低 */ hunch?: number; /** 平時手指彎曲程度 */ grip?: number;
-  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 手持武器的著色（網格 axe、原稿 x*），跟著右手 */ axe?: string; /** 長髮髮片的貼圖（網格 hair） */ mane?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 頭部貼圖用兩倍解析度 */ fine?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 吐酸前會鼓起的部位：肚皮、喉囊（綁定座標的中心、半徑、鼓起距離 m） */ bulge?: [Sac, Sac]; /** 陳舊與髒汙的份量 */ age?: Age; /** 體型、動作與命中範圍 */ body?: Body;
+  /** 烘焙用著色：身體；`suit` 只用於頭、防護衣分開的模型；`head` 為另外雕塑的頭（網格 head、原稿 h*），接在身體上 */ skin: string; suit?: string; head?: string; /** 手持武器的著色（網格 axe、原稿 x*），跟著右手 */ axe?: string; /** 以外掛零件做成的工具 */ tool?: 'chainsaw' | 'saw'; /** 長髮髮片的貼圖（網格 hair） */ mane?: string; /** 有鏤空貼圖（頭髮、破衣） */ cut?: boolean; /** 頭部貼圖用兩倍解析度 */ fine?: boolean; /** 有硬殼護具網格 */ plates?: boolean; /** 吐酸前會鼓起的部位：肚皮、喉囊（綁定座標的中心、半徑、鼓起距離 m） */ bulge?: [Sac, Sac]; /** 陳舊與髒汙的份量 */ age?: Age; /** 體型、動作與命中範圍 */ body?: Body;
 }
 type Sac = { c: [number, number, number]; r: [number, number, number]; push: number };
 const V = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -23,12 +23,12 @@ export function bulging(base: THREE.Material, sacs: [Sac, Sac]) {
   m.customProgramCacheKey = () => `bulge${sacs.map(q => q.push).join()}${base.customProgramCacheKey()}`; return { mat: m, pump: pump.value };
 }
 
-export function geometry(name: string, part: string, chin?: Model['chin']) {
+export function geometry(name: string, part: string, chin?: Model['chin'], mold?: Model['mold']) {
   const p = INFO[`../assets/ext/${name}.json`].parts[part];
   const d = extData(name), g = new THREE.BufferGeometry(), q = new Uint16Array(d, ...p.pos as [number, number]), n = q.length / 3, P = new Float32Array(q.length), S = new Uint8Array(d, ...p.bone as [number, number]).slice(), W = new Uint8Array(d, ...p.weight as [number, number]).slice(), uv = new THREE.BufferAttribute(new Uint16Array(d, ...p.uv as [number, number]), 2, true);
   for (let i = 0; i < P.length; i++) P[i] = p.lo[i % 3] + q[i] / 65535 * (p.hi[i % 3] - p.lo[i % 3]);
-  if (chin) { const v = new THREE.Vector3(), jaw = boneId('jaw'); for (let i = 0; i < n; i++) { const k = Math.round(chin(v.fromArray(P, i * 3)) * 255); if (!k) continue; let b = 0; for (let c = 1; c < 4; c++) if (W[i * 4 + c] > W[i * 4 + b]) b = c; const top = S[i * 4 + b]; S.set([jaw, top, 0, 0], i * 4); W.set([k, 255 - k, 0, 0], i * 4); } }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('bind', g.attributes.position); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(d, ...p.nrm as [number, number]), 4, true)); g.setAttribute('uv', uv); g.setAttribute('uv0', uv); g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(n), 1));
+  const B = mold ? P.slice() : P; if (chin) { const v = new THREE.Vector3(), jaw = boneId('jaw'); for (let i = 0; i < n; i++) { const w = chin(v.fromArray(P, i * 3)), k = Math.round(w * 255); if (mold) { mold(v, w); v.toArray(P, i * 3); } if (!k) continue; let b = 0; for (let c = 1; c < 4; c++) if (W[i * 4 + c] > W[i * 4 + b]) b = c; const top = S[i * 4 + b]; S.set([jaw, top, 0, 0], i * 4); W.set([k, 255 - k, 0, 0], i * 4); } }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('bind', mold ? new THREE.BufferAttribute(B, 3) : g.attributes.position); /* 貼圖依原本的形狀計算 */ g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(d, ...p.nrm as [number, number]), 4, true)); g.setAttribute('uv', uv); g.setAttribute('uv0', uv); g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(n), 1));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(S, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(d, ...p.index as [number, number]), 1)); g.computeBoundingSphere(); return g;
 }
 /** 穿戴件：貼圖只用左下角 k 的範圍，`uv0` 保留原始 UV 供取樣照片 */
@@ -58,7 +58,7 @@ export function aged(A: Anatomy, o: Age = {}, cav = 'D') {
 /** 建立外部模型的外觀，輸出格式與 buildLook 相同 */
 export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: number, name: string): Built {
   const I = INFO[`../assets/ext/${name}.json`], rest = tailed(I.rest.map(V)), tip = tailed(I.tip.map(V)); rest[boneId('jaw')].fromArray(M.jaw); rest[boneId('eyeL')].fromArray(M.eye); rest[boneId('eyeR')].fromArray(M.eye).x *= -1;
-  const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, grip: M.grip, body: M.body, eye: V(M.eye), axe: !!M.axe, rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
+  const A: Anatomy = { height: I.height, bite: M.bite, gape: M.gape, thick: M.thick, hunch: M.hunch, grip: M.grip, body: M.body, eye: V(M.eye), axe: M.tool ?? (M.axe ? 'axe' : undefined), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() }, mouth = V(M.mouth);
   const u = (o: Record<string, string>): Record<string, THREE.IUniform> => ({ ...Object.fromEntries(Object.entries(o).map(([k, t]) => [k, { value: photo(`${name}_${t}`) }])), seed: { value: L.seed }, mouth: { value: mouth }, eyeL: { value: V(M.eye) }, eyeR: { value: V(M.eye).setX(-M.eye[0]) } });
   const out: Built = { A, bulge: M.bulge, armor: null, hair: null, cloth: null, mouth, attach: [], skin: null as unknown as Built['skin'] };
   if (M.suit) { const head = geometry(name, 'head', M.chin), suit = geometry(name, 'suit'); out.skin = { geo: head, mat: bakedMaterial(maps(`${name}-skin`, r, head, M.skin + aged(A, { ...M.age, gore: .15, mold: .25 }), u({ photoT: 'head' }), size), { side: THREE.DoubleSide }) }; out.cloth = { geo: suit, mat: bakedMaterial(maps(`${name}-cloth`, r, suit, M.suit + aged(A, M.age), u({ photoT: 'suit' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide }) }; }
@@ -67,6 +67,6 @@ export function buildModel(r: THREE.WebGLRenderer, L: Look, M: Model, size: numb
     out.cloth = { geo: body, mat: bakedMaterial(maps(`${name}-skin`, r, body, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), { alphaTest: .5, side: THREE.DoubleSide, skin: M.fine }) };
     if (M.axe) { const axe = geometry(name, 'axe'); out.armor = { geo: axe, mat: bakedMaterial(maps(`${name}-axe`, r, axe, BASE + M.axe, u({ photoT: 'xa', nrmT: 'xn', roughT: 'xr' }), size / 2, true)) }; }
     if (M.mane) { const map = photo(M.mane).clone(); map.colorSpace = THREE.SRGBColorSpace; const mat = new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .9, envMapIntensity: .5 }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; out.hair = { geo: geometry(name, 'hair'), mat }; }
-  } else { const geo = geometry(name, 'skin', M.chin); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide, skin: M.fine }) }; }
+  } else { const geo = geometry(name, 'skin', M.chin, M.mold); out.skin = { geo, mat: bakedMaterial(maps(`${name}-skin`, r, geo, BASE + M.skin + aged(A, M.age), u({ photoT: 'a', nrmT: 'n', roughT: 'r' }), size * 2, true), M.cut ? { alphaTest: .5, side: THREE.DoubleSide } : { side: THREE.DoubleSide, skin: M.fine }) }; }
   return out;
 }

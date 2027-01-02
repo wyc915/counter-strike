@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground } from '../core/city';
+import { surface } from '../core/land';
 import type { Acid } from '../core/sim';
 import type { View } from './creatures';
 
@@ -95,7 +95,7 @@ diffuseColor.rgb=mix(burn,liq,wet); diffuseColor.a=mix(scar*.86,mix(.50,.95,min(
   private drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, stain = false) { if (this.drops.length >= DROPS) this.drops.shift(); this.drops.push({ p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(vx, vy, vz), r, t: 0, life: 2.2, land: -1, stain }); }
   private puff(x: number, y: number, z: number, r: number, a: number, vy = .3, life = 1.6) { if (this.puffs.length >= PUFFS) this.puffs.shift(); this.puffs.push({ p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(rnd(-.1, .1), vy, rnd(-.1, .1)), r, t: 0, life: life * rnd(.8, 1.25), a }); }
   private burst(a: Acid, from: THREE.Vector3) {
-    const y = ground(a.x, a.z), hit = Math.max(y + .05, from.y), l = Math.hypot(a.vx, a.vz) || 1, fx = a.vx / l, fz = a.vz / l;
+    const y = surface(a.x, a.z), hit = Math.max(y + .05, from.y), l = Math.hypot(a.vx, a.vz) || 1, fx = a.vx / l, fz = a.vz / l;
     for (let i = 0; i < 46; i++) { const q = rnd(0, 6.2832), s = rnd(.5, 3.6) * (i < 14 ? 1.25 : 1), up = i < 14 ? rnd(.4, 1.2) : rnd(1.2, 4.3); this.drop(a.x + Math.cos(q) * .10, hit, a.z + Math.sin(q) * .10, Math.cos(q) * s + fx * 1.1, up, Math.sin(q) * s + fz * 1.1, Math.pow(Math.random(), 2.2) * .034 + .006, i % 5 === 0); }
     for (let i = 0; i < 7; i++) this.puff(a.x + rnd(-.35, .35), y + .12, a.z + rnd(-.35, .35), rnd(.7, 1.3), .42, rnd(.35, .8), 1.7);
     const p: Pool = { x: a.x, y, z: a.z, t: 0, r: rnd(1.45, 1.6), seed: a.id * 1.618 % 17, end: LIFE, fizz: 0 }; this.pools.push(p); if (this.pools.length > POOLS) this.pools.shift(); return p;
@@ -118,7 +118,7 @@ diffuseColor.rgb=mix(burn,liq,wet); diffuseColor.a=mix(scar*.86,mix(.50,.95,min(
   }
   private draw(dt: number, eye?: THREE.Vector3) {
     const o = this.o; let n = 0;
-    for (const d of this.drops) { d.t += dt; if (d.land < 0) { d.v.y -= 9.8 * dt; d.v.multiplyScalar(1 - .5 * dt); d.p.addScaledVector(d.v, dt); const y = ground(d.p.x, d.p.z); if (d.p.y < y + .004) { d.p.y = y + .003; d.land = 0; d.life = d.stain ? 5 : rnd(1.2, 2.6); d.t = 0; d.v.set(0, 0, 0); if (d.stain && Math.random() < .7) this.puff(d.p.x, y + .05, d.p.z, .16, .14, .25, .9); } } else d.land += dt;
+    for (const d of this.drops) { d.t += dt; if (d.land < 0) { d.v.y -= 9.8 * dt; d.v.multiplyScalar(1 - .5 * dt); d.p.addScaledVector(d.v, dt); const y = surface(d.p.x, d.p.z); if (d.p.y < y + .004) { d.p.y = y + .003; d.land = 0; d.life = d.stain ? 5 : rnd(1.2, 2.6); d.t = 0; d.v.set(0, 0, 0); if (d.stain && Math.random() < .7) this.puff(d.p.x, y + .05, d.p.z, .16, .14, .25, .9); } } else d.land += dt;
       o.position.copy(d.p); if (d.land >= 0) { const k = Math.min(1, d.land * 14), f = Math.max(0, 1 - Math.max(0, d.t / d.life - .6) / .4), w = d.r * (1 + k * .9) * f; o.quaternion.identity(); o.scale.set(w, d.r * (1 - .72 * k) * f, w); } else { const L = d.v.length(), s = 1 + Math.min(1.1, L * .13); this.q.setFromUnitVectors(this.up, L > .01 ? d.v.clone().divideScalar(L) : this.up); o.quaternion.copy(this.q); const w = d.r / Math.sqrt(s); o.scale.set(w, d.r * s, w); } if (eye && d.land < 0) o.scale.multiplyScalar(THREE.MathUtils.smoothstep(d.p.distanceTo(eye), .5, 1.4)); o.updateMatrix(); this.dropM.setMatrixAt(n++, o.matrix); }
     this.drops = this.drops.filter(d => d.t < d.life); this.dropM.count = Math.min(n, DROPS); this.dropM.instanceMatrix.needsUpdate = true;
     // 池子

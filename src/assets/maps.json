@@ -126,5 +126,21 @@
  "spitter3-skin": {
   "hash": "hiz1hu",
   "span": 0.007242
+ },
+ "axeman2-head": {
+  "hash": "ajsedi",
+  "span": 0.006715
+ },
+ "axeman2-skin": {
+  "hash": "1u2a6e5",
+  "span": 0.007471
+ },
+ "axeman3-head": {
+  "hash": "n55zia",
+  "span": 0.00665
+ },
+ "axeman3-skin": {
+  "hash": "cwv9bu",
+  "span": 0.007447
  }
 }

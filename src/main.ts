@@ -13,6 +13,8 @@ import titleZh from './assets/ui/title.webp';
 import { bindPage, lang, onLang, setLang, tr } from './lang';
 import { music } from './music';
 import type { Rules } from './core/sim';
+import { type Hour, hourOf } from './world/daylight';
+import { by, level, LEVELS, nearFirst, span, TIER } from './render/quality';
 import { store } from './store';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,58 +23,65 @@ type Mode = 'home' | 'gallery' | 'game';
 function start() {
   music.ready('menu');
   bindPage(document.documentElement);
-  const canvas = $<HTMLCanvasElement>('gl'), high = store.get('quality') !== 'low' && !new URLSearchParams(location.search).has('low'), r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-  const armory = new Armory(), game = new Game(r, armory, high ? 1 : 0); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal';
+  const canvas = $<HTMLCanvasElement>('gl'), r = new THREE.WebGLRenderer({ canvas, antialias: TIER > 0, alpha: true, powerPreference: 'high-performance' });
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setOpaqueSort(nearFirst); if (TIER < 2) { const most = Math.min(by(2, 4, 16), r.capabilities.getMaxAnisotropy()); r.capabilities.getMaxAnisotropy = () => most; }
+  const armory = new Armory(), game = new Game(r, armory, TIER); let rules: Rules = 'escape', mode: Mode = 'home', gallery: ReturnType<typeof createGallery> | null = null, link: Link | null = null, difficulty = (store.get('difficulty') || 'normal') as Difficulty; if (!(difficulty in DIFFICULTY)) difficulty = 'normal'; /** 進場時間：自己選的，與這一局實際用的（多人時由房主決定） */ let hour = hourOf(store.get('hour')), today = hour;
   const warm = async (t: string) => { $('loading').textContent = t; $('loading').hidden = false; $('loading').classList.remove('busy'); await game.compile(r); $('loading').hidden = true; };
   const shown = game.loaded.then(() => warm(tr('正在點亮城市…'))); shown.then(() => { game.creatures.prefetch(); void fetchSounds().catch(() => 0); void fetchCries().catch(() => 0); });
   const roster = new Map<string, string>(); const nick = () => $<HTMLInputElement>('nick').value.trim().slice(0, 10) || tr('玩家'), state = (t: string) => { $('net-state').textContent = t; };
 
   // ── 畫面大小與動態解析度 ──
-  const top = Math.min(devicePixelRatio, high ? 1.5 : 1); let ratio = top, slow = 0, fast = 0;
+  let [least, top] = span(innerWidth, innerHeight, devicePixelRatio), ratio = top, slow = 0, fast = 0, drag = 0;
   function size() { const full = mode !== 'gallery' || !!gallery?.firing; canvas.style.height = full ? '100%' : ''; r.setPixelRatio(mode === 'game' ? ratio : Math.min(devicePixelRatio, mode === 'home' ? 1.5 : 2)); const w = canvas.clientWidth, h = canvas.clientHeight; r.setSize(w, h, false); game.resize(w / h); gallery?.size(w, h); }
-  addEventListener('resize', size);
+  addEventListener('resize', () => { const was = top; [least, top] = span(innerWidth, innerHeight, devicePixelRatio); ratio = Math.min(top, Math.max(least, ratio * top / was)); size(); });
 
   // ── 滑鼠鎖定 ──
-  const shooter = () => mode === 'game' ? game : gallery?.range, lock = async () => { unlock(); const go = () => canvas.requestPointerLock(); try { await go(); } catch { // 按 Esc 後約 1.3 秒內瀏覽器不准再鎖定，等一下自動重試
-    $('resume').textContent = tr('請稍候…'); await new Promise(ok => setTimeout(ok, 1400)); if ($('range').hidden || $('pause').hidden || document.pointerLockElement) return; try { await go(); } catch { $('resume').textContent = tr('無法鎖定滑鼠，請再點一次'); } } };
-  document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas, s = shooter(); if (s) s.locked = on; $('pause').hidden = on || mode === 'game' && game.over; $('resume').textContent = mode === 'game' ? tr('繼續遊戲') : tr('點一下繼續射擊'); });
-  $('resume').onclick = lock;
+  // 「正在玩」與「滑鼠已鎖定」分開記：瀏覽器規定按 Esc 解鎖後要隔 1.3 秒、而且要再按別的鍵或點一下才准鎖回去，
+  // 所以關上選單就直接開始玩，之後的第一次按鍵或點擊再把滑鼠鎖住；沒鎖住的空檔仍讀得到滑鼠移動。
+  // 用 Esc 關選單時要等 Esc 放開才鎖：按著的時候鎖住，瀏覽器會在放開那一刻又解除鎖定，選單就跳回來。
+  let live = false, asking = false, esc = false, lost = -1e9, tried = 0; const pane = () => $(mode === 'game' ? 'menu' : 'pause'), playing = () => mode === 'game' ? game.active && !game.over : mode === 'gallery' && !!gallery?.firing;
+  const free = () => { live = false; document.body.classList.remove('live'); document.exitPointerLock?.(); };
+  const grab = async () => { if (!live || asking || esc || document.pointerLockElement) return; asking = true; tried = performance.now(); try { await canvas.requestPointerLock(); } catch { /* 還不准鎖，下次按鍵再試 */ } asking = false; };
+  const menu = (on: boolean) => { if (!playing()) return; const s = mode === 'game' ? game : gallery!.range; if (on) { free(); s.rest(); } else { live = true; document.body.classList.add('live'); unlock(); } s.locked = live; pane().hidden = !on; if (mode === 'game') game.menu(on); if (live) void grab(); };
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { if (!live) document.exitPointerLock(); return; } lost = performance.now(); esc = false; if (live) menu(true); });
+  addEventListener('keydown', e => { if (e.code === 'Escape') esc = true; if (!playing()) return; if (e.code !== 'Escape' && (e.code !== 'Tab' || e.altKey)) { void grab(); return; } e.preventDefault(); if (e.repeat || e.code === 'Escape' && performance.now() - lost < 250) return; sfx.click(); menu(live); }); // 有的瀏覽器在解鎖時也會送出 Esc，不可當成再按一次
+  addEventListener('keyup', e => { if (e.code === 'Escape') { esc = false; void grab(); } });
+  addEventListener('mousedown', () => { void grab(); }); addEventListener('mousemove', () => { if (live && performance.now() - tried > 400) void grab(); }); addEventListener('blur', () => { esc = false; if (live && !document.pointerLockElement) menu(true); });
 
   // ── 切換畫面 ──
-  function home() { document.exitPointerLock?.(); if (game.active) game.exit(); gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
+  function home() { free(); $('menu').hidden = true; if (game.active) { game.exit(); game.view.setHour(hour); } gallery?.hide(); mode = 'home'; $('home').hidden = false; $('range').hidden = true; $('end').hidden = true; $('pause').hidden = true; $('setup').hidden = !!link?.code; $('lobby').hidden = !link?.code; document.body.classList.add('firing'); size(); }
   const wait = (t: string) => new Promise<void>(ok => { const n = /(\d+)%/.exec(t); $('loading').textContent = t; $('loading').hidden = !t; $('loading').classList.toggle('busy', !!t); $('loading').style.setProperty('--p', n ? n[1] + '%' : '0%'); requestAnimationFrame(() => setTimeout(ok, 0)); });
   let ready: Promise<void> | null = null;
   /** 槍枝與怪物只在第一次進場時建模 */
   const load = () => ready ??= (async () => { await wait(tr('正在載入模型…')); await shown; const steps = armory.all.length * 2 + Creatures.names.length; let n = 0; for (const it of [armory.build(), game.preload()]) for await (const t of it) await wait(`${t} ${Math.min(99, Math.round(++n / steps * 100))}%`); await wait(''); })().catch(e => { ready = null; throw e; });
-  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, lock, size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); $('quit').hidden = true; gallery.show(); size(); $('loading').hidden = true; };
+  $('to-gallery').onclick = async () => { unlock(); await wait(tr('正在佈置展示間…')); await game.ready; gallery ??= createGallery(r, canvas, armory, () => game.creatures, () => menu(false), size, async () => { if (armory.full) return; let n = 0; for (const t of armory.build()) await wait(`${t} ${Math.round(++n / armory.all.length * 100)}%`); await wait(''); }); $('home').hidden = true; mode = 'gallery'; document.body.classList.remove('firing'); gallery.show(); size(); $('loading').hidden = true; };
   $('to-home').onclick = home;
-  function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape') {
-    if (game.active) game.exit(); mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how); $('home').hidden = $('end').hidden = true; $('range').hidden = false; $('quit').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
-    const on = document.pointerLockElement === canvas; game.locked = on; $('pause').hidden = on; $('resume').textContent = tr('點一下進入戰場'); if (!on) lock();
+  function play(d: Difficulty, seed: number, names: [string, string][], how: Rules = 'escape', when: Hour = 'night') {
+    if (game.active) game.exit(); today = when; mode = 'game'; music.prefetch('calm', 'boss'); game.begin(link!, link!.me, d, seed, names, how, when); $('home').hidden = $('end').hidden = true; $('range').hidden = false; document.body.classList.add('firing'); size(); void warm(tr('正在準備畫面…'));
+    $('pause').hidden = true; $('who').textContent = names.find(([id]) => id === link!.me)?.[1] ?? ''; menu(!document.hasFocus());
   }
 
   // ── 單人與房間 ──
   const lobby = () => { const names = [...roster.values()]; $('lobby-code').textContent = link!.code; $('lobby-list').replaceChildren(...names.map((n, i) => { const e = document.createElement('li'); e.textContent = n + (i ? '' : tr('（房主）')); return e; })); const host = link!.host, duel = rules === 'duel', alone = duel && names.length < 2; $('lobby-start').hidden = !host; $<HTMLButtonElement>('lobby-start').disabled = alone; $('lobby-hint').textContent = !host ? tr('等待房主開始遊戲') : alone ? tr('把房號傳給朋友，至少 2 人才能對戰') : duel ? tr('把房號傳給朋友') : tr('把房號傳給朋友。難度：{0}', tr(DIFFICULTY[difficulty].name));
-    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，每種槍只有一把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
-  const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules }); lobby(); };
+    $<HTMLFieldSetElement>('rules').disabled = !host; for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.checked = i.value === rules; $('lobby-hour').textContent = tr('時間：{0}', tr((host ? hour : today) === 'dawn' ? '清晨' : '半夜')); $('rules-note').textContent = duel ? tr('沒有怪物，各自在遠處出生，活到最後的人獲勝。開場只有球棒，長槍每種只有一把，手槍各兩把，安全區會越縮越小。') : tr('一起對抗怪物，抵達逃生點撤離。'); };
+  const tell = () => { link!.send({ t: 'lobby', names: [...roster], rules, hour }); lobby(); };
   for (const i of document.querySelectorAll<HTMLInputElement>('#rules input')) i.onchange = () => { unlock(); sfx.click(); rules = i.value as Rules; if (link?.host) tell(); };
   const rulesOf = (v: unknown): Rules => v === 'duel' ? 'duel' : 'escape';
   function leave(msg = '') { link?.close(); link = null; roster.clear(); home(); state(msg); }
-  async function launch() { const host = link!; try { await load(); } catch { state(tr('模型載入失敗，請重新整理後再試一次')); return; } if (link !== host) return; const seed = Math.floor(Math.random() * 1e9), names = [...roster] as [string, string][], how: Rules = host.code ? rules : 'escape'; if (how === 'duel' && names.length < 2) { home(); lobby(); return; } host.send({ t: 'start', d: difficulty, seed, names, rules: how }); play(difficulty, seed, names, how); }
+  async function launch() { const host = link!; try { await load(); } catch { state(tr('模型載入失敗，請重新整理後再試一次')); return; } if (link !== host) return; const seed = Math.floor(Math.random() * 1e9), names = [...roster] as [string, string][], how: Rules = host.code ? rules : 'escape'; if (how === 'duel' && names.length < 2) { home(); lobby(); return; } host.send({ t: 'start', d: difficulty, seed, names, rules: how, hour }); play(difficulty, seed, names, how, hour); }
   $('solo').onclick = () => { unlock(); state(''); link = solo(); roster.clear(); roster.set('me', nick()); launch(); };
   const busy = (on: boolean) => { for (const id of ['make', 'join', 'solo']) $<HTMLButtonElement>(id).disabled = on; };
   async function room(code: string, host: boolean) {
     unlock(); busy(true); state(host ? tr('正在建立房間…') : tr('正在加入房間…')); let k: Link; try { k = await connect(code, host); } catch (e) { state((e as Error).message); busy(false); return; } busy(false); state(''); link = k; roster.clear();
-    if (host) { roster.set(k.me, nick()); k.onmsg = (from, m) => { if (m.t !== 'hello') { if (mode === 'game') game.receive(from, m); return; } if (roster.size >= 8 && !roster.has(from)) { k.send({ t: 'full' }, from); return; } roster.set(from, typeof m.name === 'string' ? m.name.slice(0, 10) : tr('玩家')); tell(); if (mode === 'game' && !game.over) { game.sim.join(from, roster.get(from)!, true).safe = 20; k.send({ t: 'start', d: difficulty, seed: game.sim.seed, names: [...roster], rules: game.sim.rules }, from); } }; k.onleave = id => { roster.delete(id); if (mode === 'game') game.sim.leave(id); tell(); }; tell(); }
-    else { k.onmsg = async (_f, m) => { if (m.t === 'lobby') { roster.clear(); for (const [a, b] of m.names as [string, string][]) roster.set(a, b); rules = rulesOf(m.rules); lobby(); } else if (m.t === 'full') leave(tr('房間已滿（最多 8 人）')); else if (m.t === 'start') { await load(); if (link !== k) return; if (m.d as string in DIFFICULTY) play(m.d as Difficulty, m.seed as number, m.names as [string, string][], rulesOf(m.rules)); } else if (mode === 'game') game.receive('host', m); }; k.onleave = () => leave(tr('房主已離線')); k.send({ t: 'hello', name: nick() }); lobby(); load(); }
+    if (host) { roster.set(k.me, nick()); k.onmsg = (from, m) => { if (m.t !== 'hello') { if (mode === 'game') game.receive(from, m); return; } if (roster.size >= 8 && !roster.has(from)) { k.send({ t: 'full' }, from); return; } roster.set(from, typeof m.name === 'string' ? m.name.slice(0, 10) : tr('玩家')); tell(); if (mode === 'game' && !game.over) { game.sim.join(from, roster.get(from)!, true).safe = 20; k.send({ t: 'start', d: difficulty, seed: game.sim.seed, names: [...roster], rules: game.sim.rules, hour: today }, from); } }; k.onleave = id => { roster.delete(id); if (mode === 'game') game.sim.leave(id); tell(); }; tell(); }
+    else { k.onmsg = async (_f, m) => { if (m.t === 'lobby') { roster.clear(); for (const [a, b] of m.names as [string, string][]) roster.set(a, b); rules = rulesOf(m.rules); today = hourOf(m.hour); lobby(); } else if (m.t === 'full') leave(tr('房間已滿（最多 8 人）')); else if (m.t === 'start') { await load(); if (link !== k) return; if (m.d as string in DIFFICULTY) play(m.d as Difficulty, m.seed as number, m.names as [string, string][], rulesOf(m.rules), hourOf(m.hour)); } else if (mode === 'game') game.receive('host', m); }; k.onleave = () => leave(tr('房主已離線')); k.send({ t: 'hello', name: nick() }); lobby(); load(); }
     home();
   }
   $('make').onclick = () => room(newCode(), true);
   $('join').onclick = () => { const c = $<HTMLInputElement>('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(c)) { state(tr('房號是 5 個英文字母或數字')); $('code').focus(); return; } room(c, false); };
   $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
   $('lobby-start').onclick = () => { unlock(); launch(); }; $('lobby-leave').onclick = $('end-home').onclick = $('quit').onclick = () => leave();
-  game.onOver = won => { document.exitPointerLock?.(); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end').classList.toggle('won', won); $('end-title').textContent = q.duel ? won ? tr('你贏了') : tr('你輸了') : won ? tr('成功撤離') : q.team.length > 1 ? tr('全員陣亡') : tr('你死了'); $('end-text').textContent = q.duel ? won ? tr('你活到了最後') : q.winner ? tr('{0}活到了最後', q.winner) : tr('沒有人活下來') : won ? tr(q.team.length > 1 ? '你們從{0}離開了廢城' : '你從{0}離開了廢城', tr(game.sim.exit.name)) : tr('首領守在逃生點旁，先收集重武器再靠近'); const rows: [string, string][] = [[tr('存活時間'), q.time], [tr('你的擊殺'), String(q.kills)], [tr('命中率'), `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [tr('{0} 的擊殺', p.name), String(p.kills)] as [string, string]) : [])];
+  game.onOver = won => { free(); $('menu').hidden = true; game.menu(false); setTimeout(() => { if (mode !== 'game' || !game.over) return; const q = game.result; $('pause').hidden = $('play').hidden = $('range').hidden = true; $('end').hidden = false; $('end').classList.toggle('won', won); $('end-title').textContent = q.duel ? won ? tr('你贏了') : tr('你輸了') : won ? tr('成功撤離') : q.team.length > 1 ? tr('全員陣亡') : tr('你死了'); $('end-text').textContent = q.duel ? won ? tr('你活到了最後') : q.winner ? tr('{0}活到了最後', q.winner) : tr('沒有人活下來') : won ? tr(q.team.length > 1 ? '你們從{0}離開了廢城' : '你從{0}離開了廢城', tr(game.sim.exit.name)) : tr('首領守在逃生點旁，先收集重武器再靠近'); const rows: [string, string][] = [[tr('存活時間'), q.time], [tr('你的擊殺'), String(q.kills)], [tr('命中率'), `${q.accuracy}%`], ...(q.team.length > 1 ? q.team.filter(p => !p.me).map(p => [tr('{0} 的擊殺', p.name), String(p.kills)] as [string, string]) : [])];
     $('end-stats').replaceChildren(...rows.flatMap(([a, b]) => { const d = document.createElement('dt'), e = document.createElement('dd'); d.textContent = a; e.textContent = b; return [d, e]; })); $('again').hidden = !link?.host; $('end-lobby').hidden = !link?.host || !link.code; $('again').textContent = tr('再玩一次'); if (!link?.host) $('end-text').textContent += tr('。等待房主再開一局'); }, won ? 900 : 2200); };
   $('end-lobby').onclick = () => { home(); lobby(); };
   $('again').onclick = () => { unlock(); launch(); };
@@ -81,7 +90,8 @@ function start() {
   $<HTMLInputElement>('nick').value = store.get('nick'); $('nick').oninput = () => store.set('nick', $<HTMLInputElement>('nick').value.trim().slice(0, 10));
   const showLevel = () => { $('level-note').textContent = tr(DIFFICULTY[difficulty].note); };
   onLang(() => { $('levels').replaceChildren(...Object.entries(DIFFICULTY).map(([id, d]) => { const l = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span'); i.type = 'radio'; i.name = 'level'; i.value = id; i.checked = id === difficulty; s.textContent = tr(d.name); i.onchange = () => { unlock(); sfx.click(); difficulty = id as Difficulty; store.set('difficulty', id); showLevel(); }; l.append(i, s); return l; })); showLevel(); });
-  onLang(() => { $('quality').textContent = high ? tr('畫質：高（切換為低）') : tr('畫質：低（切換為高）'); }); $('quality').onclick = () => { store.set('quality', high ? 'low' : 'high'); location.reload(); };
+  /* 首頁背景跟著換，先看得到效果；進場後不能再改 */ for (const i of document.querySelectorAll<HTMLInputElement>('#hours input')) { i.checked = i.value === hour; i.onchange = () => { unlock(); sfx.click(); hour = hourOf(i.value); store.set('hour', hour); game.view.setHour(hour); }; } void shown.then(() => { if (mode !== 'game') game.view.setHour(hour); });
+  for (const i of document.querySelectorAll<HTMLInputElement>('#quality input')) { i.checked = i.value === level; i.onchange = () => { unlock(); sfx.click(); store.set('quality', LEVELS.find(k => k === i.value) ?? 'high'); /* 去掉網址上的暫時指定，否則會蓋過剛選的 */ const u = new URL(location.href); for (const k of LEVELS) u.searchParams.delete(k); if (u.href === location.href) location.reload(); else location.replace(u); }; }
   // ── 語言 ──
   const title = document.querySelector<HTMLImageElement>('#home h1 img')!; onLang(() => { title.src = lang() === 'en' ? titleEn : titleZh; $('lang').textContent = lang() === 'en' ? 'Language: English (中文)' : '語言：中文（English）'; state(''); });
   $('lang').onclick = () => { unlock(); sfx.click(); setLang(lang() === 'en' ? 'zh' : 'en'); };
@@ -100,10 +110,10 @@ function start() {
   r.setAnimationLoop(now => {
     const dt = Math.min((now - last) / 1000, .05); last = now; score();
     if (mode === 'game') { r.toneMappingExposure = .5; game.update(dt); if (!game.warming) game.render(r); r.toneMappingExposure = 1;
-      if (dt > .024) { slow++; fast = 0; } else if (dt < .0175) fast++; if (slow > 45 && ratio > .6) { ratio = Math.max(.6, ratio * .86); slow = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = 0; size(); } return; }
+      if (dt > .024) { slow++; drag += dt; fast = 0; } else if (dt < .0175) fast++; /* 掉得越多，一次降得越多 */ if (slow > 30 && ratio > least) { ratio = Math.max(least, ratio * (drag / slow > .038 ? .74 : .86)); slow = drag = 0; size(); } if (fast > 900 && ratio < top) { ratio = Math.min(top, ratio * 1.1); fast = slow = drag = 0; size(); } return; }
     if (mode === 'gallery') { gallery!.frame(dt); return; }
     if (!lit || game.warming || !$('loading').hidden) return; // 載入時停畫背景，把時間留給載入
-    if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = 1.35; bg.render(r); r.toneMappingExposure = 1;
+    if (!still) pan += dt; const q = homeView(pan); bg.cam.fov = 58; bg.cam.position.set(q.x, q.y, q.z); bg.cam.rotation.set(q.pitch, Math.PI + q.yaw, 0); bg.cam.updateProjectionMatrix(); bg.cam.updateMatrixWorld(); bg.view.update(dt, bg.cam.position); r.toneMappingExposure = bg.view.hour === 'dawn' ? .95 : 1.35; bg.render(r); r.toneMappingExposure = 1;
   });
   home();
   if (import.meta.env.DEV) Object.assign(window, { dbg: { game, armory, THREE, r, play, load, get gallery() { return gallery; }, get mode() { return mode; } } });

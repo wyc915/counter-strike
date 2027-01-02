@@ -1,4 +1,4 @@
-import { AREAS, gap, GREEN, LOTS, type Rect, type Street, STREETS, TRACKS, type V2, within } from './town';
+import { AREAS, gap, LOTS, type Rect, type Street, STREETS, TRACKS, type V2, within } from './town';
 /** 整張地圖的地形：鎮上是平的，鎮外有起伏、一座山丘與一條河。純函式，判定與畫面共用。單位 m */
 /** 鎮上平地的半長，以及整張地圖半長 */
 export const HALF_X = 200, HALF_Z = 220, EDGE_X = 105, EDGE_Z = 114, ROAD = 5, WALK = 3, KERB = .14;
@@ -34,16 +34,23 @@ const len = (a: number, b: number) => Math.sqrt(a * a + b * b), out0 = (v: numbe
 const pads = (x: number, z: number) => { let m = 1; for (let i = 0; i < PADS.length && m > 0; i++) { const p = PADS[i]; m *= ss(0, 9, len(out0(Math.abs(x - p[0]) - p[2]), out0(Math.abs(z - p[1]) - p[3]))); } return m; };
 const rolling = (x: number, z: number, t: number) => { const m = ss(0, 14, len(out0(Math.abs(x) - EDGE_X), out0(Math.abs(z) - EDGE_Z))) * ss(0, 7, tar(x, z)) * ss(11, 24, t) * pads(x, z); return m > 0 ? ((noise(x / 27, z / 27) - .5) * 2.6 + (noise(x / 9 + 40, z / 9) - .5) * .55) * (m * ss(1, 9, lot(x, z))) : 0; };
 const mound = (x: number, z: number, r: number) => HH * (1 - ss(9, 50, r + (noise(x / 14, z / 14) - .5) * 7 * ss(10, 20, r)));
-const channel = (z: number, t: number) => { let k = 1; for (let i = 0; i < FORDS.length; i++) k -= .64 * Math.exp(-(((z - FORDS[i]) / 8) ** 2)); return 2.2 * k * (1 - ss(3, 12.5, t)); };
+/** 河床：由岸邊緩緩加深，河心水深 0.88 m（及腰），兩處淺灘 0.24 m；岸線有凹有凸 */
+const channel = (z: number, t: number, right: boolean) => { let k = 1; const bay = t > 5.6 ? 2.2 * noise(z / 7.3, right ? 5.3 : 41.7) + .7 * noise(z / 2.7, right ? 77.1 : 12.9) : 0; for (let i = 0; i < FORDS.length; i++) k -= .448 * Math.exp(-(((z - FORDS[i]) / 8) ** 2)); return 1.43 * k * (1 - ss(5.6, 13.2 - bay, t)); };
 /** 城外地面起伏；bed 為真時連橋下的河床也算進去（畫地形用） */
 export function relief(x: number, z: number, bed = false) {
   if (inCity(x, z)) return 0; const t = Math.abs(x - river(z)); if (!bed && t < 15 && onBridge(x, z)) return 0;
-  const r = len(x - HX, z - HZ); return rolling(x, z, t) + (r < 56 ? mound(x, z, r) : 0) - (t < 13 ? channel(z, t) : 0);
+  const r = len(x - HX, z - HZ); return rolling(x, z, t) + (r < 56 ? mound(x, z, r) : 0) - (t < 13.2 ? channel(z, t, x > river(z)) : 0);
 }
 /** 不含路緣的地形高度 */
 export const base = (x: number, z: number) => relief(x, z);
-/** 水深超過 1 m 就過不去 */
-export const deep = (x: number, z: number) => x < -EDGE_X && Math.abs(x - river(z)) < 9 && relief(x, z) < WATER - 1;
+/** 河心一帶：不擺東西、不長植物 */
+export const deep = (x: number, z: number) => x < -EDGE_X && Math.abs(x - river(z)) < 9 && relief(x, z) < WATER - .79;
+/** 腳底在水面下多深；y 為離地形的高度，站在橋上或碼頭上為 0 */
+export const depth = (x: number, z: number, y = 0) => x < -EDGE_X && Math.abs(x - river(z)) < 13 ? Math.max(0, WATER - relief(x, z) - y) : 0;
+/** 涉水的速度倍率：腳踝以下不受影響，水過膝後減半 */
+export const drag = (d: number) => 1 - .5 * ss(.08, .42, d);
+/** 地面或水面，取高的 */
+export const surface = (x: number, z: number) => depth(x, z) > 0 ? WATER : ground(x, z);
 /** 地面高度：依地形起伏；鎮中心的車道以外高一個路緣 */
 export function ground(x: number, z: number) { const h = relief(x, z), k = core(x, z); return k ? h + KERB * k * Math.max(0, Math.min(1, tar(x, z) / .25 + .5)) : h; }
 /** 腳底的世界高度；y 為離地形的相對高度，貼地時加上路緣 */

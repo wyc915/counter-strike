@@ -40,7 +40,7 @@ export const setPhoto = (n: string, t: THREE.Texture) => TEX.set(n, t);
 const MAP_URLS = import.meta.glob('../assets/maps/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>, MAPS = new Map<string, THREE.Texture>(), mapJobs = new Map<string, Promise<void>>();
 interface MapInfo { /** 著色器與參數的指紋，用來發現忘了重新烘焙 */ hash: string; /** 高度範圍（m） */ span: number }
 const INFO = mapInfo as Record<string, MapInfo>;
-/** 下載並解碼某個角色的貼圖；`half` 為低畫質 */
+/** 下載並解碼某個角色的貼圖；`half` 為中、低畫質 */
 export function loadMaps(who: string, half = false): Promise<void> {
   let j = mapJobs.get(who); if (j) return j;
   j = Promise.all(Object.entries(MAP_URLS).map(async ([p, u]) => {
@@ -72,7 +72,7 @@ export interface Body {
   /** 擺出整個姿勢並套用到骨架；回傳 false 時改用原本的步態 */ pose?(r: Rig, m: Motion, blend: number): boolean;
   /** 取代預設的命中範圍 */ hits?: Hit[]; /** 整個身體（含尾巴）到腳下原點的最遠距離（m），用於視野與命中的初步判斷 */ span?: number; /** 某個速度下一個步態週期前進的距離（m） */ stride?(speed: number): number;
 }
-export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 攻擊時張開的角度 */ gape?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; /** 平時手指彎曲程度，預設 .85 */ grip?: number; /** 雙手持長斧 */ axe?: boolean; /** 自訂的身體 */ body?: Body; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
+export interface Anatomy { height: number; /** 平時下顎的角度 */ bite?: number; /** 攻擊時張開的角度 */ gape?: number; /** 軀幹粗細倍率 */ thick?: number; /** 駝背程度倍率 */ hunch?: number; /** 平時手指彎曲程度，預設 .85 */ grip?: number; /** 手持的工具：長斧、電鋸、鋸木刀 */ axe?: 'axe' | 'chainsaw' | 'saw'; /** 自訂的身體 */ body?: Body; eye: THREE.Vector3; rest: THREE.Vector3[]; tip: THREE.Vector3[]; at(n: string): THREE.Vector3; end(n: string): THREE.Vector3 }
 export function anatomy(kind: Kind): Anatomy {
   const k = meta.kinds[kind], rest = tailed(k.rest.map(a => new THREE.Vector3(...a as V3))), tip = tailed(k.tip.map(a => new THREE.Vector3(...a as V3)));
   return { height: k.height, eye: new THREE.Vector3(...k.eyeC as V3), rest, tip, at: n => rest[boneId(n)].clone(), end: n => tip[boneId(n)].clone() };

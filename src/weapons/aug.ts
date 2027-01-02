@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AUG } from '../data/weapons';
 import { alongX, box, cut, lathe, merge, move, pin, plate, poly, rail, rod, rot, slot, wire, type Geo, type Pt } from '../render/geo';
 import { gunMaterials } from '../render/materials';
-import { screws } from './common';
+import { frosted, magSpring, screws, setSpring, tint } from './common';
 import { assemble, holed, mark, newPose, Part, round556, sym, tracer, type Gun, type PartInfo } from './kit';
 
 /** Steyr AUG A3：槍身、槍管與前握把依 508 mm 槍管的側面照描出（座標 S），機匣依另一張側面圖（座標 T）。原點為槍管軸線；全長 790 mm。 */
@@ -17,7 +17,7 @@ const INFO: Record<string, PartInfo> = {
   hull: { name: '聚合物槍身', note: '護弓、握把與槍托一體成型', explode: [-30, -20, 0] },
   trigger: { name: '扳機', note: '原廠以深淺行程切換單發與連發', explode: [20, -80, 0] },
   selector: { name: '橫推式保險', note: '握把上方', explode: [-20, -20, -60] },
-  magazine: { name: '30 發半透明彈匣', note: '格狀補強，可看見剩餘彈量', explode: [-20, -170, 0] },
+  magazine: { name: '30 發霧面彈匣', note: '格狀補強，隱約看得到剩餘彈量', explode: [-20, -170, 0] },
   pad: { name: '橡膠托底', note: '取下後可拆出擊發組', explode: [-140, 0, 0] },
 };
 const P = Math.PI, TRAVEL = 92, TILT = .165, BEND = 690, MX = -202, MY = -70, T = tracer(690, 124, -10, -.575), S = tracer(608, 245, -10, -.6454), RY = T.y(60), SY = 55;
@@ -87,15 +87,23 @@ export function buildAUG(): Gun {
   const bx = T.x(735.5), by = T.y(175.5);
   G.selector = part().add('polymer', box(bx - 5.4, bx + 5.4, by - 5.4, by + 5.4, -21.4, 21.4, 1.4), ...[-2.6, 0, 2.6].flatMap(o => [1, -1].map(q => box(bx - 4.4, bx + 4.4, by + o - .5, by + o + .5, q > 0 ? 21 : -22, q > 0 ? 22 : -21, .3)))).done(bx, by, 0);
 
-  // ── 半透明彈匣 ── 外殼有 4×6 格補強
-  const smoke = new THREE.MeshPhysicalMaterial({ color: 0x4a3c33, roughness: .34, metalness: 0, transparent: true, opacity: .8, clearcoat: .5, clearcoatRoughness: .3, depthWrite: false });
-  const pane = smoke.clone(); pane.color.set(0x8a7667); pane.opacity = .5;
+  // ── 霧面彈匣 ── 外殼有 4×6 格補強；子彈、托彈板與彈簧都是立體的，隔著霧面外殼看進去
+  const FOG = 0x4a443a, { inside, shell } = frosted([1, -47, 0], [42, 59, 11.4], 11, FOG), pane = new THREE.MeshStandardMaterial({ color: 0x6b6355, roughness: .6, metalness: 0, transparent: true, opacity: .16, depthWrite: false });
   const cells = [1, -1].flatMap(q => [...Array(6)].flatMap((_, j) => [...Array(4)].map((_, i) => plate(poly([[-25 + i * 14.6, -98 + j * 17.6, 1.4], [-25 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -84.6 + j * 17.6, 1.4], [-13.6 + i * 14.6, -98 + j * 17.6, 1.4]]), 2.6, 1.2, q * 11.8, 2, 1.1, 3))));
-  const shell = new THREE.Mesh(merge([box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4), ...[1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1))].map(tilt)), smoke); shell.castShadow = true; shell.renderOrder = 2; const panes = new THREE.Mesh(merge(cells.map(tilt)), pane); panes.renderOrder = 3;
-  const rounds = new THREE.Group(), stack = new THREE.Group(); stack.rotation.z = TILT; stack.position.set(MX, MY, 0); stack.add(rounds);
-  for (let i = 0; i < 20; i++) { const c = round556(mats); const q = bend(-29, 57 - i * 7.7); c.position.set(q.x, q.y, i % 2 ? -3.9 : 3.9); c.rotation.z = q.a; rounds.add(c); }
-  const follower = part().add('polymer', box(-30, 30, -5, 1, -8, 8, 1)).done(); stack.add(follower);
-  G.magazine = part().add('polymer', cut(tilt(box(-34, 35, 6, 55, -11.4, 11.4, 1.6)), tilt(box(-31.6, 32.4, 0, 80, -8.6, 8.6, .6))), tilt(box(-36.6, 37.6, -117, -104, -13, 13, 2)), tilt(box(-34, 35, -108, -102, -12, 12, 1))).done(); G.magazine.add(shell, panes, stack);
+  const walls = shell(tilt(box(-34, 35.4, -106, 12, -11.4, 11.4, 2.4)), .63), spine = new THREE.Mesh(merge([1, -1].map(q => box(-34.6, -28.6, -104, 2, q > 0 ? 8 : -12.8, q > 0 ? 12.8 : -8, 1)).map(tilt)), new THREE.MeshStandardMaterial({ color: FOG, roughness: .68, metalness: 0 })), panes = new THREE.Mesh(merge(cells.map(tilt)), pane); spine.castShadow = spine.receiveShadow = true; panes.renderOrder = 3;
+  // 30 發交錯雙排，每射一發少一發：i 由上往下數，左右側由匣底起算，剩下的子彈往上推時不會換邊
+  const stack = new THREE.Group(); stack.rotation.z = TILT; stack.position.set(MX, MY, 0); const FULL = AUG.magSize, STEP = 5.1, one = new THREE.Object3D();
+  (round556(mats).children as THREE.Mesh[]).forEach(c => { const m = new THREE.InstancedMesh(c.geometry, inside(tint(c, mats)), FULL); m.name = 'rounds'; m.count = 0; stack.add(m); });
+  const follower = new THREE.Object3D(); follower.name = 'follower'; const lift = new THREE.InstancedMesh(box(-30, 30, -6, 1, -9, 9, 1), inside(0x0c0b0a, 0, .6), 1); lift.name = 'plate'; lift.frustumCulled = false; const coil = magSpring(8, 1, inside(0xc9c6bc, .3, .4)); stack.add(follower, lift, coil);
+  const load = (mag: THREE.Object3D, want: number, push = 0) => {
+    const n = THREE.MathUtils.clamp(Math.ceil(want), 0, FULL), top = 53.6 - (n + push) * STEP, key = n + push; if (mag.userData.shown === key) return; mag.userData.shown = key;
+    const ammo = mag.getObjectsByProperty('name', 'rounds') as THREE.InstancedMesh[], f = mag.getObjectByName('follower'), l = mag.getObjectByName('plate') as THREE.InstancedMesh, c = mag.getObjectByName('coil') as THREE.InstancedMesh; if (!f || !l || !c) return;
+    const at = bend(0, top); f.position.set(at.x, at.y, 0); f.rotation.z = at.a; f.updateMatrix(); l.setMatrixAt(0, f.matrix); l.instanceMatrix.needsUpdate = true;
+    setSpring(c, 24, 7, (t, u, w) => { const v = bend(u, top - 6 + (-104 - top + 6) * t); return new THREE.Vector3(v.x, v.y, w); });
+    for (let i = 0; i < n; i++) { const q = bend(-29, 57 - (i + push) * STEP); one.position.set(q.x, q.y, (n - i) % 2 ? -4.1 : 4.1); one.rotation.z = q.a; one.updateMatrix(); for (const m of ammo) m.setMatrixAt(i, one.matrix); } for (const m of ammo) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+  };
+  G.magazine = part().add('polymer', cut(tilt(box(-34, 35, 6, 55, -11.4, 11.4, 1.6)), tilt(box(-31.6, 32.4, 0, 80, -8.6, 8.6, .6))), tilt(box(-36.6, 37.6, -117, -104, -13, 13, 2)), tilt(box(-34, 35, -108, -102, -12, 12, 1))).done(); G.magazine.add(...walls, spine, panes, stack);
+  load(G.magazine, FULL); for (const m of stack.children) if (m instanceof THREE.InstancedMesh) { m.computeBoundingSphere(); m.computeBoundingBox(); } // 範圍以裝滿時為準
 
   // ── 托底 ──
   G.pad = part().add('rubber', plate(poly(S.p([[1253, 236, 5], [1263, 247, 7], [1266, 268, 30], [1257, 330, 200], [1230, 480, 3], [1221, 482, 1], [1256, 268, 1]])), 35, 7, 0, 6, 2, 14)).done();
@@ -108,9 +116,9 @@ export function buildAUG(): Gun {
     G.selector.position.z = G.selector.userData.home.z + INFO.selector.explode[2] * pose.explode + (pose.mode ? 3 : -3) * k;
     const d = pose.mag * 270; G.magazine.position.x += d * Math.sin(TILT + .05); G.magazine.position.y -= d * Math.cos(TILT + .05); G.magazine.visible = pose.magVisible;
     // 子彈隨彈量往上補：透明彈匣可看見剩餘數
-    const n = Math.min(20, Math.ceil(pose.rounds * 20 / 30)); rounds.children.forEach((c, i) => c.visible = i < n); const f = bend(0, 53.6 - Math.min(n, 19) * 7.7); follower.position.set(f.x, f.y, 0); follower.rotation.z = f.a;
+    load(G.magazine, pose.rounds, pose.push);
   };
-  pose.rounds = 30; update();
-  return { spec: AUG, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round556(mats, live), options: {},
+  pose.rounds = FULL; update();
+  return { spec: AUG, parts: G, info: INFO, mats, pose, update, root: a.root, muzzle: a.muzzle, port: a.port, round: live => round556(mats, live), load, options: {},
     show: { scale: 1.15, center: [-40, -64], round: [120, -150] }, view: { eye: () => -.135, hip: [.085, .062, .0], flip: .5 } };
 }

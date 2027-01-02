@@ -3,12 +3,13 @@ import { noise3 } from './skins';
 import { type Anatomy, NOISE } from './body';
 import type { Model } from './imported';
 import { BEASTS } from './beasts';
+import { chainsaw, forestry, handsaw } from './tools';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ss = THREE.MathUtils.smoothstep;
 /** 外掛零件的舊化：掉漆見底、鏽斑、垂流鏽痕、泥垢與乾血；rust、gore 為份量 */
-function weather(m: THREE.MeshStandardMaterial, rust: number, gore: number, scale = 1) {
+export function weather(m: THREE.MeshStandardMaterial, rust: number, gore: number, scale = 1) {
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB; ${NOISE}`)
       .replace('#include <map_fragment>', `vec3 wP=vB*${scale.toFixed(2)}; float w1=fbm(wP*13.+3.),w2=fbm(wP*44.),w3=fbm(wP*150.),wH=(w3-.5)*.0005; diffuseColor.rgb*=.5+.9*w2; float wD=.95;
@@ -88,7 +89,11 @@ const HAZMAT: Model = { age: { fade: .35, mold: .55, mud: .62, grime: .9, gore: 
 const NONE = { kind: 'soldier', pale: 0, sallow: 0, livor: 0, vein: 0, veins: 0, hair: 0, hairColor: 0, blood: 0, iris: 0, wounds: [], skin: '' } as const;
 const look = (seed: number, model: Model, o: Partial<Look> = {}): Look => ({ ...NONE, wounds: [], seed, model, ...o });
 /** 感染者 A：Aiden Studios；褲子為另外加上 */
-const ROTTEN: Model = { age: { fade: .5, mold: .6, mud: .4, gore: .7 }, jaw: [0, 1.60, .035], bite: -.20, gape: .16, chin: chin(1.60, .035, .42, .62, 1.462), mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
+const ROTTEN: Model = { age: { fade: .5, mold: .6, mud: .4, gore: .7 }, jaw: [0, 1.60, .035], bite: -.12, gape: .23, chin: chin(1.60, .035, .42, .62, 1.462),
+  // 原模型張著嘴，下巴又長又往前突：把下顎收短、收窄並往上闔
+  mold: (p, w) => { const k = Math.max(w, ss(p.z, -.02, .055) * ss(1.565 - p.y, 0, .035) * ss(p.y, 1.43, 1.50)); /* 下顎角與喉嚨也跟著順過去，才不會折出稜線 */
+    const low = ss(1.55 - p.y, 0, .045), side = ss(1.605 - p.y, 0, .07) * ss(p.z, -.03, .03) * ss(p.y, 1.45, 1.50) * ss(Math.abs(p.x), .02, .05), x = p.x * (1 - .20 * side); p.y += (1.558 + (p.y - 1.543) * .74 - p.y) * k; if (p.z > .045) p.z += (.045 + (p.z - .045) * (.92 - .10 * low) - p.z) * k; p.x = x * (1 - .10 * low * k); },
+  mouth: [0, 1.525, .12], eye: [.032, 1.635, .105],
   skin: `col=mix(vec3(L),col,.86)*vec3(.80,.77,.70)*(.34+.24*n1); col=mix(col,col*vec3(.72,.62,.60),sm(.45,.68,n2)*.6); rough=clamp(rough*.6+.34,.5,.9);
    float de=min(distance(P,eyeL),distance(P,eyeR)), hd=sm(.62,.70,abs(P.x)); col=mix(col,col*vec3(.55,.42,.38),hd*.7); col*=mix(1.,.55,sm(.034,.016,de)); 
    float bl=sm(.56,.64,fbm(P*vec3(13.,6.,13.)+seed*3.)+.12*sm(.20,.04,length(m*vec3(1.,.8,.8)))); col=mix(col,mix(vec3(.060,.007,.005),vec3(.018,.004,.003),n2),bl*.8); rough=mix(rough,.42,bl*.7);` };
@@ -147,9 +152,11 @@ const GLUTTON: Model = { fine: true, age: { fade: .03, mold: .05, mud: .36, grim
   chin: p => p.z > .06 ? ss(Math.atan2(1.6235 - p.y, p.z - .06), .26, .44) * ss(p.y, 1.505, 1.575) * ss(p.z, .085, .115) * (1 - ss(Math.abs(p.x), .050, .090)) : 0,
   skin: `col=ph*(.86+.28*n2); rough=clamp(rough,.20,.95);` };
 const HANDYMAN: Model = { ...GLUTTON, bite: -.02, gape: .22, bulge: [{ c: [.05, 1.035, .31], r: [.19, .18, .28], push: .055 }, { c: [0, 1.45, .10], r: [.14, .10, .14], push: .030 }] };
-/** 持斧工人：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
+/** 伐木巨漢：身體、頭、長髮與斧頭都由 tools/sculpt_axeman.py 雕塑，底色已含汙垢，這裡只加上統一的陳舊感 */
 const LUMBER: Model = { age: { fade: .06, mold: .12, mud: .55, grime: .75, gore: .4, lift: 1.25 }, jaw: [0, 1.93, .06], bite: 0, gape: 0, mouth: [0, 1.905, .165], eye: [.0335, 1.989, .13], thick: 1.2, hunch: .3, mane: 'axeman_hair',
   skin: `col=ph*(.85+.3*n2); rough=clamp(rough,.35,.95);`, head: `col=ph*(.88+.24*n2); rough=clamp(rough,.35,.95);`, axe: `col=ph; rough=clamp(rough,.3,.95);` };
+/** 伐木巨漢的另外兩種外觀：身體與頭由 tools/sculpt_lumber.py 雕塑，工具與安全帽在 tools.ts */
+const LOGGER: Model = { ...LUMBER, mane: undefined, axe: undefined, tool: 'chainsaw', grip: .5 }, BRAWLER: Model = { ...LOGGER, tool: 'saw', age: { ...LUMBER.age, fade: .04, mold: .06, grime: .5, lift: 1.2 } };
 /** 暴君：身體與頭由 tools/sculpt_tyrant_body.py、sculpt_tyrant.py 雕塑 */
 const HUNTER: Model = { fine: true, age: { fade: .06, mold: 0, mud: .1, grime: .45, gore: .18, lift: 1.25 }, jaw: [0, 2.037, .272], bite: -.04, gape: .34, mouth: [0, 1.974, .419], eye: [.0501, 2.0918, .391], hunch: .3, thick: 1.55, grip: .42,
   head: `col=mix(vec3(dot(ph,vec3(.33))),ph,1.06)*vec3(1.,.97,.94)*(.58+.30*n2); rough=clamp(rough,.25,.95); col=mix(col,vec3(.022,.016,.014),sm(.50,.72,fbm(P*7.+seed*2.))*.5*(1.-sm(.16,.08,length(P-mouth))));`,
@@ -171,7 +178,7 @@ export const LOOKS: Record<string, Look> = {
   brute: look(33.1, BERSERK, { blood: .8, attach: A => { const h = riotHelmet(A, 0x2b2f2c, false, true); h.scale.set(1.27, 1.17, 1.16); h.position.set(.001, .046, .052); h.rotation.set(-.16, 0, .06); return [['head', h]]; } }),
   leaper: look(39.6, POUNCE, { attach: spines }),
   bloater: look(27.4, BLOAT, { attach: sacs }),
-  axeman: look(17.3, LUMBER), ...Object.fromEntries(Object.entries(BEASTS).map(([k, b]) => [k, look(b.seed, b.model, b.extra)])),
+  axeman: look(17.3, LUMBER), axeman2: look(14.6, LOGGER, { attach: A => [chainsaw(A), forestry(A)] }), axeman3: look(51.2, BRAWLER, { attach: A => [handsaw(A)] }), ...Object.fromEntries(Object.entries(BEASTS).map(([k, b]) => [k, look(b.seed, b.model, b.extra)])),
   tyrant: look(45.7, HUNTER, { attach: (A, f) => [...core(A), ...amber(A), ...shackles(A, f)] }),
 };
 /** 隊友：迷彩服、防彈背心與頭盔 */

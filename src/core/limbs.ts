@@ -9,7 +9,7 @@ export const low = (type: MonsterId, gone: number) => type === 'crawler' || !MON
 export const canLose = (S: MonsterSpec, gone: number, limb: number) => Number.isInteger(limb) && limb >= 0 && limb < 4 && !lost(gone, limb) && S.limb[limb < 2 ? 0 : 1] > 0 && !(S.tier === 'Boss' && gone & ARMS) && !(S.quad && arms(gone) + arms(gone >> 2) > 1);
 /** 自爆者的膿囊長在左手，手還在才能自爆 */
 export const armed = (type: MonsterId, gone: number) => type === 'bloater' && !lost(gone, 0);
-/** 持斧工人的斧頭在右手，手斷了斧頭也跟著掉 */
+/** 伐木巨漢的武器在右手，手斷了武器也跟著掉 */
 export const axed = (type: MonsterId, gone: number) => type === 'axeman' && !lost(gone, 1);
 /** 斷肢後剩下的能力 */
 export function able(S: MonsterSpec, gone: number) {

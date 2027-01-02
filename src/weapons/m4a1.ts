@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { alongX, box, circle, cut, lathe, loft, band, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
+import { alongX, box, cut, lathe, loft, band, merge, move, pin, plate, poly, rail, rod, rot, slot, type Geo } from '../render/geo';
 import { gunMaterials } from '../render/materials';
 import { M4A1 } from '../data/weapons';
 import { assemble, holed as cut2d, mark, newPose, Part, round556, type Gun, type PartInfo } from './kit';

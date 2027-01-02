@@ -25,6 +25,7 @@ export interface WeaponSpec extends RecoilInput {
   openBolt?: boolean;          // 開膛待擊：膛內平時沒有子彈
   pump?: boolean;              // 每發之後手動推拉護木
   shellReload?: { start: number; each: number; end: number }; // 逐發裝填，可中途停下射擊
+  wheel?: boolean;             // 左輪：子彈都在彈巢裡，沒有膛內多一發；不自動拋殼
   boltAction?: number;         // 手動槍機：每發之後拉一次栓的秒數
   clipReload?: boolean; /** 透明彈匣：顯示剩餘子彈 */ clearMag?: boolean;        // 空槍時以五發橋夾一次壓入（其餘情況逐發裝填）
   pellets?: { n: number; mass: number }; // 霰彈：彈丸數與單顆重量
@@ -84,7 +85,7 @@ export const MP5A3: WeaponSpec = {
 };
 /** .50 AE 300 gr。重量：含空彈匣 1.99 kg，加 7 發約 2.21 kg。有效射程沒有可靠來源，為遊戲用值。 */
 export const DEAGLE: WeaponSpec = {
-  id: 'deagle', kind: '手槍', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，由菁英怪掉落', cyclic: '半自動',
+  id: 'deagle', kind: '手槍', name: 'Desert Eagle', caliber: '.50 AE 300 gr', intro: '導氣式大口徑手槍，單人時由一般怪掉落，多人時由菁英怪掉落', cyclic: '半自動',
   magSize: 7, rpm: 300, modes: ['semi'], muzzleVelocity: 450, bulletMass: .01944, powderMass: .002, bcG7: .07,
   gasFactor: 1.5, brake: 0, stocked: false, lift: 1.6, holdOpen: true, boom: .95,
   effectiveRange: 50, weight: 2.21, casing: 33, length: [273, 273], barrel: 152,
@@ -92,7 +93,7 @@ export const DEAGLE: WeaponSpec = {
 };
 /** 12 號 00 鹿彈，9 顆、1325 ft/s。bulletMass 為彈丸加彈杯；重量為空槍 3.4 kg 加 6 發。BC 為球形彈丸的估計。 */
 export const REM870: WeaponSpec = {
-  id: 'rem870', kind: '霰彈槍', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，由菁英怪掉落', cyclic: '泵動',
+  id: 'rem870', kind: '霰彈槍', name: 'Remington 870', caliber: '12 號 00 鹿彈（9 顆）', intro: '泵動霰彈槍，單人時由一般怪掉落，多人時由菁英怪掉落', cyclic: '泵動',
   magSize: 6, rpm: 75, modes: ['semi'], muzzleVelocity: 404, bulletMass: .0345, powderMass: .0022, bcG7: .028,
   gasFactor: 1.25, brake: 0, stocked: true, lift: 1, holdOpen: false, boom: 1.25,
   pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 30,
@@ -172,6 +173,39 @@ export const MG3: WeaponSpec = {
   effectiveRange: 1000, weight: 15, casing: 51, length: [1225, 1225], barrel: 565,
   sightHeight: .0682, zero: 200, moa: 7, reloadTactical: 6.4, reloadEmpty: 7.4,
 };
+/** .38 Special 158 gr 圓頭鉛彈，4 吋槍管約 800 ft/s。重量為空槍約 0.96 kg 加 6 發；換彈以快速裝彈器估計。 */
+export const M10: WeaponSpec = {
+  id: 'm10', kind: '手槍', name: 'S&W Model 10', caliber: '.38 Special 158 gr', intro: '經典六發左輪手槍，單人時由一般怪掉落，多人時由菁英怪掉落', cyclic: '雙動',
+  magSize: 6, rpm: 210, modes: ['semi'], muzzleVelocity: 245, bulletMass: .01024, powderMass: .0003, bcG7: .075,
+  gasFactor: 1.5, brake: 0, stocked: false, lift: 1.7, holdOpen: false, wheel: true, clearMag: true, boom: .6, reserve: 36,
+  effectiveRange: 50, weight: 1.05, casing: 29.3, length: [231, 231], barrel: 102,
+  sightHeight: .0152, zero: 25, moa: 7, reloadTactical: 3.1, reloadEmpty: 3.1,
+};
+/** SS190 31 gr、初速 715 m/s、射速 850–1100 發/分，空槍 2.54 kg、滿彈約 3.0 kg 為公開值。打空後槍機不會停在後方。 */
+export const P90: WeaponSpec = {
+  id: 'p90', kind: '衝鋒槍', name: 'FN P90', caliber: '5.7×28 mm SS190', intro: '50 發頂置彈匣的無托衝鋒槍，由菁英怪掉落', cyclic: '約 900 發/分',
+  magSize: 50, rpm: 900, modes: ['semi', 'auto'], muzzleVelocity: 715, bulletMass: .00201, powderMass: .0004, bcG7: .089,
+  gasFactor: 1.6, brake: 0, stocked: true, lift: .8, holdOpen: false, clearMag: true, boom: .7, reserve: 200,
+  effectiveRange: 150, weight: 3, casing: 28.8, length: [505, 505], barrel: 264,
+  sightHeight: .0965, zero: 100, moa: 5, reloadTactical: 2.7, reloadEmpty: 3.4,
+};
+/** 初速、射速為公開值；重量為空槍 3.6 kg 加裝滿的 30 發彈匣約 0.5 kg；lift 為估計。打空後不掛機。實槍的彈殼會先存在管道裡、幾發後才從右前方掉出，遊戲中簡化為每發都拋。內建瞄具不用狙擊鏡的全黑鏡筒：一般瞄準的視角 70°→46° 就是約 1.6 倍，周圍保持看得見。 */
+export const F2000: WeaponSpec = {
+  id: 'f2000', kind: '突擊步槍', name: 'FN F2000', caliber: '5.56×45 mm M855', intro: '比利時無托步槍，內建 1.6 倍瞄具，彈殼由右前方拋出，由菁英怪掉落', cyclic: '約 850 發/分',
+  magSize: 30, rpm: 850, modes: ['semi', 'auto'], muzzleVelocity: 900, bulletMass: .00402, powderMass: .0017, bcG7: .151,
+  gasFactor: 1.75, brake: 0, stocked: true, lift: .95, holdOpen: false,
+  effectiveRange: 500, weight: 4.1, casing: 45, length: [688, 688], barrel: 400,
+  sightHeight: .0826, zero: 300, moa: 3, reloadTactical: 2.5, reloadEmpty: 3.3,
+};
+/** 沒有槍托的短管型。槍管只有 13.3 吋，初速比 REM870 低、散布更大；重量查無公開值，以一般型約 3 kg 扣掉槍托與較短的槍管估計。 */
+export const STAKEOUT: WeaponSpec = {
+  id: 'stakeout', kind: '霰彈槍', name: 'Ithaca 37 Stakeout', caliber: '12 號 00 鹿彈（9 顆）', intro: '手槍握把短管霰彈槍，近距離散布很大，單人時由一般怪掉落，多人時由菁英怪掉落', cyclic: '泵動',
+  magSize: 4, rpm: 80, modes: ['semi'], muzzleVelocity: 375, bulletMass: .0345, powderMass: .0022, bcG7: .028,
+  gasFactor: 1.25, brake: 0, stocked: false, lift: 1.25, holdOpen: false, boom: 1.25,
+  pump: true, pellets: { n: 9, mass: .00349 }, shellReload: { start: .45, each: .55, end: .35 }, reserve: 24,
+  effectiveRange: 25, weight: 2.6, casing: 70, length: [550, 550], barrel: 338,
+  sightHeight: .0195, zero: 20, moa: 110, reloadTactical: 1.35, reloadEmpty: 1.75,
+};
 /** 全部槍枝的後座參數，供平衡比較 */
 export const RECOIL: Record<string, RecoilInput> = {
   'Glock 17': GLOCK17,
@@ -189,4 +223,8 @@ export const RECOIL: Record<string, RecoilInput> = {
   'Karabiner 98k': KAR98K,
   'AWM': AWM,
   'MG3': MG3,
+  'S&W Model 10': M10,
+  'FN P90': P90,
+  'Ithaca 37 Stakeout': STAKEOUT,
+  'FN F2000': F2000,
 };

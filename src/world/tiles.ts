@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { picture, TIER } from '../render/quality';
 /** 週期雜訊：所有貼圖都能無縫重複 */
 const LIB = `
 float h2(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);} vec2 h22(vec2 p){return vec2(h2(p),h2(p+17.7));}
@@ -13,6 +14,7 @@ float crack(vec2 u,float n,float w){vec2 q=u+(vec2(fb(u,8.),fb(u+.37,8.))-.5)*.1
 export interface Tile { map: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; size: number }
 /** body 需寫入 col（線性）、rough、metal、hgt（m）、alpha；u 為 0–1，T 為邊長（m） */
 export function bake(r: THREE.WebGLRenderer, body: string, T: number, px: number, T2 = T): Tile {
+  if (!TIER && px >= 1024) px /= 2;
   const opt = { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, depthBuffer: false } as const, a = new THREE.WebGLRenderTarget(px, px, { ...opt, count: 2 });
   a.textures.forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
   const b = new THREE.WebGLRenderTarget(px, px, { count: 3, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
@@ -25,6 +27,10 @@ export function bake(r: THREE.WebGLRenderer, body: string, T: number, px: number
   const old = r.getRenderTarget(); for (const [m, t] of [[m1, a], [m2, b]] as const) { q.material = m; r.setRenderTarget(t); r.render(sc, cam); } r.setRenderTarget(old); a.dispose(); m1.dispose(); m2.dispose();
   return { map: b.textures[0], normal: b.textures[1], orm: b.textures[2], size: T };
 }
+/** 乾草：一根根交錯的草莖，數層剪切過的長條格疊起來，四邊可以接續 */
+export const strawTile = (r: THREE.WebGLRenderer) => bake(r, `float top=-1.; col=vec3(.10,.065,.022); for(int i=0;i<14;i++){ float f=float(i),k=float(i%5-2),n=i%2==0?96.:120.; vec2 q=i%3==0?u.yx:u; float x=(q.x+k*q.y)*n+f*7.,c=mod(floor(x),n),a=fract(x)-.5,m=3.+float(i%3),y=q.y*m+h2(vec2(c+3.,f))*m,j=mod(floor(y),m),b=fract(y)-.5; vec2 s=vec2(c*1.3+f*11.,j+f*5.); if(h2(s)<.42)continue; float w=.30+.2*h2(s+4.),e=1.-abs(a+.1*sin(b*5.+c))/w; if(e<0.||abs(b)>.30+.19*h2(s+8.))continue; float z=h2(s+2.)*.7+f*.05+e*.12; if(z<top)continue; top=z; float t=h2(s+6.); col=mix(vec3(.34,.225,.075),vec3(.66,.50,.23),t)*(.45+.55*sqrt(e))*(.55+.45*z); if(t>.93)col*=vec3(.75,.95,.7); hgt=z*.012; } rough=.93; col=pow(col,vec3(2.2)); /* 直接存線性值 */`, 1.1, 1024);
+/** 布料：平織紋理，帶一點皺褶與褪色 */
+export const fabricTile = (r: THREE.WebGLRenderer) => bake(r, `vec2 q=u*180.,c=floor(q),f=fract(q)-.5; float o=mod(c.x+c.y,2.),w=o>.5?1.-abs(f.x)*1.7:1.-abs(f.y)*1.7,fold=fb(u,3.),dye=fb(u+.4,6.); col=vec3(.80)*(.62+.38*w)*(.84+.32*dye)*(.94+.12*h2(vec2(o>.5?c.x:c.y,o)+9.)); float st=sm(.60,.72,fb(u+.2,4.)); col*=mix(vec3(1.),vec3(.80,.74,.64),st); hgt=w*.0006+fold*.02; rough=.96; col=pow(col,vec3(2.2));`, 1, 1024);
 export const NOISE2 = { value: null as THREE.Texture | null };
 /** 帶風化效果的標準材質：以世界座標疊上污漬、雨痕與青苔，避免重複感 */
 export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wear?: number; moss?: number; streak?: number; glsl?: string; repeat?: number } = {}) {
@@ -36,14 +42,14 @@ export function surface(t: Tile, o: THREE.MeshStandardMaterialParameters & { wea
         float n1=texture2D(nz,pl*.021).r,n2=texture2D(nz,pl*.13+.3).g,n3=texture2D(nz,pl*.6).b; float dirt=sm(.42,.75,n1*.6+n2*.4); diffuseColor.rgb*=1.-dirt*.5*wx.x; diffuseColor.rgb*=.86+.28*n3;
         float str=sm(.5,.8,texture2D(nz,vec2((vW.x+vW.z)*.23,vW.y*.012)).g*.7+texture2D(nz,vec2((vW.x+vW.z)*1.1,vW.y*.03)).b*.3)*wx.z*step(abs(wn.y),.5); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.30,.28,.25),str);
         float gm=wx.y*sm(1.6,0.,vW.y-n2*1.4)*step(abs(wn.y),.6)*sm(.35,.6,n3*.5+n2*.5); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.052,.022)*(.6+n3),gm*.85); ${glsl}`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness*texture2D(roughnessMap,vRoughnessMapUv*${repeat.toFixed(3)}).g; roughnessFactor=mix(mix(roughnessFactor,.06,wet),.09,gloss);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=roughness*texture2D(roughnessMap,vRoughnessMapUv*${repeat.toFixed(3)}).g; roughnessFactor=mix(mix(roughnessFactor,.06,wet*sm(.10,.50,wet)),.09,gloss);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal=normalize(mix(normal,nonPerturbedNormal,wet)); { vec3 dn=fwidth(normal); roughnessFactor=sqrt(min(1.,roughnessFactor*roughnessFactor+min(dot(dn,dn)*.45,.20))); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a=1.-wet*.99;');
     if (repeat !== 1) s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '');
   }; m.customProgramCacheKey = () => `s|${repeat}|${glsl}`; return m;
 }
 /** 樹皮：只有顏色與法線，粗糙度沿用土地的 */
-export const barkTile = (soil: Tile, wait: Promise<unknown>[]): Tile => { const L = new THREE.TextureLoader(), one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = L.load(sceneUrl(n), () => ok(), undefined, () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one('bark.d'); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one('bark.n'), orm: soil.orm, size: 1 }; };
+export const barkTile = (soil: Tile, wait: Promise<unknown>[], name = 'bark'): Tile => { const one = (n: string) => { let ok = () => { /* 載入完成 */ }; wait.push(new Promise<void>(q => { ok = q; })); const t = picture(sceneUrl(n), () => ok()); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, map = one(`${name}.d`); map.colorSpace = THREE.SRGBColorSpace; return { map, normal: one(`${name}.n`), orm: soil.orm, size: 1 }; };
 /** 表面掃描（Poly Haven，CC0），由 tools/scene_textures.py 打包；r 檔為 AO／粗糙／金屬 */
 const URLS = import.meta.glob('../assets/scene/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 export const sceneUrl = (n: string) => URLS[`../assets/scene/${n}.webp`];
@@ -51,7 +57,7 @@ export const SIZES = { brick: 2.6, plaster: 3, concrete: 3.2, panel: 3.4, asphal
 export type TileName = keyof typeof SIZES;
 const cache = new Map<string, [THREE.Texture, Promise<void>]>();
 export function makeTiles(r: THREE.WebGLRenderer, ready: Promise<unknown>[], names = Object.keys(SIZES) as TileName[]) {
-  NOISE2.value ??= bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map; const L = new THREE.TextureLoader();
-  const one = (f: string, color: boolean) => { const had = cache.get(f); if (had) { ready.push(had[1]); return had[0]; } let ok = () => { /* 載入完成 */ }; const done = new Promise<void>(q => { ok = q; }); ready.push(done); const t = L.load(sceneUrl(f), () => ok(), undefined, () => ok()); cache.set(f, [t, done]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  NOISE2.value ??= bake(r, `col=vec3(fb(u,4.),fb(u+.3,8.),fb(u+.7,16.)); col=pow(col,vec3(2.2));`, 1, 512).map;
+  const one = (f: string, color: boolean) => { const had = cache.get(f); if (had) { ready.push(had[1]); return had[0]; } let ok = () => { /* 載入完成 */ }; const done = new Promise<void>(q => { ok = q; }); ready.push(done); const t = picture(sceneUrl(f), () => ok()); cache.set(f, [t, done]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (color) t.colorSpace = THREE.SRGBColorSpace; return t; };
   return Object.fromEntries(names.map(k => [k, { map: one(`${k}.d`, true), normal: one(`${k}.n`, false), orm: one(`${k}.r`, false), size: SIZES[k] }])) as Record<TileName, Tile>;
 }

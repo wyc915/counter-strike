@@ -47,6 +47,7 @@ def fold(p, u, f, along=1., seed=0.):
     a = (p * u).sum(-1, keepdims=True) * u; q = (a * along + (p - a) * .24) * f + seed; q = q + (vn(p * .10 + seed)[..., None] - .5) * 1.1; return np.abs(2 * vn(q) - 1) * .85 + np.abs(2 * vn(q * 1.9 + 4) - 1) * .15 - .42
 ARM, LEG = [J['armL'], J['foreL'], J['handL']], [J['thighL'], J['shinL'], J['footL']]; LA, LL = [np.linalg.norm(c[1] - c[0]) for c in (ARM, LEG)]; END = LA + np.linalg.norm(ARM[2] - ARM[1])
 BELT = 116.
+OPT = {} # 變體的差異，由 tools/sculpt_lumber.py 設定
 def body_field(p, fine=False):
     x, y, z = p[..., 0], p[..., 1], p[..., 2]; m = np.stack([np.abs(x), y, z], -1); n1, n2 = fbm(p * .22 + 3), fbm(p * .8 + 9); Y = A(0, 1, 0)
     b = G['body'](m); inhand = (m[..., 0] > 67) & (y > 105) & (y < 139) & (z > 19); hd = G['hand'](m); hw = ss(67.5, 69.5, m[..., 0]) * ss(19, 21, z); b = np.where(inhand, b + (hd - b) * hw, b); b = b + (n2 - .5) * .5
@@ -73,6 +74,7 @@ def body_field(p, fine=False):
     # 衣領：貼著脖子立起再向外翻
     rr = np.sqrt((x / 1.02) ** 2 + (z - .2 + (y - 178) * -.10) ** 2); gap = ss(3.4, 5., np.abs(x) + (z < 0) * 9); cy_ = 180.5 - 2.6 * ss(0, 9, z) + (n1 - .5) * 2; st = np.maximum(np.abs(rr - 8.9 - (y - 176) * .10) - .62, np.maximum(y - cy_, 171 - y)); wing = np.maximum(np.abs(rr - 9.7 - (cy_ - y) * .62) - .58, np.maximum(y - cy_ - .1, cy_ - 6.2 - 2.4 * ss(2, 8, z) * ss(10, 5, np.abs(x)) - y)); collar = smin(st, wing, .35) + 4 * (1 - gap)
     c = smin(c, collar, .4)
+    if 'cut' in OPT: c = OPT['cut'](p, m, c, soft)
     # 袖口、褲口：破碎的邊緣，內側中空
     rag = (vn(p * A(.55, .12, .55) + 5) - .5) * 9 + (vn(p * A(2.2, .5, 2.2)) - .5) * 2.6
     cut = np.maximum(np.where(isarm > .3, ta - (END - np.where(x > 0, 5.5, 13.)) + rag, -99.), np.where(tl > LL, tl - (LL + np.linalg.norm(LEG[2] - LEG[1]) - 7.5) + rag * .55, -99.) * (y < 40) - 99. * (y >= 40)); uf = (A(*ARM[2]) - A(*ARM[1])) / np.linalg.norm(ARM[2] - ARM[1]); cut = np.maximum(cut, np.where(m[..., 0] > 52, (m - A(*ARM[2])) @ uf + 3, -99.)); c = smax(c, cut, .25); edge = np.minimum(edge, np.abs(cut))
@@ -80,14 +82,14 @@ def body_field(p, fine=False):
     hole = np.full(d_, 9., np.float32)
     for q, r in (((19.5, 63, 13), (6.5, 5.5, 9)), ((-20, 86, 10), (4.5, 9., 8)), ((-44, 156, 4), (5, 6, 8)), ((9, 134, 14), (5.5, 4., 9)), ((-13, 140, -16), (4.5, 10, 9)), ((-23, 40, 9), (3.5, 7, 8)), ((36, 158, -6), (4, 4, 8))): hole = np.minimum(hole, (ln((p - A(*q)) / A(*r)) - 1) * 4)
     hole = hole + rag * .55 + (n2 - .5) * 3; c = smax(c, -hole, .3); edge = np.minimum(edge, np.abs(hole)); flesh = b - .75 * ss(1, -1, hole)
-    flesh = smax(flesh, np.where(m[..., 0] < 40, y - 173., -99.), .3); d = np.minimum(c, flesh); mat = np.where(flesh < c, np.where(hole < -.2, np.where(fbm(p * .35 + 4) > .47, RAW, SKIN), SKIN), CLOTH); hdz = ss(END + 1, END + 4, ta) * isarm
+    flesh = smax(flesh, np.where(m[..., 0] < 40, y - (182. if 'cut' in OPT else 173.), -99.), .3); d = np.minimum(c, flesh); mat = np.where(flesh < c, np.where(hole < -.2, np.where(fbm(p * .35 + 4) > .47, RAW, SKIN), SKIN), CLOTH); hdz = ss(END + 1, END + 4, ta) * isarm
     # 皮帶、扣環、工具袋與掛環
     w = 2.9; bd = smax(np.maximum(soft - 1.35, np.abs(tilt) - w), -(soft + .8), .2); bd = bd + .12 * np.exp(-((np.abs(tilt) - 2.3) / .16) ** 2) + (n2 - .5) * .15
     for s in (0., 1.): bd = smin(bd, ell(p, (18.5 - s * 38, 107.5 - s, 6.5 - s * 5), (2.6, 8.2, 5.4), rot(.0, .12, .06 - .12 * s)) , .6) if s == 0 else smin(bd, np.maximum(ln(np.stack([(x + 23.5) * .9, z - 1], -1)) - 3.4, np.abs(y - 108) - 5.2), .8)
     bd = bd + 30 * (m[..., 0] > 34); mat = np.where(bd < d, LEATHER, mat); d = np.minimum(d, bd)
     q = np.stack([np.abs(x - .4) - 4.0, np.abs(tilt) - 3.5], -1); fr = np.maximum(ln(np.maximum(q, 0)) + np.minimum(q.max(-1), 0), -(ln(np.maximum(q + 1.0, 0)) + np.minimum((q + 1.0).max(-1), 0))) - .12; bu = np.where(z > 0, np.maximum(fr, soft - 2.0), 9.); bu = np.minimum(bu, np.where(z > 0, np.maximum(np.maximum(np.abs(tilt) - .38, np.abs(x - 1.5) - 3.2), soft - 2.1), 9.)); mat = np.where(bu < d, METAL, mat); d = np.minimum(d, bu)
-    for by in (128, 137.5, 147, 156.5, 166): k = np.where(front, np.maximum(ln(np.stack([x + .1, y - by], -1)) - .85, plain - .95), 9.); mat = np.where(k < d, METAL, mat); d = np.minimum(d, k)
-    k = np.where(front, np.maximum(ln(np.stack([m[..., 0] - 12.2, y - 152.2], -1)) - .7, plain - 1.05), 9.); mat = np.where(k < d, METAL, mat); d = np.minimum(d, k)
+    for by in () if 'cut' in OPT else (128, 137.5, 147, 156.5, 166): k = np.where(front, np.maximum(ln(np.stack([x + .1, y - by], -1)) - .85, plain - .95), 9.); mat = np.where(k < d, METAL, mat); d = np.minimum(d, k)
+    k = np.where(front & ('cut' not in OPT), np.maximum(ln(np.stack([m[..., 0] - 12.2, y - 152.2], -1)) - .7, plain - 1.05), 9.); mat = np.where(k < d, METAL, mat); d = np.minimum(d, k)
     # 工作靴：厚鞋底、鞋頭與鞋筒
     near = y < 36; bo = np.full(d_, 9., np.float32)
     if near.any():
@@ -95,6 +97,7 @@ def body_field(p, fine=False):
         tuck = np.abs(lz - 13.5 + .3 * np.abs(lx)); r0 = r0 + .25 * np.exp(-(tuck / .35) ** 2) * ss(2.5, 4, yy); sole = np.maximum(s0 - .55, yy - 3.1 - .35 * (lz < 1)); r0 = smin(r0, sole, .1); r0 = np.maximum(r0 + .35 * np.exp(-((yy - 3.3) / .22) ** 2), -yy); tread = np.where(yy < 1.2, .5 * ss(.2, .35, np.abs(((lz * .55) % 1) - .5)), 0); bo[near] = r0 + tread * 0 + (n2[near] - .5) * .3
     mat = np.where(bo < d, BOOT, mat); d = np.minimum(d, bo)
     d = np.maximum(d, y - 187)
+    if 'wear' in OPT: d, mat, edge = OPT['wear'](p, m, d, mat, edge, soft, (dl, tl, isleg), (da, ta, isarm), n2)
     if not fine: return d, mat, edge
     cl = mat == CLOTH; d = d + cl * (.10 * np.exp(-(seam / .10) ** 2) * (.4 + .6 * (np.sin((x + y + z) * 9) > 0)) - .16 * ss(.9, 0, edge) * (vn(p * A(9, 2, 9)) - .35) - (vn(p * 3.2) - .5) * .05 - .08 * np.abs(2 * vn(p * .9 + 7) - 1))
     d = d + (mat == LEATHER) * ((ridge(p * .9) - .6) * .08 + (vn(p * 6) - .5) * .06) + (mat == BOOT) * ((ridge(p * .7 + 3) - .6) * .14 + (vn(p * 7) - .5) * .05) + (mat == METAL) * (n2 - .5) * .15
@@ -219,7 +222,7 @@ def weights(P):
     Q, _, b, w = part('body'); d, j = cKDTree(Q).query(P, 6); k = 1 / (d + .3) ** 2; M = np.zeros((len(P), len(H['bones']))); [np.add.at(M, (np.arange(len(P)), b[j[:, a], c]), k[:, a] * w[j[:, a], c]) for a in range(6) for c in range(4)]; return M
 def quant(M):
     o = np.argsort(-M, 1)[:, :4]; w = np.take_along_axis(M, o, 1); w = w / w.sum(1, keepdims=True); q = np.floor(w * 255).astype(int); q[:, 0] += 255 - q.sum(1); return o.astype(np.uint8), q.astype(np.uint8)
-def main(size, only=()):
+def main(size, only=(), who='axeman', head=((-13, 172, -16), (13, 214, 22)), plain=False):
     """only：只重算這些部位（head axe skin hair），其餘取自 CACHE 目錄的上次結果"""
     out, parts = b'', {}
     def put(a):
@@ -227,16 +230,17 @@ def main(size, only=()):
         out += b'\0' * (-len(out) % 4); at = len(out); out += a.tobytes(); return [at, a.size]
     def add(name, P, N, U, F, W, unit=.01):
         b, w = quant(W); x = P * unit; lo, hi = x.min(0), x.max(0); parts[name] = dict(lo=[round(float(v), 5) for v in lo], hi=[round(float(v), 5) for v in hi], pos=put(np.round((x - lo) / (hi - lo) * 65535).astype(np.uint16)), nrm=put(np.c_[np.round(N * 127), np.zeros(len(P))].astype(np.int8)), uv=put(np.round(np.clip(U, 0, 1) * 65535).astype(np.uint16)), bone=put(b), weight=put(w), index=put(F.astype(np.uint16)))
-    for name, tag, sz, box, h, ao in (('head', 'h', size // 2, ((-13, 172, -16), (13, 214, 22), .26, 8000, dense_head), .035, ((.25, .35), (.7, .35), (1.6, .30))), ('axe', 'x', size // 4, ((-20, -44, -4), (22, 88, 4), .22, 2600, dense_axe), .04, ((.2, .4), (.6, .3), (1.5, .3))), ('skin', '', size, ((-90, -1, -26), (90, 188, 58), .55, 17000, dense_body), .07, ((.5, .35), (1.4, .35), (4., .30)))):
-        f = f"{os.environ.get('CACHE', '/tmp')}/axp_{name}{sz}.npz"
+    for name, tag, sz, box, h, ao in (('head', 'h', size // 2, (*head, .26, 8000, dense_head), .035, ((.25, .35), (.7, .35), (1.6, .30))), ('axe', 'x', size // 4, ((-20, -44, -4), (22, 88, 4), .22, 2600, dense_axe), .04, ((.2, .4), (.6, .3), (1.5, .3))), ('skin', '', size, ((-90, -1, -26), (90, 188, 58), .55, 17000, dense_body), .07, ((.5, .35), (1.4, .35), (4., .30)))):
+        if plain and name == 'axe': continue
+        f = f"{os.environ.get('CACHE', '/tmp')}/{who}_{name}{sz}.npz"
         if only and name not in only and os.path.exists(f): q = np.load(f); add(name, *(q[k] for k in 'PNUFW')); continue
         use({'skin': 'body'}.get(name, name)); K.look.__defaults__ = (ao,); P, F = mesh(*box); v, F, U = K.unwrap(box[4](P), F, sz); P = P[v]; N = K.normal(P.astype(np.float32), .15, False); W = weights(P)
         P0, N0 = P, N
         if name == 'axe': W[:] = 0; W[:, ID['handR']] = 1; Q, at = in_hand(); P, N = (P - A(0, GRIP, 0)) @ Q.T + at, N @ Q.T
         add(name, P, N, U, F, W); np.savez(f, P=P, N=N, U=U, F=F, W=W)
-        for im, s, q in zip(K.textures(P0, F, U, N0, sz, h), 'anr', (92, 90, 86)): im.save(f'{ROOT}/tools/tex/axeman_{tag}{s}.webp', quality=q, method=6)
-    P, N, U, F = hair(); W = weights(P); t = ss(166, 186, P[:, 1])[:, None]; W = W / W.sum(1, keepdims=True) * (1 - t); W[:, ID['head']] += t[:, 0]; add('hair', P, N, U, F, W); strands(R + 'tex/axeman_hair.webp'); print('髮片', len(F))
-    json.dump(dict(height=2.10, rest=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['rest']], tip=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['tip']], parts=parts), open(R + 'ext/axeman.json', 'w')); open(R + 'ext/axeman.bin', 'wb').write(out)
+        for im, s, q in zip(K.textures(P0, F, U, N0, sz, h), 'anr', (92, 90, 86)): im.save(f'{ROOT}/tools/tex/{who}_{tag}{s}.webp', quality=q, method=6)
+    if not plain: P, N, U, F = hair(); W = weights(P); t = ss(166, 186, P[:, 1])[:, None]; W = W / W.sum(1, keepdims=True) * (1 - t); W[:, ID['head']] += t[:, 0]; add('hair', P, N, U, F, W); strands(R + 'tex/axeman_hair.webp'); print('髮片', len(F))
+    json.dump(dict(height=2.10, rest=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['rest']], tip=[[round(float(v) / 100, 5) for v in warp(a)] for a in BODY['tip']], parts=parts), open(R + f'ext/{who}.json', 'w')); open(R + f'ext/{who}.bin', 'wb').write(out)
 MODE = {'drape': (drape, paint_body), 'axe': (axe_field, paint_axe), 'body': (body_field, paint_body), 'head': (head_field, paint_head)}
 def use(k):
     if K.POOL is not None: K.POOL.close(); K.POOL = None

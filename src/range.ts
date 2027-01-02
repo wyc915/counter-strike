@@ -48,11 +48,11 @@ export class Range extends Shooter {
     super(renderer); this.hall = new Hall(renderer, this.world, this.viewScene); this.world.add(this.holes.root); this.ambient = .55; this.exposure = 1.35; this.casingFloor = .008;
     this.viewSun.position.set(.6, 5, 1.2); this.viewSun.color.set(0xffefd0); this.viewSun.intensity = 3.2; this.viewSky.color.set(0xe4dfce); this.viewSky.groundColor.set(0x6a6454); this.viewSky.intensity = 1.5; this.hang();
     addEventListener('wheel', e => { if (!this.active || !this.locked || !e.deltaY || e.timeStamp - this.wheelT < 130) return; this.wheelT = e.timeStamp; this.pick(rack.step(this.next || this.id, Math.sign(e.deltaY))); }, { passive: true });
-    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'KeyC' && !e.repeat) this.nextLook(); if (e.code === 'KeyV' && !e.repeat) this.viewScene.visible = !this.viewScene.visible; if (e.code === 'Tab') { e.preventDefault(); document.exitPointerLock(); } const n = /^Digit([1-7])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
+    addEventListener('keydown', e => { if (!this.active || !this.locked) return; if (e.code === 'KeyC' && !e.repeat) this.nextLook(); if (e.code === 'KeyV' && !e.repeat) this.viewScene.visible = !this.viewScene.visible; const n = /^Digit([1-7])$/.exec(e.code); if (n && !e.repeat) this.pick(rack.key(this.next || this.id, +n[1] - 1)); });
   }
   // ── 身後的鏡子：鏡中的自己就是其他玩家看到的樣子 ──
   private mirror = new Reflector(new THREE.PlaneGeometry(MIRROR.w, MIRROR.h), { textureWidth: 1536, textureHeight: 864, multisample: 4, shader: GLASS }); private twin: Creatures | null = null; private shown = false; private tick = 0;
-  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', sight: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0 };
+  private self: Player = { id: 'me', name: '', look: SQUAD_IDS[0], x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 100, down: 0, help: 0, use: false, gun: '', sight: '', crouch: false, moving: 0, safe: 0, kills: 0, gone: false, med: 0, vest: 0, armor: 0 };
   /** 進場前決定外觀：沿用上次選的，沒選過就隨機 */
   cast() { const s = store.get('look'); this.want = ''; this.self.look = isSquad(s) ? s : SQUAD_IDS[Math.floor(Math.random() * SQUAD_IDS.length)]; this.worn(); }
   /** 外觀換好時通知選單 */

@@ -6,7 +6,7 @@ import { readdirSync, statSync } from 'node:fs'; import { MeshoptDecoder, Meshop
 const [src, out = 'src/assets/scene/props.glb'] = process.argv.slice(2), W = '', F = 'modular_fire_escape_';
 // [輸出名稱, 資產, 節點（空＝整個資產併成一件）, 目標三角形, 貼圖邊長, 丟棄的材質]
 const WILD = [
-  ['fern', 'fern_02', [], 500, 512], ['tuft', 'grass_medium_02', [], 210, 512], ['shrub', 'shrub_03', [], 900, 512], ['stump', 'tree_stump_01', [], 700, 512], ['log', 'dead_tree_trunk', [], 1300, 1024], ['rock_a', 'rock_09', [], 700, 1024], ['rock_b', 'rock_07', [], 800, 1024],
+  ['stump', 'tree_stump_01', [], 700, 512], ['log', 'dead_tree_trunk', [], 1300, 1024], ['rock_a', 'rock_09', [], 700, 1024], ['rock_b', 'rock_07', [], 800, 1024],
   ['firepit', 'stone_fire_pit', [], 700, 512], ['milcrate', 'wooden_military_crate', [], 900, 512], ['picnic', 'wooden_picnic_table', [], 900, 512], ['jerry', 'metal_jerrycan_green', [], 500, 256], ['shelf', 'steel_frame_shelves_02', [], 700, 256], ['generator', 'portable_generator', [], 1500, 512],
 ];
 const L = out.includes('wild') ? WILD : [

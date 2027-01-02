@@ -34,21 +34,24 @@
       <h2>撤離登記</h2>
       <label class="field" for="nick">姓名<input id="nick" maxlength="10" placeholder="玩家"></label>
       <fieldset>
-        <legend>難度</legend>
+        <legend>難度<span id="level-note"></span></legend>
         <div id="levels"></div>
-        <p id="level-note"></p>
+      </fieldset>
+      <fieldset id="hours"><legend>時間</legend>
+        <div class="pick"><label><input type="radio" name="hour" value="dawn"><span>清晨</span></label><label><input type="radio" name="hour" value="night" checked><span>半夜</span></label></div>
       </fieldset>
     </div>
     <button id="solo" type="button" class="go">單人開始</button>
     <button id="make" type="button">建立多人房間</button>
     <div class="join"><label for="code">房號</label><input id="code" maxlength="5" placeholder="例如 K7M2P" autocapitalize="characters"><button id="join" type="button">加入</button></div>
     <p id="net-state" role="status"></p>
-    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button class="music" type="button"></button><button id="quality" type="button"></button><button id="lang" type="button"></button></div>
+    <div class="foot"><button id="to-gallery" type="button">槍枝與怪物展示間</button><button class="music" type="button"></button><div id="quality" role="radiogroup" aria-labelledby="quality-name"><span id="quality-name">畫質</span><label><input type="radio" name="quality" value="low"><span>低</span></label><label><input type="radio" name="quality" value="medium"><span>中</span></label><label><input type="radio" name="quality" value="high" checked><span>高</span></label></div><button id="lang" type="button"></button></div>
   </form>
   <section id="lobby" hidden>
     <div class="sheet">
       <h2>房號 <b id="lobby-code"></b></h2>
       <p id="lobby-hint"></p>
+      <p id="lobby-hour"></p>
       <ul id="lobby-list" aria-label="玩家"></ul>
       <fieldset id="rules"><legend>玩法</legend>
         <div class="pick"><label><input type="radio" name="rules" value="escape" checked><span>一起撤離</span></label><label><input type="radio" name="rules" value="duel"><span>互相對戰</span></label></div>
@@ -91,6 +94,11 @@
     <button id="fp" type="button" data-for="hold" aria-pressed="false">第一人稱</button>
     <span data-for="gun"><button id="stock" type="button" aria-pressed="false">收合槍托</button></span>
     <button id="cycle" type="button" data-for="gun">拉動槍機</button>
+    <div id="kin" data-for="beast"><div class="seg" role="radiogroup" aria-label="伐木巨漢的武器">
+      <label><input type="radio" name="kin" value="axeman" checked><span>長斧</span></label>
+      <label><input type="radio" name="kin" value="axeman2"><span>電鋸</span></label>
+      <label><input type="radio" name="kin" value="axeman3"><span>鋸木刀</span></label>
+    </div></div>
     <button id="do-walk" type="button" data-for="beast">走動</button>
     <button id="do-attack" type="button" data-for="beast">攻擊</button>
     <button id="do-cut" type="button" data-for="beast">斷肢</button>
@@ -101,6 +109,7 @@
   </nav>
 </main>
 
+<svg id="scope" hidden aria-hidden="true"></svg>
 <section id="play" hidden>
   <canvas id="mini" width="344" height="344" aria-label="小地圖"></canvas>
   <div id="blood"></div>
@@ -114,6 +123,7 @@
   <ul id="feed"></ul>
   <p id="prompt"></p><p id="note-line"></p>
   <div id="life"><b id="hp">100</b><span>生命值</span></div>
+  <div id="armor" hidden><p><span id="armor-name"></span><b id="armor-n"></b></p></div>
   <p id="med"><kbd>Q</kbd>急救箱 <b id="med-n">0</b></p>
   <ul id="mates"></ul>
   <ol id="slots"></ol>
@@ -126,14 +136,21 @@
 </section>
 
 <section id="range" hidden>
-  <svg id="scope" hidden viewBox="-84.8 -42.4 169.6 84.8" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <dl id="log" hidden></dl>
   <div id="ammo"><b id="rounds"></b><span id="reserve"></span><span id="state"></span><span id="mode"><kbd id="hud-key">B</kbd><i id="hud-semi">單發</i><i id="hud-auto">全自動</i></span></div>
   <p id="keys">左鍵射擊　右鍵瞄準　R 換彈　B 切換單發／全自動　T 切換瞄具　Shift 屏息　WASD 移動</p>
   <ol id="shelf"></ol>
-  <div id="pause"><button id="resume" type="button" class="go">點一下開始射擊</button><button class="music" type="button"></button><button id="quit" type="button">離開對局</button>
-    <div id="locker"><div id="people" role="group" aria-label="角色"></div><div id="racks"></div><p>射擊時可用滾輪或 1–7 換槍、C 換角色，按 Tab 回到這裡</p><button id="back" type="button">返回槍枝選單</button></div></div>
+  <div id="pause" hidden><p class="tips"><span><kbd>Esc</kbd><kbd>Tab</kbd>返回射擊</span></p><button class="music" type="button"></button>
+    <div id="locker"><div id="people" role="group" aria-label="角色"></div><div id="racks"></div><p>射擊時可用滾輪或 1–7 換槍、C 換角色，按 Esc 或 Tab 回到這裡</p><button id="back" type="button">返回槍枝選單</button></div></div>
+</section>
+
+<section id="menu" hidden>
+  <div id="doll"><h2 id="who"></h2><p class="tips"><span><kbd>Esc</kbd><kbd>Tab</kbd>返回遊戲</span><span>拖曳滑鼠旋轉角色</span></p></div>
+  <div id="kit">
+    <div class="sheet"><h2>身上的武器</h2><div id="bag"></div></div>
+    <div class="ends"><button class="music" type="button"></button><button id="quit" type="button">離開對局</button></div>
+  </div>
 </section>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -6,12 +6,12 @@ import type { GunMats } from '../render/materials';
 
 export interface PartInfo { name: string; note: string; explode: [number, number, number] }
 /** 所有動畫由這幾個值決定，0–1 為主 */
-export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; /** 目前裝的瞄準鏡 */ optic: Sight; magVisible: boolean; rounds: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number }
-export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: '', magVisible: true, rounds: 2, lid: 0, fold: 0, feed: 1, turn: 0 });
+export interface Pose { explode: number; bolt: number; cover: number; trigger: number; mode: number; mag: number; charge: number; collapsed: number; /** 目前裝的瞄準鏡 */ optic: Sight; magVisible: boolean; rounds: number; /** 霧面彈匣：剛射出一發，剩下的子彈還差幾格（1→0）才被彈簧推到位 */ push: number; lid: number; /** 提把放倒 */ fold: number; /** 彈鏈往供彈盤前進一節的進度 0–1；橋夾式步槍為子彈壓入彈倉的進度 */ feed: number; /** 手動槍機的拉柄抬起程度 */ turn: number; /** 左輪：彈巢轉過幾格、退殼桿推到底的程度、膛內有沒有彈殼 */ spin: number; eject: number; cases: boolean }
+export const newPose = (): Pose => ({ explode: 0, bolt: 0, cover: 0, trigger: 0, mode: 1, mag: 0, charge: 0, collapsed: 0, optic: '', magVisible: true, rounds: 2, push: 0, lid: 0, fold: 0, feed: 1, turn: 0, spin: 0, eject: 0, cases: true });
 export interface Gun {
   spec: WeaponSpec; root: THREE.Group; parts: Record<string, THREE.Group>; info: Record<string, PartInfo>; mats: GunMats;
   muzzle: THREE.Object3D; port: THREE.Object3D; pose: Pose; update(): void;
-  round(live: boolean): THREE.Group; /** 彈鏈的單一鏈節 */ link?(): THREE.Group;
+  round(live: boolean): THREE.Group; /** 彈鏈的單一鏈節 */ link?(): THREE.Group; /** 透明彈匣：讓 mag（本槍或複製品的彈匣）裡剩 n 發，push 為還沒推到位的格數 */ load?(mag: THREE.Object3D, n: number, push?: number): void;
   /** 展示間：放大倍率與擺放中心（mm） */
   show: { scale: number; center: [number, number]; round: [number, number] };
   /** 第一人稱：瞄準時眼睛在槍身座標的 x（m）、腰射偏移（m）、瞄準時槍口上跳程度 */

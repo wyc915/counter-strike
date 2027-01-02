@@ -6,10 +6,10 @@ import { assemble, holed, mark, newPose, Part, round9, tracer, type Gun, type Pa
 
 /** Glock 17：原點在膛室後端的槍管軸線；滑套 186 mm、槍管 114 mm、含彈匣高約 139 mm。 */
 const INFO: Record<string, PartInfo> = {
-  slide: { name: '滑套', note: '鋼製，表面氮化處理', explode: [0, 40, 0] },
+  slide: { name: '滑套', note: '鋼製，沙漠色塗層', explode: [0, 40, 0] },
   barrel: { name: '槍管', note: '114 mm，膛室方塊與拋殼口閉鎖', explode: [46, 15, 0] },
   spring: { name: '復進簧與導桿', note: '射擊後推動滑套復位', explode: [62, -12, 0] },
-  frame: { name: '聚合物底把', note: '前緣附配件導軌', explode: [0, -20, 0] },
+  frame: { name: '聚合物底把', note: '沙漠色，前緣附配件導軌', explode: [0, -20, 0] },
   trigger: { name: '扳機', note: '中央附扳機保險片', explode: [66, -40, 0] },
   controls: { name: '滑套卡榫與彈匣釋放鈕', note: '位於左側', explode: [0, -20, -46] },
   magazine: { name: '17 發彈匣', note: '9×19 mm，雙排彈匣', explode: [-24, -62, 0] },
@@ -20,7 +20,7 @@ const S = tracer(54, 118, 111, -.2831);
 
 export function buildGlock17(): Gun {
   const mats = gunMaterials(), G: Record<string, THREE.Group> = {}, part = () => new Part(mats);
-  mats.steel.color.set(0x2c2c2f); mats.steel.roughness = .38;
+  mats.steel.color.set(0x2c2c2f); mats.steel.roughness = .38; /* 沙漠色：滑套為塗層鋼、底把為聚合物 */ mats.sand.color.set(0x75624a); mats.sand.metalness = .15; mats.tan.color.set(0x7b684b);
 
   // ── 滑套 ──
   const sec = poly([[-12.7, -11, .8], [-12.7, 5, 1.2], [-9.2, 9.6, 1.4], [9.2, 9.6, 1.4], [12.7, 5, 1.2], [12.7, -11, .8]]);
@@ -38,16 +38,16 @@ export function buildGlock17(): Gun {
   }
   const rear = cut(plate(poly([[-65.6, 9], [-65.6, 16, .8], [-59.4, 16, 1], [-57, 9]]), 22, .8), box(-70, -50, 11.9, 20, -1.75, 1.75, .1));
   const front = plate(poly([[98, 9.2], [99, 15.7, .8], [101.6, 15.7, 1], [107, 9.2]]), 3.6, .3);
-  G.slide = part().add('steel', slide, box(-19, -.6, -2.6, 1.8, 12, 13.2, .4))
+  G.slide = part().add('sand', slide).add('steel', box(-19, -.6, -2.6, 1.8, 12, 13.2, .4))
     .add('polymer', rear, front, alongX(poly([[-8, -12, 1], [-8, 3, 2.5], [-5, 6, 2], [5, 6, 2], [8, 3, 2.5], [8, -12, 1]]), -73.7, -72, .5, 2))
     .done();
   // 白點準星與 U 形照門
   const white = new THREE.MeshStandardMaterial({ color: 0xf0f0e8, roughness: .6 });
   const face = (g: THREE.BufferGeometry, x: number, y: number) => { const m = new THREE.Mesh(g, white); m.rotation.y = -P / 2; m.position.set(x, y, 0); return m; };
   const u = poly([[-2.8, 15.4], [-2.8, 10.7, .8], [2.8, 10.7, .8], [2.8, 15.4], [2, 15.4], [2, 11.5, .4], [-2, 11.5, .4], [-2, 15.4]]);
-  G.slide.add(face(new THREE.CircleGeometry(1.15, 20), 100.35, 13.4), face(new THREE.ShapeGeometry(u), -65.68, 0));
-  G.slide.children[G.slide.children.length - 2].rotation.z = .15;
-  G.slide.add(mark(['17'], 16, 5, 82, -1.6, -12.76, true, 84, '#77787a'), mark(['9x19'], 16, 4.4, 24, -1.8, -12.76, true, 84, '#77787a'), mark(['417 KLR'], 19, 4.4, 17, -2.4, 12.76, false, 80, '#77787a'));
+  G.slide.add(face(new THREE.CircleGeometry(1.15, 20), 98.55, 13.4), face(new THREE.ShapeGeometry(u), -65.68, 0));
+  const dot = G.slide.children[G.slide.children.length - 2]; dot.rotation.order = 'ZYX'; dot.rotation.z = -.153; // 貼齊準星後傾的背面
+  G.slide.add(mark(['17'], 16, 5, 82, -1.6, -12.76, true, 84, '#2e261c'), mark(['9x19'], 16, 4.4, 24, -1.8, -12.76, true, 84, '#2e261c'), mark(['417 KLR'], 19, 4.4, 17, -2.4, 12.76, false, 80, '#2e261c'));
 
   // ── 槍管 ──
   let barrel = lathe([[20, 6.6], [32, 6.9], [104, 6.9], [106, 7.2], [113.2, 7.2], [114, 6.4]], 40);
@@ -90,7 +90,7 @@ export function buildGlock17(): Gun {
   const ribs = (l: Pt[], w: number) => l.map(([u, v]) => box(S.x(u) - 1.6, S.x(u) - .5, S.y(v) - .5, S.y(v) + .5, -w, w, .4));
   const back: Geo[] = []; for (let i = 0; i < 20; i++) { const y = S.y(326 + i * 7.8); back.push(move(rot(box(-2, 2, -.95, .95, -7.6, 7.6, .5), 'z', -.5), backX(y) + 2.05, y, 0)); }
   const strap = ribs([[497, 334], [502, 342], [505, 350], [521, 402], [527, 410], [531, 418], [546, 460], [552, 468], [556, 476]], 6);
-  G.frame = part().add('polymer', dust, cut(cut(guard, trg), well(-60, 30)), cut(grip, trg), ...studs, ...back, ...strap, ...rest)
+  G.frame = part().add('tan', dust, cut(cut(guard, trg), well(-60, 30)), cut(grip, trg), ...studs, ...back, ...strap, ...rest)
     .add('steel', pin(S.x(411), S.y(190), 2.2, -12.9, 12.9, .4), pin(S.x(638), S.y(248), 1.5, -13.6, 13.6, .3), box(-66, -56, -12.6, -10.4, -9.6, 9.6, .4), box(6, 16, -12.6, -10.4, -9.6, 9.6, .4)).done();
   
   // ── 扳機、操作件 ──
@@ -107,7 +107,7 @@ export function buildGlock17(): Gun {
   const base = plate(poly([[-38, -115, 1], [-37, -120.2, 2], [-38, -124.4, 2.4], [-75, -124.8, 2], [-79.6, -121.6, 2], [-79.4, -117.6, 2], [-74, -115, 1]]), 29, 2, 0, 4);
   const rounds = new THREE.Group();
   for (let i = 0; i < 2; i++) { const r = round9(mats); r.position.set(-33.9 - i * 3, -13.2 - i * 8.2, i ? -3 : 2.6); r.rotation.z = .1; rounds.add(r); }
-  G.magazine = part().add('polymer', body, base).done(); G.magazine.add(rounds);
+  G.magazine = part().add('tan', body, base).done(); G.magazine.add(rounds);
 
   const pose = newPose(), a = assemble(INFO, G, 115, [16, 4, 14]);
   const update = () => {

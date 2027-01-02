@@ -12,7 +12,8 @@ export class Armory {
     for (const s of ['', ...SIGHTS[id] ?? []] as Sight[]) { g.pose.optic = s; g.update(); const m = g.root.clone(); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); for (const k of ['dot', 'holo']) if (k !== s) m.getObjectByName(k)?.removeFromParent(); this.models.set(id + s, m); }
     g.pose.optic = own; g.update(); return g;
   }
-  model(id: string, sight: Sight = '') { if (!this.all.includes(id)) return undefined; this.get(id); return this.models.get(id + sight) ?? this.models.get(id); }
+  /** mag 為透明彈匣內的剩餘彈數，-1 為滿 */
+  model(id: string, sight: Sight = '', mag = -1) { if (!this.all.includes(id)) return undefined; const g = this.get(id), m = this.models.get(id + sight) ?? this.models.get(id); if (mag < 0 || !g.load || !m) return m; const c = m.clone(); g.load(c.getObjectByName('magazine')!, mag); return c; }
   get full() { return this.guns.size === this.all.length; }
   *build(): Generator<string> { for (const id of this.all) { this.get(id); yield tr('正在組裝槍枝'); } }
 }

@@ -24,6 +24,8 @@ export function pose(s: GunState, p: Pose): Action {
   const gun: V6 = A ? curve(A.gun, rt) : C ? C.gun : load && S.boltAction ? [-.026 * load, .042 * load, -.07 * load, .15 * load, .12 * load, .17 * load] : load ? [-.035 * load, .075 * load, -.07 * load, .20 * load, .20 * load, -.46 * load] : NONE;
   const cyc = boltT / .062; p.bolt = s.rounds === 0 && S.holdOpen && cyc > .45 ? .94 : cyc < 1 ? Math.sin(Math.PI * Math.min(cyc, 1)) : 0; // 換彈後手動上膛的槍，由下面處理
   p.trigger = s.held && !r ? 1 : 0; p.charge = p.mag = 0; p.magVisible = true; p.rounds = S.clearMag ? s.mag : Math.min(s.mag, 2); p.turn = 0; let carry = 0;
+  { const D = p.mode === 1 ? .15 : 57 / S.rpm, u = (boltT - .01) / (D - .01); p.push = S.clearMag && !r && s.rounds > 0 && u < 1 ? 1 - reach(u) : 0; } // 彈簧把子彈往前推一格；連發時要趕在下一發之前到位
+ 
   if (A) {
     if (A.bolt) p.bolt = track(A.bolt, rt); if (A.charge) p.charge = track(A.charge, rt); p.mag = track(A.mag, rt); carry = track(A.carry, rt); p.magVisible = rt < A.hide[0] || rt > A.hide[1]; if (A.turn) p.turn = track(A.turn, rt); if (A.feed) p.feed = track(A.feed, rt); if (rt > A.fresh) p.rounds = S.clearMag || S.clipReload ? Math.min(S.magSize, s.mag + s.reserve) : 2;
     if (S.clipReload) { p.lid = 1; if (rt > A.drop!) p.magVisible = false; }
@@ -32,6 +34,10 @@ export function pose(s: GunState, p: Pose): Action {
     const ready = s.mag > 0 ? 1 : 0;
     p.bolt = cyc < 1 ? 1 - Math.sin(Math.PI * cyc) * (ready || cyc < .5 ? 1 : 0) : ready; if (!ready && cyc >= .5) p.bolt = 0; p.charge = 0;
     if (A) { p.lid = track(A.lid!, rt); p.rounds = r!.empty && rt < A.fresh ? 0 : rt < A.fresh ? s.mag : 200; if (r!.empty) { p.charge = track(A.charge!, rt); p.bolt = track(A.bolt!, rt); } else p.bolt = 1; } else { p.lid = 0; p.rounds = s.mag; } p.feed = r ? 1 : Math.min(1, boltT / .058);
+  }
+  if (S.wheel) { // 左輪：扣一次扳機彈巢轉一格，擊錘同時起落；打過的彈殼留在膛內，換彈時才一起退掉
+    const shots = S.magSize - s.mag; p.spin = r ? shots : shots && shots - 1 + reach(boltT / .11); p.bolt = r ? 0 : Math.sin(Math.PI * Math.min(1, boltT / .10)); p.lid = A ? track(A.lid!, rt) : 0; p.eject = A ? track(A.push!, rt) : 0;
+    p.cases = !A || rt < A.eject! || rt > A.fresh; if (A && rt > A.fresh) p.spin = 0;
   }
   if (S.boltAction) {
     if (!A) { p.bolt = C?.bolt ?? 0; p.turn = C?.turn ?? 0; p.lid = 0; p.feed = 1; }

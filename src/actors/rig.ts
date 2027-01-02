@@ -37,7 +37,7 @@ export class Rig {
   /** 獸爪：掌指張開、指節內扣 */
   claw(s: 'L' | 'R', k = 1, spread = .12) { for (let f = 2; f <= 5; f++) for (let j = 1; j <= 3; j++) { const i = boneId(`f${f}${j}${s}`), b = this.A.rest[boneId(`f51${s}`)].clone().sub(this.A.rest[boneId(`f21${s}`)]).normalize(), P = PARENTS[i], a = [-.22 + .10 * ((f * 7) % 3), .82 + .12 * ((f * 5) % 3), .62][j - 1] * (s === 'L' ? k : -k); this.g[i].copy(this.quat(P)).multiply(this.t1.setFromAxisAngle(b, a)); if (j === 1) this.g[i].multiply(this.t1.setFromAxisAngle(this.v1.set(0, 0, 1), (3.5 - f) * spread * (s === 'L' ? 1 : -1))); this.set[i] = 1; } }
   /** 手握住長柄時的方向（x 為斧刃、y 為斧頭那一端）與握點；與 tools/sculpt_axeman.py 的 in_hand() 相同 */
-  private grip(s: 'L' | 'R') { const R = this.A.rest, h = R[boneId(`hand${s}`)], f = (n: string) => R[boneId(n + s)], d = f('f31').clone().add(f('f41')).multiplyScalar(.5).sub(h).normalize(), a = f('f21').clone().sub(f('f51')); a.addScaledVector(d, -a.dot(d)).normalize(); const c = d.clone().cross(a); return { q: Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, a, c)).invert(), p: d.clone().multiplyScalar(f('f31').distanceTo(h) * .92).addScaledVector(c, s === 'R' ? -.031 : .031) }; }
+  private grip(s: 'L' | 'R') { return gripOf(this.A, s); }
   private grips?: Record<'L' | 'R', ReturnType<Rig['grip']>>;
   /** 手握在 at，斧柄朝 y、斧刃朝 x */
   hold(s: 'L' | 'R', at: THREE.Vector3, x: THREE.Vector3, y: THREE.Vector3, pole: THREE.Vector3) {
@@ -54,6 +54,8 @@ export class Rig {
   }
 }
 
+/** 手握住長柄或握把時，手掌的方向與握點（綁定姿勢、相對於手腕） */
+export function gripOf(A: Anatomy, s: 'L' | 'R') { const R = A.rest, h = R[boneId(`hand${s}`)], f = (n: string) => R[boneId(n + s)], d = f('f31').clone().add(f('f41')).multiplyScalar(.5).sub(h).normalize(), a = f('f21').clone().sub(f('f51')); a.addScaledVector(d, -a.dot(d)).normalize(); const c = d.clone().cross(a); return { q: Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, a, c)).invert(), p: d.clone().multiplyScalar(f('f31').distanceTo(h) * .92).addScaledVector(c, s === 'R' ? -.031 : .031) }; }
 export type Gait = 'walk' | 'run' | 'crawl' | 'waddle' | 'stomp' | 'prowl' | 'quad';
 export interface Motion { /** 凌空撲擊的程度 0–1 */ air?: number; /** 攀在牆上的程度 0–1，抬頭看向牆外 */ hang?: number; /** 摔倒經過秒數，0 為站著 */ down?: number;  gait: Gait; speed: number; phase: number; time: number; /** 0–1 攻擊進度，<0 為未攻擊 */ attack: number; style: number; /** 受擊晃動 */ hit: number; hitDir: number; /** 死亡經過秒數，<0 為存活 */ dead: number; seed: number; look: number; /** 已斷的手腳 */ gone?: number }
 export const newMotion = (gait: Gait, seed: number): Motion => ({ gait, speed: 0, phase: seed % 1, time: seed * 10, attack: -1, style: 0, hit: 0, hitDir: 0, dead: -1, seed, look: 0 });
@@ -91,7 +93,32 @@ function haul(r: Rig, m: Motion, sw: number, idle: number) {
 }
 /** 持槍的隊友；blade 為側身角度，cheek 為臉往槍托側貼的角度，pose 在軀幹就位後擺放手臂 */
 export interface Hands { pitch: number; crouch: number; blade: number; cheek: number; /** 揮棒時髖部與重心的帶動 */ drive?: Drive; /** 低頭看槍的程度 0–1 */ nod?: number; /** 手臂的混合比例；省略時與身體相同 */ arm?: number; pose(r: Rig): void }
-/** 右手還在才拿得到斧頭 */
+/** 電鋸與鋸木刀的關鍵姿勢（以胸口為原點、只跟著身體左右轉，彎腰時鋸片才不會插進地面）：時間、右手握點、鋸片方向、握把上端方向 */
+const SAW = { // 電鋸：平時垂在身前，逼近時端平；壓鋸時把整台機器往下推進去
+  low: [[-.19, -.47, .25], [.34, -.50, .80], [.18, .86, .46]], high: [[-.20, -.32, .34], [.14, .08, .98], [-.06, .99, -.08]],
+  cut: [[.27, [-.15, .26, .24], [.10, .90, .42], [.02, .43, -.90]], [.35, [-.15, .29, .22], [.10, .93, .36], [.02, .37, -.93]], [.44, [-.12, -.10, .50], [.12, -.02, .99], [0, 1, .02]], [.58, [-.12, -.22, .52], [.12, -.14, .98], [0, .99, .14]], [.76, [-.12, -.30, .48], [.12, -.24, .96], [0, .97, .24]], [.90, [-.19, -.47, .25], [.34, -.50, .80], [.18, .86, .46]]],
+  sweep: [[.27, [-.20, -.28, .38], [-.58, .14, .80], [-.36, .80, -.48]], [.34, [-.21, -.27, .37], [-.64, .16, .75], [-.36, .80, -.48]], [.45, [-.12, -.24, .46], [.20, .02, .98], [-.62, .78, .08]], [.55, [.0, -.27, .42], [.86, -.04, .50], [-.24, .84, .48]], [.70, [.0, -.32, .38], [.90, -.10, .40], [-.16, .86, .46]], [.90, [-.19, -.47, .25], [.34, -.50, .80], [.18, .86, .46]]],
+}, BLADE = { // 鋸木刀：平時垂手拖在地上，逼近時高舉過肩；劈中後按住對方來回鋸
+  high: [[-.36, .10, .06], [-.16, .82, -.55], [0, -.55, -.83]],
+  cut: [[.27, [-.24, .30, .04], [.08, .66, -.74], [0, -.74, -.66]], [.35, [-.24, .33, .02], [.08, .58, -.80], [0, -.80, -.58]], [.44, [-.10, -.14, .52], [.06, -.10, .99], [0, .99, .10]], [.52, [-.10, -.24, .20], [.08, -.12, .99], [0, .99, .12]], [.60, [-.10, -.27, .52], [.06, -.14, .99], [0, .99, .14]], [.68, [-.10, -.31, .20], [.08, -.16, .98], [0, .98, .16]], [.76, [-.10, -.33, .50], [.06, -.18, .98], [0, .98, .18]], [.92, [-.32, -.40, .14], [-.10, -.55, .82], [0, .82, .55]]],
+  sweep: [[.27, [-.42, .02, -.04], [-.84, .24, -.48], [.40, .30, -.86]], [.34, [-.43, .03, -.06], [-.80, .26, -.54], [.46, .30, -.83]], [.39, [-.34, -.10, .30], [-.86, .08, .50], [-.44, .34, -.83]], [.45, [-.08, -.16, .54], [.06, 0, 1], [-.93, .36, 0]], [.54, [.10, -.22, .40], [.88, -.10, .46], [-.40, .34, .85]], [.70, [.12, -.30, .32], [.90, -.24, .34], [-.24, .42, .87]], [.92, [-.32, -.40, .14], [-.10, -.55, .82], [0, .82, .55]]],
+};
+/** 電鋸雙手端著、機身隨引擎抖動；鋸木刀單手拖行、揮砍 */
+function saw(r: Rig, m: Motion, sw: number, idle: number) {
+  const motor = r.A.axe === 'chainsaw', T = motor ? SAW : BLADE, c = r.at('chest').clone(), f = V(0, 0, 1).applyQuaternion(r.g[boneId('chest')]), g = Q().setFromAxisAngle(Y, Math.atan2(f.x, f.z)), v = (a: readonly number[]) => V(a[0], a[1], a[2]), body = (q: readonly (readonly number[])[]): Haft => [v(q[0]).applyQuaternion(g).add(c), v(q[1]).applyQuaternion(g).normalize(), v(q[2]).applyQuaternion(g).normalize()];
+  const mix = (a: Haft, b: Haft, k: number): Haft => [a[0].clone().lerp(b[0], k), a[1].clone().lerp(b[1], k), a[2].clone().lerp(b[2], k)], up = ss(m.speed, 1.9, 3.2), a = m.attack, sh = r.at('armR');
+  let q: Haft; if (motor) { q = mix(body(SAW.low), body(SAW.high), up); q[0].y += sw * .012; q[1].x += sw * .06; } else { q = [V(sh.x - .12, sh.y - .71 + idle * .004, sh.z - .05 + sw * .08), V(-.24 + sw * .03, -.90, -.36 + sw * .10), V(.16, -.36, .92)]; settle(q[0], q[1], 1, .06); if (up > 0) q = mix(q, body(BLADE.high), up); }
+  if (a >= 0) { const L = (m.style === 2 ? T.cut : T.sweep) as unknown as Beat[], n = L.findIndex(b => b[0] > a), A = n === 0 ? q : body(L[n < 0 ? L.length - 1 : n - 1].slice(1) as number[][]), B = n < 0 ? q : body(L[n].slice(1) as number[][]), t0 = n === 0 ? 0 : L[n < 0 ? L.length - 1 : n - 1][0], t1 = n < 0 ? 1 : L[n][0], u = (a - t0) / (t1 - t0); q = mix(A, B, n === 0 || n < 0 || !motor && t0 > .43 ? ss(u, 0, 1) : u); }
+  const [o, x, y] = q; if (motor) { const k = .0022 + .0022 * up + (a > .1 && a < .85 ? .0035 : 0) + (m.style === 2 && a > .44 && a < .78 ? .005 : 0), t = m.time; o.add(V(Math.sin(t * 131) * k, Math.sin(t * 163 + 1) * k * 1.4, Math.sin(t * 117 + 2) * k)); y.x += Math.sin(t * 149) * k * 3; x.y += Math.sin(t * 109) * k * 2.2 + .012 * Math.sin(t * 2.1); } settle(o, x, 0, .06);
+  x.normalize(); y.addScaledVector(x, -y.dot(x)).normalize(); r.hold('R', o, x, y, V(-.8, -.6, -.45));
+  if (motor) { // 左手握前把手；機身甩到右側時手肘往前，手臂才不會穿過身體
+    const z = x.clone().cross(y), h = o.clone().addScaledVector(x, .172).addScaledVector(y, .152).addScaledVector(z, -.022), k = ss(h.clone().sub(c).applyQuaternion(g.clone().invert()).x, -.12, -.34); r.ease('L', 1, () => r.hold('L', h, x.clone().addScaledVector(y, -.35), z, V(lerp(.9, .5, k), -.5, lerp(-.35, .9, k)).applyQuaternion(g)));
+  }
+  else if (a >= 0 && m.style === 2) { const k = ss(a, .20, .40) * (1 - ss(a, .76, .92)); if (k > 0) r.ease('L', k, () => { r.ik('armL', 'foreL', 'handL', V(.10, -.13, .60).applyQuaternion(g).add(c), V(.9, -.5, -.3)); r.claw('L', 1.1, .14); }); }
+}
+/** 趴著或倒下時右手拿武器：out 為斧柄或鋸片伸出去的方向，edge 為刃口方向。鋸子的鋸片順著手掌，斧柄則與手掌垂直 */
+const wield = (r: Rig, o: THREE.Vector3, out: THREE.Vector3, edge: THREE.Vector3, pole: THREE.Vector3) => { if (r.A.axe === 'axe') r.hold('R', o, edge, out, pole); else { const d = out.clone().normalize(), up = edge.clone().negate(); r.hold('R', o, d, up.addScaledVector(d, -up.dot(d)), pole); } };
+/** 右手還在才拿得到斧頭或鋸子 */
 const armedAxe = (r: Rig, m: Motion) => !!r.A.axe && !((m.gone ?? 0) & 2);
 export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
   if (!hands && r.A.body?.pose?.(r, m, blend)) return;
@@ -127,7 +154,7 @@ export function animate(r: Rig, m: Motion, blend = 1, hands?: Hands) {
     r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, base, V((s === 'L' ? 1 : -1) * (G === 'waddle' ? .35 : .12) * (bad < 1 ? 2 : 1), 0, 1)); r.rot(`foot${s}`, roll, (s === 'L' ? 1 : -1) * (bad < 1 ? .5 : G === 'waddle' ? -.1 : .12)); r.rot(`toe${s}`, roll * (st ? .25 : .8), (s === 'L' ? 1 : -1) * .1);
   }
   // 手臂
-  const axe = armedAxe(r, m); if (hands) hands.pose(r); else for (const s of ['L', 'R'] as const) { if (axe && s === 'R') { haul(r, m, Math.sin(ph) * moving, idle); break; }
+  const axe = armedAxe(r, m); if (hands) hands.pose(r); else for (const s of ['L', 'R'] as const) { if (axe && s === 'R') { (A.axe === 'axe' ? haul : saw)(r, m, Math.sin(ph) * moving, idle); break; }
     const q = s === 'L' ? 1 : -1, sh = r.at(`arm${s}`).clone(), len = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), sw = Math.sin(ph + (s === 'L' ? Math.PI : 0)) * moving, one = !spew && !m.style === (s === 'R'), t = V(); let reach = 1;
     if (G === 'run') t.set(q * (.16 + .1 * Math.abs(sw)), -.42 + sw * .22, .28 + sw * .5); else if (G === 'waddle') t.set(q * .5, -.72, .16 + sw * .16); else if (G === 'stomp') t.set(q * .42, -.74, .2 + sw * .3);
     else { reach = s === lame ? .10 + .12 * Math.sin(m.seed * 40) : .62 + .3 * Math.sin(m.seed * 40 + 1); t.set(q * (.16 - .08 * reach) + nz * .05, lerp(-.93, -.20, reach) + sw * .05 + idle * .02, lerp(.10, .78, reach) + sw * .14); }
@@ -145,7 +172,7 @@ function crawl(r: Rig, m: Motion, blend: number) {
   r.rot('neck', .35 - big * .8 - wind * .2, m.look * .5); r.rot('head', -.12 - wind * .22 + thru * .28 + nz * .05 - m.hit * .4, m.look, nz * .1 + .15); r.bend('jaw', lerp((A.bite ?? 0) + .05 + nz * .04, A.gape ?? .28, open));
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1; r.rot(`thigh${s}`, 1.42 + Math.sin(ph + q) * .06, 0, q * .12); r.rot(`shin${s}`, 1.5);
     const u = (m.phase + (s === 'L' ? 0 : .5)) % 1, st = u < .6, w = st ? u / .6 : (u - .6) / .4, S = STRIDE.crawl * A.height * .6, sh = r.at(`arm${s}`).clone(); const t = V(q * .24, .045 + (st ? 0 : bump(w) * .16 * mv), sh.z + .34 + (st ? lerp(.5, -.5, w) : lerp(-.5, .5, ss(w, 0, 1))) * S * mv);
-    if (m.style === 3 ? m.attack >= 0 && s === 'L' : !m.style === (s === 'R')) { t.lerp(V(q * .34, .74, sh.z + .22), wind); t.lerp(V(-q * .02, .34, sh.z + .62), blow); t.lerp(V(-q * .10, .07, sh.z + .42), thru); } if (s === 'R' && armedAxe(r, m)) { const on = +!m.style, w = wind * on, h = Math.max(blow, thru) * on, y = V(-.45, .06, .85).lerp(V(-.15, .95, -.25), w).lerp(V(.05, -.1, 1), h); t.y = Math.max(t.y, .07); settle(t, y, (1 - w) * (1 - h), .07); r.hold('R', t, V(.8, -.2, .5).lerp(V(0, -1, 0), Math.max(w, h)), y, V(-1, .55, -.2)); continue; }
+    if (m.style === 3 ? m.attack >= 0 && s === 'L' : !m.style === (s === 'R')) { t.lerp(V(q * .34, .74, sh.z + .22), wind); t.lerp(V(-q * .02, .34, sh.z + .62), blow); t.lerp(V(-q * .10, .07, sh.z + .42), thru); } if (s === 'R' && armedAxe(r, m)) { const on = +!m.style, w = wind * on, h = Math.max(blow, thru) * on, y = V(-.45, .06, .85).lerp(V(-.15, .95, -.25), w).lerp(V(.05, -.1, 1), h); t.y = Math.max(t.y, r.A.axe === 'chainsaw' ? .14 : .07); settle(t, y, (1 - w) * (1 - h), .07); wield(r, t, y, V(.8, -.2, .5).lerp(V(0, -1, 0), Math.max(w, h)), V(-1, .55, -.2)); continue; }
     r.ik(`arm${s}`, `fore${s}`, `hand${s}`, t, V(q, .55, -.2)); r.rot(`hand${s}`, st ? -.35 : .3, 0, q * .5); r.curl(s, st ? .55 : .2); }
   r.apply(blend);
 }
@@ -175,7 +202,7 @@ function die(r: Rig, m: Motion, blend: number) {
   for (const s of ['L', 'R'] as const) { const q = s === 'L' ? 1 : -1, kn = (s === 'L' ? sd : 1 - sd), hip = r.at(`thigh${s}`).clone(), rest = A.rest[boneId(`foot${s}`)], leg = A.rest[boneId(`thigh${s}`)].y - rest.y;
     const st = V(rest.x, rest.y, rest.z), dn = V(hip.x + q * (.12 + kn * .2), thick * .8, hip.z - d * leg * lerp(.93, .68, kn)); st.lerp(dn, fall); r.ik(`thigh${s}`, `shin${s}`, `foot${s}`, st, V(q * .5, back ? 1 : -.1, back ? .4 : 1 - fall)); r.rot(`foot${s}`, back ? -.9 * fall : 1.2 * fall, q * .5 * fall);
     const sh = r.at(`arm${s}`).clone(), L = A.rest[boneId(`hand${s}`)].distanceTo(A.rest[boneId(`arm${s}`)]), h0 = V(sh.x + q * L * .3, sh.y - L * .8, sh.z + L * .3), h1 = V(sh.x + q * L * lerp(.55, .9, kn), .05 * A.height / 1.75, sh.z + d * L * lerp(-.55, .5, kn)); h0.y += bump(t / .7) * L * .5; h0.lerp(h1, fall); h0.y = Math.max(h0.y, .05); r.ik(`arm${s}`, `fore${s}`, `hand${s}`, h0, V(q, .3, -d * .3)); if (m.gait === 'stomp') r.rot(`hand${s}`, pit * .98, 0, q * .3 * fall); r.curl(s, .5);
-    if (s === 'R' && armedAxe(r, m)) { const y = V(-.42, -.80, -.42).lerp(V(-.75, 0, d * -.65), fall); h0.y = Math.max(h0.y, .07); settle(h0, y, 1, lerp(.13, .06, fall)); r.hold('R', h0, V(.62, -.55, .30).lerp(V(d * .65, 0, -.75), fall), y, V(-1, .3, -d * .3)); } }
+    if (s === 'R' && armedAxe(r, m)) { const y = V(-.42, -.80, -.42).lerp(V(-.75, 0, d * -.65), fall); h0.y = Math.max(h0.y, .07); settle(h0, y, 1, lerp(.13, .06, fall)); wield(r, h0, y, V(.62, -.55, .30).lerp(V(d * .65, 0, -.75), fall), V(-1, .3, -d * .3)); } }
   r.apply(blend);
 }
 void X; void Z;

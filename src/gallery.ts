@@ -8,7 +8,7 @@ import { type Mood, sfx, unlock } from './audio';
 import { climb, freeRecoil, recoilLevel } from './core/recoil';
 import { Rack } from './core/rack';
 import { SQUAD_IDS, SQUAD_NAMES } from './core/squad';
-import { MONSTERS, type MonsterId } from './data/monsters';
+import { MONSTERS, type MonsterId, ready, voiceOf } from './data/monsters';
 import { type FireMode, type WeaponSpec } from './data/weapons';
 import { Range } from './range';
 import { studioEnv } from './render/materials';
@@ -16,6 +16,7 @@ import { store } from './store';
 import { ARSENAL } from './weapons';
 import { BAT_SPEC } from './weapons/bat';
 import type { Gun } from './weapons/kit';
+import { engine } from './actors/tools';
 import { able, ARMS, axed, armed, canLose, swing } from './core/limbs';
 import { Creatures, swell, type View } from './world/creatures';
 
@@ -62,30 +63,32 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     showSight(); $('modes').hidden = gun.spec.modes.length < 2;
   }
   $('grip').onclick = () => { unlock(); sfx.click(); hold(!held); };
-  $('do-fire').onclick = () => { unlock(); paused = false; range.demoRefill(); fire = mode() === 'auto' ? .5 : .05; };
+  $('do-fire').onclick = () => { unlock(); paused = false; fire = range.demoFire() ? mode() === 'auto' ? .5 : .05 : 0; };
   for (const [id, e] of [['do-reload', false], ['do-empty', true]] as const) $(id).onclick = () => { unlock(); paused = false; fire = 0; range.demoReload(e); };
   scrub.oninput = () => { if (!range.reloading) range.demoReload(true); paused = true; const q = range.reloading!; q.t = Math.min(.995, +scrub.value / 100) * q.dur; };
   function holdFrame(dt: number) {
-    fire = Math.max(0, fire - dt); range.demo(paused ? 1e-5 : dt, { fire: fire > 0, aim: isOn('do-aim') }); const q = range.reloading; if (!paused) scrub.value = String(q ? q.t / q.dur * 100 : 0);
-    r.autoClear = true; r.toneMappingExposure = .7;
+    const pull = fire > 0; fire = Math.max(0, fire - dt); range.demo(paused ? 1e-5 : dt, { fire: pull, aim: isOn('do-aim') }); const q = range.reloading; if (!paused) scrub.value = String(q ? q.t / q.dur * 100 : 0);
+    r.autoClear = true; r.toneMappingExposure = 1;
     if (isOn('fp')) range.renderView(r, range.viewCam);
     else { orbit.update(); const k = 1 / Math.min(1.25, gun.show.scale * .85); holdCam.copy(cam, false); holdCam.near = .01; holdCam.updateProjectionMatrix(); cam.updateMatrixWorld(); M.copy(cam.matrixWorld); S3.setFromMatrixPosition(M).multiplyScalar(k); S3.x += (gun.show.center[0] - 40) / 1000; S3.y += gun.show.center[1] / 1000 - .02; M.setPosition(S3).premultiply(range.hipMatrix()); M.decompose(holdCam.position, holdCam.quaternion, holdCam.scale); holdCam.scale.setScalar(1); holdCam.updateMatrixWorld(true); range.renderView(r, holdCam); }
     r.toneMappingExposure = 1;
   }
 
   let want = '';
-  function selectBeast(id: MonsterId) { hold(false); want = id;
-    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(id).then(() => { if (want !== id) return; beast = C.exhibit(id); act = -1; tools(false); stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;
-      $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+  /** 伐木巨漢有三種武器可以切換，每次選到都從長斧開始 */
+  const kin = [...document.querySelectorAll<HTMLInputElement>('input[name=kin]')]; for (const q of kin) q.onchange = () => { unlock(); sfx.click(); selectBeast('axeman', q.value); };
+  function selectBeast(id: MonsterId, look: string = id) { hold(false); want = look; if (look === 'axeman') kin[0].checked = true;
+    const S = MONSTERS[id], C = creatures(); $('loading').hidden = false; $('loading').textContent = tr('正在載入模型…'); C.load(look).then(() => { if (want !== look) return; beast = C.exhibit(id, look); act = -1; tools(false); $('kin').hidden = id !== 'axeman'; stage.clear(); stage.add(beast.group); stage.position.set(-.06, -.2, 0); stage.rotation.y = .35; stage.scale.setScalar(.57 / Math.max(1.5, beast.rig.A.height * (id === 'bloater' ? 1.25 : 1), (beast.rig.A.body?.span ?? 0) * 1.35)); $('loading').hidden = true;
+      $('name').textContent = tr(S.name); $('name').classList.remove('long'); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...([[tr('等級'), tr(S.tier)], [tr('生命值'), `${S.hp}`], [tr('移動速度'), `${S.speed} m/s`], [tr('近戰傷害'), `${S.damage}`], [tr('身高'), `${S.height.toFixed(2)} m`], [tr('弱點'), tr(S.weak)], [tr('掉落物'), S.tier === '一般' ? tr('彈藥、醫療包') : S.tier === '菁英' ? tr('步槍、衝鋒槍、手槍等十三種槍') : tr('M249、M82A1、MG3、AWM')], ...(S.credit ? [[tr('模型作者'), tr(S.credit)]] : [])] as [string, string][]).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
       }).catch(() => { $('loading').textContent = tr('模型載入失敗，請重新整理後再試一次'); });
   }
   function select(id: string) {
     const was = held; hold(false); want = id; $('loading').hidden = true;
     const g = armory.get(id); if (!demos.has(id)) { const d = g.round(true); d.scale.setScalar(.001); d.position.set((g.show.round[0] - g.show.center[0]) / 1000, (g.show.round[1] - g.show.center[1]) / 1000, 0); demos.set(id, d); }
     gun = g; demo = demos.get(id)!; beast = null; tools(true); stage.clear(); stage.rotation.y = 0; seat(); stage.add(demo); store.set('gun', id);
-    const S = gun.spec; $('name').textContent = tr(S.name); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+    const S = gun.spec; $('name').textContent = tr(S.name); $('name').classList.toggle('long', S.name.length > 14); $('intro').textContent = tr(S.intro); $('spec').replaceChildren(...specRows(S).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
     explode = 0; $<HTMLInputElement>('explode').value = '0'; gun.pose.explode = 0; collapse = 0; gun.pose.collapsed = 0; press('stock', false); showSight(); $('stock').hidden = !gun.options.stock;
-    $('cycle').textContent = 'slide' in gun.info ? tr('拉動滑套') : S.pump ? tr('推拉護木') : tr('拉動槍機'); $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
+    $('cycle').textContent = 'slide' in gun.info ? tr('拉動滑套') : S.pump ? tr('推拉護木') : S.wheel ? tr('扳動擊錘') : tr('拉動槍機'); $('modes').hidden = S.modes.length < 2; modes[0].checked = true; showMode();
     if (was) queueMicrotask(() => hold(true));
     $('labels').replaceChildren(); labels = Object.entries(gun.info).map(([pid, p]) => { const s = el('span', tr(p.name)); $('labels').append(s); return { id: pid, s }; });
   }
@@ -93,10 +96,10 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   /** 槍枝依種類分直行，行內由弱到強；怪物排成一列 */
   const fill = (guns: boolean) => { $('guns').classList.toggle('kinds', guns); $('guns').replaceChildren(...(guns
     ? rack.groups.map(({ kind: k, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', tr(k)); c.append(el('b', tr(k)), ...list.map(S => option(S.id, S.name, () => select(S.id)))); return c; })
-    : Object.values(MONSTERS).map(m => option(m.id, tr(m.name), () => selectBeast(m.id))))); fit(); };
+    : Object.values(MONSTERS).filter(m => ready(m.id)).map(m => option(m.id, tr(m.name), () => selectBeast(m.id))))); fit(); };
   const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
-  const cry = (m: Mood) => { if (!beast) return; unlock(); sfx.voice(beast.look, m, 0, 0); };
+  const cry = (m: Mood) => { if (!beast) return; unlock(); sfx.voice(voiceOf(beast.look), m, 0, 0); };
   $('do-walk').onclick = () => { act = -1; if (beast) { beast.m.dead = -1; cry('idle'); } }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; const bomb = armed(beast.type, beast.gone); const hop = beast.type === 'leaper' && beast.m.style !== 4 && Creatures.gait(beast.type, beast.gone) === 'prowl'; beast.m.style = bomb ? 3 : hop ? 4 : axed(beast.type, beast.gone) ? beast.m.style || beast.gone & ARMS || beast.m.gait === 'crawl' ? 0 : 2 : beast.type === 'tyrant' && beast.m.style === 2 ? 5 : beast.type === 'tyrant' && beast.m.style === 0 && !(beast.gone & ARMS) ? 2 : swing(beast.m.style ? 0 : 1, beast.gone); if (bomb) sfx.fuse(0, 0); else if (hop) sfx.shriek(0, 0); else cry('attack'); } }; $('do-die').onclick = () => { act = -1; if (beast) { beast.m.dead = 0; cry('die'); } };
 
   /** 依序打斷手腳，全部斷過後復原 */
@@ -118,12 +121,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   };
 
   // ── 試射場 ──
-  { // 密位點瞄準鏡：座標單位為 mil，10 倍時畫面高 84.8 mil
-    const dots = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5].map(i => `<circle cx="${i}" cy="0" r=".13"/><circle cx="0" cy="${i}" r=".13"/>`).join('');
-    $('scope').innerHTML = `<path fill-rule="evenodd" d="M-400-400H400V400H-400ZM39 0A39 39 0 1 0-39 0A39 39 0 1 0 39 0Z"/><path d="M-39 0H-6M6 0H39M0-39V-6M0 6V39" stroke="#000" stroke-width=".55"/><path d="M-6 0H6M0-6V6" stroke="#000" stroke-width=".07"/>${dots}`;
-  }
-  $('enter').onclick = async () => { hold(false); lock(); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; const on = document.pointerLockElement === canvas; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; range.locked = on; $('pause').hidden = on; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); };
-    $('back').onclick = () => { document.exitPointerLock?.(); const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
+  $('enter').onclick = async () => { hold(false); await Promise.all([prep(), range.hall.ready, (range.cast(), creatures().load(range.wearing))]); if (range.active || !open) return; stage.remove(gun.root); range.enter(gun, mode()); range.reflect(creatures()); orbit.enabled = false; $('show').hidden = true; $('range').hidden = false; $('tip').hidden = true; $('labels').hidden = true; document.body.classList.add('firing'); resize(); lock(); };
+    $('back').onclick = () => { $('pause').hidden = true; const id = range.id; range.exit(); $<HTMLInputElement>(`gun-${id}`).checked = true; select(id); modes.forEach(m => m.checked = m.value === range.mode); showMode(); orbit.enabled = true; $('show').hidden = false; $('range').hidden = true; $('labels').hidden = false; document.body.classList.remove('firing'); resize(); };
 
   // 暫停時的角色選單：點一位就換上並繼續射擊
   const faces = import.meta.glob('./assets/squad/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -146,7 +145,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
     if ((held || beast) && isOn('slowmo')) dt *= .2;
     if (held) { holdFrame(dt); return; }
     if (range.active) { range.update(dt); r.toneMappingExposure = .5; range.render(r); r.toneMappingExposure = 1; return; }
-    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / cycle(beast.rig.A, m); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; swell(beast); if (beast.type === 'leaper') { const fly = m.style === 4 && act > .55 && act < .92; m.air = THREE.MathUtils.damp(m.air ?? 0, fly ? 1 : 0, 14, dt); } if (m.dead >= 0) m.dead += dt; animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
+    if (beast) { const m = beast.m, S = MONSTERS[beast.type]; m.time += dt; engine.value = (engine.value + dt) % 1000; m.speed = act >= 0 || m.dead >= 0 ? 0 : able(S, beast.gone).speed * .75; m.phase += m.speed * dt / cycle(beast.rig.A, m); if (act >= 0) { act += dt / S.attack; if (act >= 1) act = -1; } m.attack = act; swell(beast); if (beast.type === 'leaper') { const fly = m.style === 4 && act > .55 && act < .92; m.air = THREE.MathUtils.damp(m.air ?? 0, fly ? 1 : 0, 14, dt); } if (m.dead >= 0) m.dead += dt; { const rev = Creatures.motor(beast); if (rev >= 0) sfx.motor(-1, 0, 0, rev, m.style === 2 && act > .44 && act < .78); } animate(beast.rig, m, 1 - Math.exp(-16 * dt)); orbit.update(); r.render(scene, cam); return; }
     const p = gun.pose; p.explode = Math.abs(p.explode - explode) < .0005 ? explode : damp(p.explode, explode, 8, dt); p.collapsed = damp(p.collapsed, collapse, 10, dt);
     cyc += dt; p.charge = c(cyc, 0, .3) * (1 - c(cyc, .4, .46)); p.bolt = p.charge; if (gun.spec.boltAction) { p.turn = c(cyc, 0, .16) * (1 - c(cyc, .52, .66)); p.bolt = c(cyc, .15, .32) * (1 - c(cyc, .38, .52)); } if (cyc < 1) p.cover = Math.max(p.cover, c(cyc, .02, .1)); else p.cover = damp(p.cover, 0, cyc > 3 ? 6 : 0, dt);
     gun.update(); demo.visible = p.explode > .5; stage.scale.setScalar(gun.show.scale * (1 - p.explode * .28)); stage.position.set(p.explode * -.03, p.explode * .03, 0);
