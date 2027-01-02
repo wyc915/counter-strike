@@ -12,7 +12,7 @@ export const LURE = 12, LOSE = 16, GRUDGE = 6, FIXED = 6;
 export const ENTRY = [45, 75] as const, CAP = 30;
 /** 三個據點；yaw 為無線電面向，box 為武器箱相對無線電的位置 */
 export const POSTS = [
-  { id: 'farm', name: '惠特克農場', x: -124.5, z: 169.5, yaw: 0, box: [3.4, .6] }, { id: 'hall', name: '鎮公所', x: 32.5, z: 29.5, yaw: 0, box: [3.4, .6] }, { id: 'fort', name: '達爾頓哨站', x: 171.5, z: 166.5, yaw: 0, box: [3.2, .6] },
+  { id: 'farm', name: '惠特克農場', x: -124.5, z: 169.5, yaw: 0, box: [5, .2] }, { id: 'hall', name: '鎮公所', x: 32.5, z: 29.5, yaw: 0, box: [5, .2] }, { id: 'fort', name: '達爾頓哨站', x: 171.5, z: 166.5, yaw: 0, box: [5, .2] },
 ] as const;
 /** 每一波：一般怪數量、特殊怪比例、菁英數量、有沒有首領 */
 export const TABLE: { n: number; special: number; elite?: number; boss?: boolean }[] = [

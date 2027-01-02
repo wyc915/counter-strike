@@ -13,6 +13,7 @@ const skip = (s: Sim) => { s.siege!.rest = Math.min(s.siege!.rest, .01); s.updat
 
 describe('據點', () => {
   it('無線電、武器箱與出生位置都在空地上，不在屋內', () => { for (const P of POSTS) { const s = make(seedOf(P.id), 8), g = s.siege!, spots = [g, g.box, ...s.players.values()]; for (const q of spots) { expect(nav.open[nav.cell(q.x, q.z)], `${P.id} ${q.x},${q.z}`).toBe(1); expect(city.sheds.some(h => indoors(h, q.x, q.z)), P.id).toBe(false); } const L = [...s.players.values()]; for (const a of L) for (const b of L) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.2); } });
+  it('站在無線電旁按 E 不會誤選武器箱的槍', () => { for (const P of POSTS) { const s = make(seedOf(P.id)), g = s.siege!; s.update(DT); for (const q of s.pickups.filter(k => k.crate)) { expect(Math.hypot(q.x - g.x, q.z - g.z), P.id).toBeGreaterThan(3.7); expect(Math.hypot(q.x - g.box.x, q.z - g.box.z), P.id).toBeLessThan(2.2); } } });
   it('每場隨機一處，三處都會出現', () => { const n = new Set<string>(); for (let k = 0; k < 30; k++) n.add(make(k).siege!.post.id); expect(n.size).toBe(POSTS.length); });
   it('開場沒有怪物，撤離與對戰模式沒有無線電', () => { expect(make().monsters).toHaveLength(0); expect(new Sim('normal', 1, city, solids, nav).siege).toBeNull(); expect(new Sim('normal', 1, city, solids, nav, 'duel').siege).toBeNull(); });
 });
