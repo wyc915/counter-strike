@@ -9,7 +9,7 @@ import type { ZoneNow } from '../core/zone';
 const K = 4, PAD = 74, W = Math.round(HALF_X * 2 * K + PAD * 2), H = Math.round(HALF_Z * 2 * K + PAD * 2 + 130), INK = '#2a2117', RED = '#b0210f', BLUE = '#1f3f86';
 const X = (x: number) => (x + HALF_X) * K + PAD, Y = (z: number) => (z + HALF_Z) * K + PAD, $ = (id: string) => document.getElementById(id)!;
 export interface Mark { x: number; z: number; name: string; down: boolean }
-export interface MapState { me: { x: number; z: number; yaw: number }; mates: Mark[]; zone: ZoneNow | null }
+export interface MapState { me: { x: number; z: number; yaw: number }; mates: Mark[]; zone: ZoneNow | null; /** 據點防守：無線電位置，與快清完時標出的怪物 */ post: { x: number; z: number } | null; foes: { x: number; z: number }[] }
 
 const SERIF = '"Noto Serif TC","Songti TC","PMingLiU",Georgia,serif', RIVER = '#5f8290', WOOD = '#6f7d45', BRICK = '#8a4030';
 
@@ -96,6 +96,8 @@ export class MapView {
   private marks(c: CanvasRenderingContext2D, s: MapState, k: number, names: boolean) {
     const Z = s.zone; c.save(); c.globalCompositeOperation = 'source-atop'; c.strokeStyle = BLUE; if (Z) { c.globalAlpha = .9; c.lineWidth = 5 * k; if (Z.now.r > 0) { c.beginPath(); c.arc(X(Z.now.x), Y(Z.now.z), Z.now.r * K, 0, 7); c.stroke(); } c.lineWidth = 3 * k; c.setLineDash([12 * k, 9 * k]); c.beginPath(); c.arc(X(Z.next.x), Y(Z.next.z), Math.max(Z.next.r * K, 7), 0, 7); c.stroke(); } c.restore();
     c.font = `700 ${27 * k}px Iansui,"Noto Sans TC",sans-serif`; c.textAlign = 'center'; for (const m of s.mates) { c.strokeStyle = c.fillStyle = m.down ? RED : BLUE; c.lineWidth = 3.4 * k; const x = X(m.x), y = Y(m.z), r = 6 * k; c.beginPath(); if (m.down) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); } else { c.arc(x, y, r, 0, 7); c.fill(); } if (names) c.fillText(m.name, x, y - 12 * k); }
+    if (s.post) { const x = X(s.post.x), y = Y(s.post.z); c.save(); c.strokeStyle = c.fillStyle = BLUE; c.lineWidth = 3.2 * k; c.beginPath(); c.moveTo(x, y + 9 * k); c.lineTo(x, y - 7 * k); c.moveTo(x - 7 * k, y + 9 * k); c.lineTo(x + 7 * k, y + 9 * k); c.stroke(); for (const r of [7, 13]) for (const a of [0, Math.PI]) { c.beginPath(); c.arc(x, y - 7 * k, r * k, a - .7, a + .7); c.stroke(); } c.beginPath(); c.arc(x, y - 7 * k, 3 * k, 0, 7); c.fill(); c.restore(); }
+    for (const q of s.foes) { const n = this.mini.width / 2 - 12, R = names ? 1e9 : n / 1.08, ex = X(q.x) - X(s.me.x), ey = Y(q.z) - Y(s.me.z), l = Math.hypot(ex, ey), u = Math.min(1, R / (l || 1)); /* 小地圖外的標在邊緣 */ c.fillStyle = RED; c.strokeStyle = '#f0e4c4'; c.lineWidth = 2.5; c.beginPath(); c.arc(X(s.me.x) + ex * u, Y(s.me.z) + ey * u, 7 * k, 0, 7); c.stroke(); c.fill(); }
     c.save(); c.translate(X(s.me.x), Y(s.me.z)); c.rotate(-s.me.yaw); c.scale(k, k); c.beginPath(); c.moveTo(0, -15); c.lineTo(10, 11); c.lineTo(0, 5); c.lineTo(-10, 11); c.closePath(); c.fillStyle = RED; c.strokeStyle = '#f0e4c4'; c.lineWidth = 2.5; c.stroke(); c.fill(); c.restore();
   }
 }

@@ -15,6 +15,7 @@ import { LINING } from './interior';
 import { loadFlora, loadCars, loadHome, loadKit, loadVenue, loadWild } from './kit';
 import { Mesher } from './mesh';
 import { Night } from './night';
+import { Outpost } from './outpost';
 import { blinds, outskirts } from './outskirts';
 import { fx, plume } from './smoke';
 import { markings, sidewalks } from './paving';
@@ -120,10 +121,11 @@ export class CityView {
   private put(m: Mesher, mat: Mat, cast = true, reach = 165) { if (!m.i.length) return; const q = coarseFirst(m.p, m.i, m.keep); m.i = q.i; const o = new THREE.Mesh(m.geo(), this.mats[mat]); o.geometry.setDrawRange(0, q.lod[2]); o.userData.lod = q.lod; o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; if (mat === 'decal') o.renderOrder = 1; o.userData.reach = reach; this.root.add(o); }
   /** 逃生點：綠色信號煙與火光 */
   private makeFlare() {
-    this.flare.add(plume([[0, .1, 0, 1]], this.time, { n: 84, life: 15, rise: 36, r: [.22, 4.6], lean: .16, alpha: .62, tint: [.13, .50, .20], glow: [.42, 1.5, .55], reach: 34, sky: [.085, .105, .12] })); const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .22, 10).rotateZ(1.5), new THREE.MeshStandardMaterial({ color: 0x3b7d42, emissive: 0x3cff60, emissiveIntensity: 14 })); c.position.y = .05; this.root.add(this.glow); const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.5, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58d070, transparent: true, opacity: .35, depthWrite: false })); ring.position.y = .03; this.flare.add(c, ring); this.root.add(this.flare); this.flare.visible = false;
+    this.flare.add(plume([[0, .1, 0, 1]], this.time, { n: 84, life: 15, rise: 36, r: [.22, 4.6], lean: .16, alpha: .62, tint: [.13, .50, .20], glow: [.42, 1.5, .55], reach: 34, sky: [.085, .105, .12] })); const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .22, 10).rotateZ(1.5), new THREE.MeshStandardMaterial({ color: 0x3b7d42, emissive: 0x3cff60, emissiveIntensity: 14 })); c.position.y = .05; this.root.add(this.glow); const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.5, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58d070, transparent: true, opacity: .35, depthWrite: false })); ring.position.y = .03; this.flare.add(c, ring); this.root.add(this.flare); this.flare.visible = false; this.outpost = new Outpost(this.mats, this.time, this.glow); this.root.add(this.outpost.root);
   }
-  /** 對戰模式沒有逃生點 */ hideExit() { this.flare.visible = false; this.glow.intensity = 0; }
-  setExit(x: number, z: number) { this.flare.position.set(x, ground(x, z), z); this.flare.visible = true; this.glow.position.set(x, .6, z); this.glow.intensity = 60; }
+  /** 據點防守的無線電與武器箱 */ outpost!: Outpost;
+  /** 對戰與據點防守沒有逃生點 */ hideExit() { this.flare.visible = false; this.glow.intensity = 0; }
+  setExit(x: number, z: number) { this.flare.position.set(x, ground(x, z), z); this.flare.visible = true; this.glow.color.set(0x58ff7a); this.glow.position.set(x, .6, z); this.glow.intensity = 60; }
   /** 月光陰影框跟著玩家並對齊紋素；月光幾乎不動，每 6 次（低畫質 10 次）才重畫一次 */
   update(dt: number, at: THREE.Vector3, yaw = 0) {
     this.time.value += dt; setClock(this.time.value); this.night.drift(this.time.value); const k = this.span / 2048 * 8; const n = this.frame++; if (n % by(10, 6, 6, this.quality) === 1 || !n) { const x = Math.round(at.x / k) * k, z = Math.round(at.z / k) * k; const y = Math.round(base(at.x, at.z)); this.moon.target.position.set(x, y, z); this.moon.position.set(x, y, z).addScaledVector(this.aim, 95); this.moon.shadow.needsUpdate = true; }

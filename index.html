@@ -25,7 +25,7 @@
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動，Shift 衝刺，空白鍵跳，C 蹲下，F 手電筒</dd>
       <dt><kbd>滑鼠</kbd></dt><dd>左鍵射擊，右鍵瞄準，滾輪或 1–4 換槍，5 球棒</dd>
       <dt><kbd>R</kbd><kbd>B</kbd></dt><dd>換彈／切換單發與全自動</dd>
-      <dt><kbd>E</kbd><kbd>Q</kbd><kbd>M</kbd></dt><dd>撿槍、救隊友／使用急救箱／地圖</dd>
+      <dt><kbd>E</kbd><kbd>Q</kbd><kbd>M</kbd></dt><dd>撿槍、救隊友、修理／使用急救箱／地圖</dd>
     </dl>
   </header>
   <div id="board">
@@ -36,6 +36,9 @@
       <fieldset>
         <legend>難度<span id="level-note"></span></legend>
         <div id="levels"></div>
+      </fieldset>
+      <fieldset id="jobs"><legend>任務</legend>
+        <div class="pick"><label><input type="radio" name="job" value="escape" checked><span>撤離</span></label><label><input type="radio" name="job" value="defend"><span>據點防守</span></label></div>
       </fieldset>
       <fieldset id="hours"><legend>時間</legend>
         <div class="pick"><label><input type="radio" name="hour" value="dawn"><span>清晨</span></label><label><input type="radio" name="hour" value="night" checked><span>半夜</span></label></div>
@@ -54,7 +57,7 @@
       <p id="lobby-hour"></p>
       <ul id="lobby-list" aria-label="玩家"></ul>
       <fieldset id="rules"><legend>玩法</legend>
-        <div class="pick"><label><input type="radio" name="rules" value="escape" checked><span>一起撤離</span></label><label><input type="radio" name="rules" value="duel"><span>互相對戰</span></label></div>
+        <div class="pick"><label><input type="radio" name="rules" value="escape" checked><span>一起撤離</span></label><label><input type="radio" name="rules" value="defend"><span>據點防守</span></label><label><input type="radio" name="rules" value="duel"><span>互相對戰</span></label></div>
         <p id="rules-note"></p>
       </fieldset>
     </div>
@@ -116,8 +119,9 @@
   <div id="bile"></div>
   <div id="spatter"></div>
   <div id="wounds"></div>
-  <div id="compass"><div id="dirs"><span>北</span><span>東北</span><span>東</span><span>東南</span><span>南</span><span>西南</span><span>西</span><span>西北</span></div><i id="exit-mark"></i><p id="exit-dist"></p></div>
+  <div id="compass"><div id="dirs"><span>北</span><span>東北</span><span>東</span><span>東南</span><span>南</span><span>西南</span><span>西</span><span>西北</span></div><div id="foes"></div><i id="exit-mark"></i><p id="exit-dist"></p></div>
   <div id="hold" hidden><p id="hold-text"></p></div>
+  <div id="siege" hidden><p id="siege-wave"></p><p id="siege-hp"></p></div>
   <div id="boss" hidden><p id="boss-name">暴君</p></div>
   <div id="banner"><b id="banner-a"></b><p id="banner-b"></p></div>
   <ul id="feed"></ul>
