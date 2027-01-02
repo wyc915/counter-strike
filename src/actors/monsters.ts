@@ -67,13 +67,9 @@ export function riotHelmet(A: Anatomy, color = 0x14171b, visor = true, /** 多�
 /** 下顎活動範圍：從轉軸往前看，低於嘴線的部分。[轉軸 y, 轉軸 z, 嘴線俯角起, 訖, 最低 y, 臉中線 x, 半寬] */
 const chin = (y: number, z: number, a0: number, a1: number, low: number, x = 0, w = .08) => (p: THREE.Vector3) => p.z > z ? ss(Math.atan2(y - p.y, p.z - z), a0, a1) * ss(p.y, low, low + .03) * ss(p.z, z + .005, z + .035) * (1 - ss(Math.abs(p.x - x), w * .8, w)) : 0;
 /** 噴吐者：防護衣殭屍（LxNazarov，CC BY 4.0） */
-const HAZMAT: Model = { age: { fade: .35, mold: .55, mud: .62, grime: .9, gore: .3, wet: 1 }, jaw: [0, 1.612, -.012], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.30, gape: .27, thick: 1.12,
-  chin: p => { const a = -Math.atan2(p.y - 1.612, p.z + .012); return p.z > -.005 ? ss(a, .20, .46) * ss(p.y, 1.50, 1.545) * ss(p.z, -.005, .02) : 0; },
-  skin: `vec3 ph=pow(texture(photoT,T).rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); float L=dot(ph,vec3(.33)),D=clamp((L-dot(lo,vec3(.33)))*5.,-1.,1.); float g=sm(.02,.12,ph.g-max(ph.r,ph.b)*.98);
-   col=mix(vec3(L),ph,.92)*(.38+.24*fbm(P*60.))*(1.+D*.35); height=D*.0016+(vn(P*800.)-.5)*.0002+(fbm(P*150.)-.5)*.0005; rough=.62+.2*fbm(P*90.);
-   float vr=sm(.86,.95,ridge(P*22.+fbm(P*9.)*1.5)); col=mix(col,vec3(.05,.045,.075),vr*.45); height+=vr*.0005; float de=min(distance(P,eyeL),distance(P,eyeR)); col=mix(col,col*vec3(.42,.24,.26),sm(.034,.022,de)*sm(.010,.017,de)*.8);
-   vec3 m=P-mouth; float in0=sm(.05,.02,length(m*vec3(1.,1.,.8))); rough=mix(rough,.34,in0); col*=mix(1.,.72,in0);
-   float dr=sm(.44,.56,vn(vec3(P.x*120.,P.y*9.,3.)))*sm(.01,-.012,m.y)*(1.-sm(.028,.044,abs(m.x)))*step(.02,P.z); float bile=max(dr,in0*sm(.45,.62,fbm(P*70.))); col=mix(col,mix(vec3(.055,.062,.010),vec3(.17,.175,.05),fbm(P*110.)),bile*.7); rough=mix(rough,.30,bile); height+=bile*.0009;`,
+/** 臉借用赤膊胖子（GLUTTON）的頭，縮到頭套裡；以眼睛的位置對齊 */
+const HAZMAT: Model = { face: { from: 'spitter2', lo: [-.135, 1.53, .012], hi: [.135, 1.752, 1], at: [0, 1.673, .133], scale: [.88, .95, .95], move: [0, 0, -.072] }, age: { fade: .35, mold: .55, mud: .62, grime: .9, gore: .3, wet: 1 }, jaw: [0, 1.626, -.008], mouth: [0, 1.580, .076], eye: [.036, 1.673, .058], bite: -.04, gape: .20, thick: 1.12,
+  chin: p => GLUTTON.chin!(p), skin: '',
   suit: `vec4 q=texture(photoT,T); alpha=q.a; vec3 ph=pow(q.rgb,vec3(2.2)), lo=pow(textureLod(photoT,T,4.).rgb,vec3(2.2)); float L=dot(ph,vec3(.33)),D=clamp((L-dot(lo,vec3(.33)))*6.,-1.,1.), sat=(max(ph.r,ph.g)-ph.b)/(max(ph.r,ph.g)+.01), cloth=sm(.35,.62,sat), n1=fbm(P*7.+seed),n2=fbm(P*26.+seed),n3=fbm(P*95.);
    vec3 m=P-mouth; float vis=sm(1.485,1.51,P.y)*step(.0,P.z)*(1.-sm(.13,.17,length(m.xy-vec2(0.,.035))))*(1.-sm(.40,.55,sat));
    col=mix(vec3(L),ph,.80)*(.62+.5*n3)*(1.+D*.45); height=D*.0024+(n2-.5)*.0016; rough=.62+.22*n3;

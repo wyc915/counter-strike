@@ -77,7 +77,7 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   let want = '';
   /** 清單上合成一項的怪物，以及下方可切換的外觀：[怪物, 外觀, 按鈕文字]；每次點進去都從第一種開始 */
   const KIN: { id: MonsterId; label: string; of: [MonsterId, string, string][] }[] = [
-    { id: 'walker', label: '感染者', of: [['walker', 'walker', '光頭'], ['walker', 'walker2', '破衣'], ['resident', 'resident', '男居民'], ['resident', 'resident2', '女居民']] },
+    { id: 'walker', label: '感染者', of: [['walker', 'walker2', '上班族'], ['walker', 'walker', '光頭'], ['resident', 'resident', '男居民'], ['resident', 'resident2', '女居民']] },
     { id: 'runner', label: '奔跑者', of: [['runner', 'runner', '枯瘦'], ['husk', 'husk', '蒼白']] },
     { id: 'spitter', label: '噴吐者', of: [['spitter', 'spitter', '防護衣'], ['spitter', 'spitter2', '赤膊胖子'], ['spitter', 'spitter3', '吊帶胖子']] },
     { id: 'axeman', label: '伐木巨漢', of: [['axeman', 'axeman', '長斧'], ['axeman', 'axeman2', '電鋸'], ['axeman', 'axeman3', '鋸木刀']] },
@@ -103,8 +103,8 @@ export function createGallery(r: THREE.WebGLRenderer, canvas: HTMLCanvasElement,
   /** 槍枝依種類分直行，行內由弱到強；怪物排成一列 */
   const fill = (guns: boolean) => { $('guns').classList.toggle('kinds', guns); $('guns').replaceChildren(...(guns
     ? rack.groups.map(({ kind: k, guns: list }) => { const c = document.createElement('div'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', tr(k)); c.append(el('b', tr(k)), ...list.map(S => option(S.id, S.name, () => select(S.id)))); return c; })
-    : Object.values(MONSTERS).filter(m => ready(m.id) && (kinOf(m.id)?.id ?? m.id) === m.id).map(m => option(m.id, tr(kinOf(m.id)?.label ?? m.name), () => selectBeast(m.id))))); fit(); };
-  const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker'); };
+    : Object.values(MONSTERS).filter(m => ready(m.id) && (kinOf(m.id)?.id ?? m.id) === m.id).map(m => option(m.id, tr(kinOf(m.id)?.label ?? m.name), () => selectBeast(m.id, kinOf(m.id)?.of[0][1]))))); fit(); };
+  const section = (guns: boolean) => { fill(guns); const id = guns ? (ARSENAL.find(a => a.spec.id === store.get('gun')) ?? ARSENAL[0]).spec.id : 'walker'; $<HTMLInputElement>(`gun-${id}`).checked = true; if (guns) select(id); else selectBeast('walker', 'walker2'); };
   for (const q of document.querySelectorAll<HTMLInputElement>('input[name=sect]')) q.onchange = () => { unlock(); sfx.click(); section(q.value === 'gun'); };
   const cry = (m: Mood) => { if (!beast) return; unlock(); sfx.voice(voiceOf(beast.look), m, 0, 0); };
   $('do-walk').onclick = () => { act = -1; if (beast) { beast.m.dead = -1; cry('idle'); } }; $('do-attack').onclick = () => { if (beast) { act = 0; beast.m.dead = -1; const bomb = armed(beast.type, beast.gone); const hop = beast.type === 'leaper' && beast.m.style !== 4 && Creatures.gait(beast.type, beast.gone) === 'prowl'; beast.m.style = bomb ? 3 : hop ? 4 : axed(beast.type, beast.gone) ? beast.m.style || beast.gone & ARMS || beast.m.gait === 'crawl' ? 0 : 2 : beast.type === 'tyrant' && beast.m.style === 2 ? 5 : beast.type === 'tyrant' && beast.m.style === 0 && !(beast.gone & ARMS) ? 2 : swing(beast.m.style ? 0 : 1, beast.gone); if (bomb) sfx.fuse(0, 0); else if (hop) sfx.shriek(0, 0); else cry('attack'); } }; $('do-die').onclick = () => { act = -1; if (beast) { beast.m.dead = 0; cry('die'); } };

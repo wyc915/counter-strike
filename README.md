@@ -39,7 +39,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 | 感染者 B | [Terrifying Undead Zombie](https://sketchfab.com/3d-models/terrifying-undead-zombie-realistic-zombie-4f5bfee027d548839298d067a9181b68) | Sho 80 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、補上骨架 |
 | 奔跑者 | [ManThing](https://sketchfab.com/3d-models/manthing-afad51522f28489aa4ce7f50caf0cf66) | shedmon | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖 |
 | 爬行者 | [Animated Injured Zombie Crawling Loop](https://sketchfab.com/3d-models/animated-injured-zombie-crawling-loop-92e32f2303fa4a339590c243fd6c505a) | LasquetiSpice | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 重繪貼圖、修改衣著；頭部換成自行雕塑的模型 |
-| 噴吐者 | [Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04) | LxNazarov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 加上可動下顎、重繪貼圖 |
+| 噴吐者 | [Zombie Hazmat](https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04) | LxNazarov | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 重繪貼圖；臉改用「脹裂肚皮」款的頭 |
 | 自爆者 | [Mutant](https://sketchfab.com/3d-models/mutant-849ce817170d42f7adc9c5d8a4b983b4) | Deko | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 身軀改為腫脹、加上膿囊、重繪貼圖 |
 | 跳躍者 | [Creature \[Rigged\]](https://sketchfab.com/3d-models/creature-rigged-06d2b90a1e24471283f6aaac748db1c9) | Fridge | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重繪貼圖；頭部換成自行雕塑的模型 |
 | 裝甲巨漢 | [Bloodthirsty Zombie Monster](https://sketchfab.com/3d-models/bloodthirsty-zombie-monster-313d82df029e49afb6d4ebc6ac00bc16) | ItsKrish7 | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 減面、重新展開貼圖、扳直站姿並補上骨架、加上護甲與頭盔 |
@@ -60,7 +60,7 @@ npm run build   # 輸出 dist/，Vercel 會自動辨識 Vite
 
 自行雕塑的新怪物一種一檔：外觀、動作與命中範圍在 `src/actors/beasts/<名稱>.beast.ts`，叫聲配方在 `tools/voices/<名稱>.py`，數值與出現比例在 `src/data/monsters.ts`。模型還沒完成的怪物請列在 `PENDING`，就不會生成，也不會出現在怪物資料裡。每場的首領由種子在暴君與裂爪之間決定。
 
-轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`，其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後依序執行 `node tools/pack_ext.mjs`（無損壓縮網格）與 `node tools/bake_maps.mjs [怪物…]`。爬行者與跳躍者的頭分別由 `python3 tools/sculpt_crawler.py <轉入後的網格目錄>`、`python3 tools/sculpt_leaper.py <轉入後的網格目錄>` 以距離場雕塑產生，需在 `pack_ext` 之前執行。
+轉入方式：噴吐者用 `node tools/import_monster.mjs <來源.glb> spitter 1.78 suit,head`（只留 suit；臉由 `src/actors/monsters.ts` 的 `face` 借用 spitter2 的頭），其餘用 `python3 -I tools/import_monsters.py <GLB 目錄> [怪物…]`，之後依序執行 `node tools/pack_ext.mjs`（無損壓縮網格）與 `node tools/bake_maps.mjs [怪物…]`。爬行者與跳躍者的頭分別由 `python3 tools/sculpt_crawler.py <轉入後的網格目錄>`、`python3 tools/sculpt_leaper.py <轉入後的網格目錄>` 以距離場雕塑產生，需在 `pack_ext` 之前執行。
 
 人物貼圖（血跡、傷口、破損、迷彩）是事先烘焙好的圖檔。改了 `src/actors` 的外觀參數或著色器後，執行 `node tools/bake_maps.mjs [角色…]` 重新產生；忘記時開發模式的 Console 會警告。不要改回執行時計算：Windows 的 Direct3D 編譯那些著色器要數分鐘。血跡、傷口、破損、迷彩、槍枝、建築主體、車輛、招牌皆由程式產生。
 

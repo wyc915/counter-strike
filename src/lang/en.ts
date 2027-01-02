@@ -54,7 +54,7 @@ export const EN: Record<string, string> = {
   "殭屍動物": "Zombie animals",
   "{0}的種類": "{0} type",
   "光頭": "Bald",
-  "破衣": "Ragged",
+  "上班族": "Office worker",
   "男居民": "Townsman",
   "女居民": "Townswoman",
   "枯瘦": "Gaunt",

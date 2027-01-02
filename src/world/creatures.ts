@@ -88,7 +88,7 @@ export class Creatures {
   static readonly names = Object.keys(LOOKS);
   /** 隊員外觀；不認得的名稱一律用第一位 */ static squad = (id: string) => (id in SQUAD ? id : SQUAD_IDS[0]) as keyof typeof SQUAD;
   /** 下載貼圖並建好外觀 */
-  async load(name: string) { const mate = SQUAD[name as keyof typeof SQUAD]; await Promise.all([loadBodies(), loadMaps(name, this.tier < 2), mate && loadMaps('soldier', this.tier < 2)]); if (!this.built.has(name)) { const B = buildLook(this.r, mate ?? LOOKS[name], 1024, name); if (mate) knuckles(B.A); this.built.set(name, B); if (!mate) this.slice(name, B); } }
+  async load(name: string) { const mate = SQUAD[name as keyof typeof SQUAD]; await Promise.all([loadBodies(), loadMaps(name, this.tier < 2), LOOKS[name]?.model?.face && loadMaps(LOOKS[name].model!.face!.from, this.tier < 2), mate && loadMaps('soldier', this.tier < 2)]); if (!this.built.has(name)) { const B = buildLook(this.r, mate ?? LOOKS[name], 1024, name); if (mate) knuckles(B.A); this.built.set(name, B); if (!mate) this.slice(name, B); } }
   /** 先切好每一肢，打斷當下才不會卡頓 */
   private slice(name: string, B: Built) { const G = this.gore(name); for (const q of [B.skin, B.cloth, B.armor]) if (q) for (let l = 0; l < 4; l++) { G.body(q.geo, 1 << l); G.limb(q.geo, l); } for (let l = 0; l < 4; l++) { G.cap(l, false); const c = G.cap(l, true); if (!this.sample) { this.sample = c; c.visible = false; this.root.add(c); } } }
   /** 讓斷面材質隨場景一起編譯 */ private sample?: THREE.Object3D;
